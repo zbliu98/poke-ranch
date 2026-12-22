@@ -112,6 +112,108 @@
     return { el, after, close };
   }
 
+  // 0. INTERACTIVE 4-MOVE BATTLE COMMAND PICKER
+  function openBattlePicker(wild, lead, { catalog, isZh, defaultMode = 'weaken', onSelectMove }) {
+    const leadSp = lead.species || findSpecies(catalog, lead.speciesId);
+    const wildSp = wild.species || findSpecies(catalog, wild.speciesId);
+    const leadName = lead.nickname || (isZh ? leadSp.zh : leadSp.en);
+    const wildName = isZh ? wildSp.zh : wildSp.en;
+    const isRare = Boolean(wild.shiny || wildSp.rarity === 'legendary');
+    let curMode = wild.weakened ? 'ko' : defaultMode;
+    let rareKoArmed = false;
+
+    const moves = wild.moveMatchups || [];
+    const renderMoveBtns = () => moves.map((m) => {
+      const mName = isZh ? m.zh : m.en;
+      const effBadge = m.eff === 0
+        ? (isZh ? '❌ 无效 0×' : '❌ Immune 0×')
+        : m.eff >= 4 ? (isZh ? '🔥 4×克制!' : '🔥 4×!')
+        : m.eff >= 2 ? (isZh ? '⚡ 2×克制!' : '⚡ 2×!')
+        : m.eff < 1 ? (isZh ? `🛡️ ${m.eff}×抵抗` : `🛡️ ${m.eff}×`)
+        : '';
+      const effCls = m.eff === 0 ? 'mv-immune' : m.eff >= 2 ? 'mv-super' : m.eff < 1 ? 'mv-resist' : '';
+      const disabled = m.eff === 0 || (!wild.weakened && m.alreadyTried);
+      return `<button class="move-cmd-btn ${effCls}" style="--mv-c:${m.color}" data-pick-move="${m.id}" ${disabled ? 'disabled' : ''}>
+        <div class="mv-top"><span>${m.icon} <b>${esc(mName)}</b></span><span class="mv-pow">${isZh ? '威力' : 'BP'} ${m.power}</span></div>
+        <div class="mv-meta">
+          ${m.stab ? `<span class="mv-tag stab">${isZh ? '本系' : 'STAB'}</span>` : ''}
+          ${m.falseSwipe ? `<span class="mv-tag fs">${isZh ? '必留1HP' : 'Leaves 1HP'}</span>` : ''}
+          ${effBadge ? `<span class="mv-tag ${effCls}">${effBadge}</span>` : ''}
+          ${!wild.weakened && m.alreadyTried ? `<span class="mv-tag">${isZh ? '已试过' : 'Tried'}</span>` : ''}
+        </div>
+      </button>`;
+    }).join('');
+
+    const { el, close } = mountStage(`
+      <div class="battle-arena" style="min-height:205px">
+        <div class="arena-top-hud">
+          <div class="hp-box">
+            <div class="hp-head"><span>${wild.shiny ? '✨' : ''}${esc(wildName)}</span><b>Lv.${wild.level}</b></div>
+            <div class="hp-track"><div class="hp-fill ${wild.weakened ? 'hp-low' : ''}" style="width:${wild.weakened ? 14 : 100}%"></div></div>
+          </div>
+          <div class="arena-wild-wrap">
+            <div class="pad"></div>
+            <img class="arena-sprite wild-sp ${wild.shiny ? 'shiny-glow' : ''}"
+                 src="${spriteUrl(wildSp, wild.shiny, true)}"
+                 onerror="this.onerror=null;this.src='${artUrl(wildSp, wild.shiny)}'" alt="" />
+          </div>
+        </div>
+        <div class="arena-bot-hud" style="margin-top:8px">
+          <div class="arena-lead-wrap">
+            <div class="pad"></div>
+            <img class="arena-sprite lead-sp ${lead.shiny ? 'shiny-glow' : ''}"
+                 src="${spriteUrl(leadSp, lead.shiny, true)}"
+                 onerror="this.onerror=null;this.src='${artUrl(leadSp, lead.shiny)}'" alt="" />
+          </div>
+          <div class="hp-box">
+            <div class="hp-head"><span>${lead.shiny ? '✨' : ''}${esc(leadName)}</span><b>Lv.${lead.level}</b></div>
+            <div class="hp-track"><div class="hp-fill" style="width:100%"></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="mode-switch-row" id="battle-mode-row">
+        ${!wild.weakened ? `<button class="mode-pill" data-set-mode="weaken" aria-pressed="${curMode === 'weaken'}">⚔️ ${isZh ? '手下留情削弱 (+35%捕捉)' : 'Weaken (+35% Catch)'}</button>` : ''}
+        <button class="mode-pill ko" data-set-mode="ko" aria-pressed="${curMode === 'ko'}">💥 ${isZh ? `击倒练级 (+${wild.koExpPreview || 100} EXP)` : `KO Grind (+${wild.koExpPreview || 100} EXP)`}</button>
+      </div>
+      <div id="rare-ko-warn" style="display:${isRare && curMode === 'ko' ? 'block' : 'none'};font-size:11.5px;color:#b91c1c;font-weight:800;margin-bottom:6px">
+        ⚠️ ${isZh ? '注意：这是闪光/传说宝可梦！击倒后将无法捕捉，请确认是否继续！' : 'Warning: Shiny/Legendary! KO removes it permanently — confirm before striking!'}
+      </div>
+      <div class="move-cmd-grid" id="move-cmd-grid">${renderMoveBtns()}</div>
+      <div class="anim-footer" style="margin-top:8px">
+        <button class="act-btn ghost" style="width:100%" data-anim-close="1">${isZh ? '取消撤退' : 'Cancel'}</button>
+      </div>
+    `);
+
+    const warnEl = el.querySelector('#rare-ko-warn');
+    el.addEventListener('click', (e) => {
+      const modeBtn = e.target.closest('[data-set-mode]');
+      if (modeBtn) {
+        curMode = modeBtn.dataset.setMode;
+        rareKoArmed = false;
+        el.querySelectorAll('[data-set-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.setMode === curMode)));
+        if (warnEl) warnEl.style.display = (isRare && curMode === 'ko') ? 'block' : 'none';
+        return;
+      }
+      const mvBtn = e.target.closest('[data-pick-move]');
+      if (!mvBtn || mvBtn.disabled) return;
+      const pickedId = mvBtn.dataset.pickMove;
+      const pickedObj = moves.find((x) => x.id === pickedId);
+      const effectiveMode = pickedObj?.falseSwipe ? 'weaken' : curMode;
+      if (isRare && effectiveMode === 'ko' && !rareKoArmed) {
+        rareKoArmed = true;
+        if (warnEl) {
+          warnEl.textContent = isZh ? '⚠️ 再次点击该技能确认击倒这只闪光/传说宝可梦！' : '⚠️ Click that move again to confirm KO on this Shiny/Legendary!';
+          warnEl.style.display = 'block';
+        }
+        return;
+      }
+      close();
+      if (onSelectMove) onSelectMove(pickedId, effectiveMode);
+    });
+
+    return close;
+  }
+
   // 1. BATTLE + SIGNATURE MOVE VFX ANIMATION
   function playBattle(anim, { catalog, isZh, onDone }) {
     const leadSp = findSpecies(catalog, anim.leadId);
@@ -446,7 +548,7 @@
     return close;
   }
 
-  const api = { playBattle, playCatch, playBerry, playEvolve, playHatch };
+  const api = { openBattlePicker, playBattle, playCatch, playBerry, playEvolve, playHatch };
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;
   }

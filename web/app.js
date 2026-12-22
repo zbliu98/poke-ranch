@@ -221,18 +221,12 @@
         let koBtn = '';
         if (bp) {
           const leadNm = isZh() ? bp.leadZh : (bp.leadEn || bp.leadZh);
-          const hint = bp.alreadyTried
-            ? L('battleTried')
-            : [bp.leadTypeMult >= 2 ? L('battleEff', { m: bp.leadTypeMult }) : '', bp.favored ? L('battleFavored') : bp.close ? L('battleClose') : L('battleRisky')].filter(Boolean).join('·');
+          const hint = [bp.leadTypeMult >= 2 ? L('battleEff', { m: bp.leadTypeMult }) : '', bp.favored ? L('battleFavored') : bp.close ? L('battleClose') : L('battleRisky')].filter(Boolean).join('·');
           if (!w.weakened) {
-            battleBtn = `<button class="act-btn ${bp.favored ? 'gold' : 'ghost'}" data-battle="${w.id}" data-mode="weaken" ${bp.alreadyTried ? 'disabled' : ''}>${L('battleBtn', { lead: esc(leadNm) })} (${hint})</button>`;
+            battleBtn = `<button class="act-btn ${bp.favored ? 'gold' : 'ghost'}" data-battle="${w.id}" data-mode="weaken">${L('battleBtn', { lead: esc(leadNm) })} (${hint})</button>`;
           }
-          const koDisabled = !w.weakened && bp.alreadyTried;
-          const isRareGuard = (w.shiny || isLeg) && confirmKoId === w.id;
-          const koLabel = isRareGuard
-            ? L('koConfirmRare')
-            : L(w.weakened ? 'koFinishBtn' : 'koBtn', { exp: w.koExpPreview || 100 });
-          koBtn = `<button class="act-btn ${isRareGuard ? 'danger' : 'coral'}" data-battle="${w.id}" data-mode="ko" data-rare="${w.shiny || isLeg ? '1' : '0'}" ${koDisabled ? 'disabled' : ''}>${koLabel}</button>`;
+          const koLabel = L(w.weakened ? 'koFinishBtn' : 'koBtn', { exp: w.koExpPreview || 100 });
+          koBtn = `<button class="act-btn coral" data-battle="${w.id}" data-mode="ko">${koLabel}</button>`;
         }
         return `<div class="wild-card ${cls}">
           <div class="wild-art"><img src="${w.shiny ? sp.artShiny : sp.art}" alt="${esc(spName(sp))}" /></div>
@@ -275,10 +269,12 @@
         </div>
       </div>
       <div class="iv-mini"><span>${L('ivPrefix')} ${esc(formatIvLine(p.ivs))}</span></div>
+      <div class="mon-moves-row">${(p.moveDetails || []).map((m) => `<span class="mon-move-chip" style="--mv-c:${m.color}">${m.icon}${esc(isZh() ? m.zh : m.en)}</span>`).join('')}</div>
       ${nextEvoHint ? `<div style="font-size:11px;color:#5a6f72">${L('evoCond')} ${esc(nextEvoHint)}</div>` : ''}
       <div class="mon-actions">
         ${readyEvos.map((e) => `<button class="act-btn gold" data-evolve="${p.uid}" data-to="${e.to}">${L('evoBtn')}${esc(isZh() ? e.toZh : (e.toEn || e.toZh))}</button>`).join('')}
         ${(state.bag.rare_candy || 0) > 0 && p.level < 100 ? `<button class="act-btn" data-candy="${p.uid}">${L('candyBtn')}</button>` : ''}
+        <button class="act-btn ghost" data-open-tm="${p.uid}">${L('tmBtn')}</button>
         ${inParty && !isLead ? `<button class="act-btn ghost" data-lead="${p.uid}">${L('setLead')}</button>` : ''}
         ${inParty && state.party.length > 1 ? `<button class="act-btn ghost" data-move="${p.uid}" data-to="box">${L('toBox')}</button>` : ''}
         ${!inParty ? `<button class="act-btn" data-move="${p.uid}" data-to="party">${L('toParty')}</button>` : ''}
@@ -327,10 +323,19 @@
   }
 
   function renderShopTab() {
+    const candies = state.bag.rare_candy || 0;
+    const tms = catalog.tms || [];
+    const movesMap = catalog.moves || {};
     return `<div class="section-card"><div class="sec-title"><span>${L('shopTitle')}</span><span style="color:#92400e">${L('coinsNow')} ${state.coins}</span></div><div class="shop-grid">${Object.values(catalog.items).map((it) => {
       const owned = state.bag[it.id] || 0;
       const boughtCharm = it.id === 'shiny_charm' && owned > 0;
       return `<div class="shop-item"><div class="shop-item-head"><span>${it.icon} ${esc(itemName(it))}</span><span class="rarity-tag">${L('owned')} ${owned}</span></div><small>${esc(itemDesc(it))}</small><button class="act-btn ${boughtCharm ? 'ghost' : 'gold'}" data-buy="${it.id}" ${boughtCharm || state.coins < it.price ? 'disabled' : ''}>${boughtCharm ? L('activeCharm') : `🪙 ${it.price} ${L('buy')}`}</button></div>`;
+    }).join('')}</div></div>
+    <div class="section-card"><div class="sec-title"><span>${L('tmShopTitle')}</span><span style="color:#0f5d4e">${L('candyNow')} ${candies}</span></div><div class="shop-grid">${tms.map((tm) => {
+      const mv = movesMap[tm.moveId] || { zh: tm.moveId, en: tm.moveId, icon: '💿', type: 'normal', power: 60 };
+      const owned = state.bag[tm.id] || 0;
+      const partyCan = state.party.filter((p) => tm.learners.includes(p.speciesId)).length;
+      return `<div class="shop-item"><div class="shop-item-head"><span>${tm.code} ${mv.icon}${esc(isZh() ? mv.zh : mv.en)}</span><span class="rarity-tag">${L('owned')} ${owned}</span></div><div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;margin:2px 0">${typePill(mv.type)}<span class="rarity-tag">${isZh() ? '威力' : 'BP'} ${mv.power}</span><span class="rarity-tag" style="background:#e0f2fe;color:#075985">${L('tmPartyCan', { n: partyCan })}</span></div><small>${esc(isZh() ? tm.desc : tm.descEn)}</small><button class="act-btn gold" data-exchange-tm="${tm.id}" ${candies < tm.candyCost ? 'disabled' : ''}>${L('tmExchange', { n: tm.candyCost })}</button></div>`;
     }).join('')}</div></div>`;
   }
 
@@ -346,6 +351,39 @@
 
   function renderModal() {
     if (!modal) return '';
+    if (modal.kind === 'teach_tm') {
+      const allOwned = [...state.party, ...state.box];
+      const poke = allOwned.find((p) => p.uid === modal.uid);
+      if (!poke) { modal = null; return ''; }
+      const sp = poke.species;
+      const moves = poke.moveDetails || [];
+      const slotIdx = Math.min(modal.slotIndex || 0, Math.max(0, moves.length - 1));
+      const ownedTms = (catalog.tms || []).filter((tm) => (state.bag[tm.id] || 0) > 0)
+        .sort((a, b) => Number(b.learners.includes(poke.speciesId)) - Number(a.learners.includes(poke.speciesId)));
+      const movesMap = catalog.moves || {};
+      return `<div class="modal-backdrop" data-close-modal="1"><div class="modal-box" style="max-width:440px;text-align:left">
+        <h2 style="margin:0 0 8px;font-size:16.5px;text-align:center">${L('tmModalTitle', { name: esc(spName(sp)) })}</h2>
+        <div style="font-size:11.5px;color:#456064;margin-bottom:5px">${L('tmChooseSlot')}</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px">${moves.map((m, i) => `<button class="tm-slot-btn" data-tm-slot="${i}" aria-pressed="${i === slotIdx}">${i + 1}. ${m.icon} ${esc(isZh() ? m.zh : m.en)} (${m.power})</button>`).join('')}</div>
+        <div style="max-height:220px;overflow-y:auto;display:grid;gap:6px;margin-bottom:10px">${
+          ownedTms.length === 0
+            ? `<div class="empty-box" style="padding:12px">${L('tmNoOwned')}</div>`
+            : ownedTms.map((tm) => {
+                const mv = movesMap[tm.moveId] || { zh: tm.moveId, en: tm.moveId, icon: '💿', type: 'normal', power: 60 };
+                const compat = tm.learners.includes(poke.speciesId);
+                const known = (poke.moves || []).includes(tm.moveId);
+                return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 9px;border-radius:10px;border:1px solid #d2dac7;background:${compat ? '#f4faf5' : '#f8f8f5'}">
+                  <div style="min-width:0">
+                    <div style="font-size:12.5px;font-weight:800">${tm.code} ${mv.icon}${esc(isZh() ? mv.zh : mv.en)} <span class="rarity-tag">×${state.bag[tm.id]}</span></div>
+                    <div style="font-size:10.5px;color:${compat ? '#0f766e' : '#b91c1c'};margin-top:2px">${known ? L('tmAlreadyKnows') : compat ? L('tmCompatYes') : L('tmCompatNo')} · ${isZh() ? '威力' : 'BP'} ${mv.power}</div>
+                  </div>
+                  <button class="act-btn ${compat && !known ? 'gold' : 'ghost'}" data-do-teach="${tm.id}" ${!compat || known ? 'disabled' : ''}>${L('tmTeachBtn')}</button>
+                </div>`;
+              }).join('')
+        }</div>
+        <button class="act-btn ghost" style="width:100%" data-close-modal="1">${L('tmClose')}</button>
+      </div></div>`;
+    }
     if (modal.kind === 'sponsor') {
       return `<div class="modal-backdrop" data-close-modal="1"><div class="modal-box" style="max-width:420px">
         <h2 style="margin:0 0 6px;font-size:18px">${L('sponsorTitle')}</h2>
@@ -429,14 +467,28 @@
     if (d.zone) return sendAction({ type: 'set_zone', zoneId: d.zone });
     if (d.catch) return sendAction({ type: 'throw_ball', wildId: d.catch, ballId: d.ball });
     if (d.battle) {
-      if (d.mode === 'ko' && d.rare === '1' && confirmKoId !== d.battle) {
-        confirmKoId = d.battle;
-        render();
+      const wild = state.wildQueue.find((w) => w.id === d.battle);
+      const lead = state.party[0];
+      if (wild && lead && animStage && typeof animStage.openBattlePicker === 'function') {
+        animStage.openBattlePicker(wild, lead, {
+          catalog,
+          isZh: isZh(),
+          defaultMode: d.mode || 'weaken',
+          onSelectMove: (moveId, mode) => sendAction({ type: 'battle_wild', wildId: wild.id, mode, moveId }),
+        });
         return;
       }
-      confirmKoId = null;
       return sendAction({ type: 'battle_wild', wildId: d.battle, mode: d.mode || 'weaken' });
     }
+    if (d.openTm) { modal = { kind: 'teach_tm', uid: d.openTm, slotIndex: 0 }; render(); return; }
+    if (d.tmSlot !== undefined) { if (modal && modal.kind === 'teach_tm') { modal.slotIndex = Number(d.tmSlot); render(); } return; }
+    if (d.doTeach) {
+      const uid = modal?.uid;
+      const slotIndex = modal?.slotIndex || 0;
+      if (uid) return sendAction({ type: 'teach_tm', uid, tmId: d.doTeach, slotIndex });
+      return;
+    }
+    if (d.exchangeTm) return sendAction({ type: 'exchange_tm', tmId: d.exchangeTm });
     if (d.berry) return sendAction({ type: 'feed_berry', wildId: d.berry });
     if (d.flee) return sendAction({ type: 'flee_wild', wildId: d.flee });
     if (d.hatch) return sendAction({ type: 'hatch_egg', eggId: d.hatch });

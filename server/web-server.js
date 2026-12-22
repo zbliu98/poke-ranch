@@ -8,6 +8,7 @@ const os = require('os');
 const core = require('../core/game-core.js');
 const { createCodexWatcher } = require('../core/codex-watcher.js');
 const { SPECIES_LIST, ZONES, BAG_ITEMS, NATURES, EGG_GROUP_ZH, EGG_GROUP_EN, STARTER_IDS } = require('../core/species-data.js');
+const { MOVES, TM_LIST } = require('../core/moves-data.js');
 
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.POKE_RANCH_PORT || 8766);
@@ -146,7 +147,7 @@ const server = http.createServer(async (req, res) => {
     reloadState();
     return sendJson(res, 200, {
       state: core.enrichStateForClient(state),
-      catalog: { species: SPECIES_LIST, zones: ZONES, items: BAG_ITEMS, natures: NATURES, eggGroups: EGG_GROUP_ZH, eggGroupsEn: EGG_GROUP_EN, starters: STARTER_IDS },
+      catalog: { species: SPECIES_LIST, zones: ZONES, items: BAG_ITEMS, natures: NATURES, eggGroups: EGG_GROUP_ZH, eggGroupsEn: EGG_GROUP_EN, starters: STARTER_IDS, moves: MOVES, tms: TM_LIST },
       watchers: codexWatcher.status(),
     });
   }
@@ -179,7 +180,7 @@ const server = http.createServer(async (req, res) => {
         case 'throw_ball': result = core.throwBall(state, body.wildId, body.ballId); break;
         case 'feed_berry': result = core.feedBerry(state, body.wildId); break;
         case 'flee_wild': result = core.fleeWild(state, body.wildId); break;
-        case 'battle_wild': result = core.battleWild(state, body.wildId, body.mode || 'weaken'); break;
+        case 'battle_wild': result = core.battleWild(state, body.wildId, body.mode || 'weaken', body.moveId || null); break;
         case 'hatch_egg': result = core.hatchEgg(state, body.eggId); break;
         case 'evolve': result = core.evolvePokemon(state, body.uid, body.targetSpeciesId); break;
         case 'rare_candy': result = core.useRareCandy(state, body.uid); break;
@@ -195,6 +196,8 @@ const server = http.createServer(async (req, res) => {
           if (ZONES.some((z) => z.id === body.zoneId)) { state.zoneId = body.zoneId; result = { ok: true }; }
           break;
         case 'buy_item': result = core.buyItem(state, body.itemId); break;
+        case 'exchange_tm': result = core.exchangeTm(state, body.tmId); break;
+        case 'teach_tm': result = core.teachTm(state, body.uid, body.tmId, Number(body.slotIndex) || 0); break;
         case 'choose_starter': result = core.chooseStarter(state, body.speciesId); break;
         case 'release': result = core.releasePokemon(state, body.uid); break;
         case 'set_lang':

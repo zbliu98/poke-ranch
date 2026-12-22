@@ -1085,3 +1085,51 @@ body {
   border-radius: 10px; padding: 7px 10px; margin-bottom: 10px;
 }
 .anim-footer { margin-top: 4px; }
+
+/* 4-Move Battle Command Selector & Party Move Pills */
+.mode-switch-row {
+  display: flex; gap: 6px; margin: 10px 0 8px;
+}
+.mode-pill {
+  flex: 1; min-height: 32px; border-radius: 10px; border: 1.5px solid var(--ink);
+  background: #f1f4ea; font-size: 12px; font-weight: 800; color: var(--ink);
+  padding: 4px 8px; cursor: pointer;
+}
+.mode-pill[aria-pressed="true"] { background: var(--gold); box-shadow: inset 0 0 0 1px var(--ink); }
+.mode-pill.ko[aria-pressed="true"] { background: var(--coral); }
+
+.move-cmd-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; text-align: left;
+}
+.move-cmd-btn {
+  display: flex; flex-direction: column; justify-content: space-between; gap: 4px;
+  padding: 8px 9px; border-radius: 12px; border: 1.8px solid var(--ink);
+  background: #fffdf4; border-left: 6px solid var(--mv-c, #64748b);
+  cursor: pointer; min-height: 58px; transition: transform 0.1s, box-shadow 0.1s;
+}
+.move-cmd-btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 3px 0 rgba(24,47,57,0.18); }
+.move-cmd-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.move-cmd-btn.mv-super { background: #fefce8; }
+.mv-top { display: flex; justify-content: space-between; align-items: center; gap: 4px; font-size: 12.5px; color: var(--ink); }
+.mv-pow { font-size: 10.5px; font-weight: 700; color: #546d70; white-space: nowrap; }
+.mv-meta { display: flex; flex-wrap: wrap; gap: 3px; }
+.mv-tag { font-size: 10px; font-weight: 800; padding: 1px 5px; border-radius: 99px; background: #e8ede0; color: #2b454b; }
+.mv-tag.stab { background: #d9efe3; color: #0f5d4e; }
+.mv-tag.fs { background: #e0e7ff; color: #3730a3; }
+.mv-tag.mv-super { background: #fef08a; color: #9a3412; }
+.mv-tag.mv-resist { background: #e2e8f0; color: #475569; }
+.mv-tag.mv-immune { background: #fee2e2; color: #991b1b; }
+
+.mon-moves-row {
+  display: flex; flex-wrap: wrap; gap: 4px; margin: 5px 0 4px;
+}
+.mon-move-chip {
+  font-size: 10.5px; font-weight: 700; padding: 2px 6px; border-radius: 99px;
+  background: #f2f5eb; border: 1px solid #cbd5c0; border-left: 4px solid var(--mv-c, #64748b);
+  color: var(--ink);
+}
+.tm-slot-btn {
+  padding: 5px 8px; border-radius: 9px; border: 1.5px solid #cfd6c6; background: #f6f8f1;
+  font-size: 11.5px; font-weight: 700; text-align: left; cursor: pointer;
+}
+.tm-slot-btn[aria-pressed="true"] { border-color: var(--ink); background: var(--gold); }

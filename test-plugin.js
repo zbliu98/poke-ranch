@@ -216,6 +216,32 @@ function rpc(method, params = {}) {
     const retryBlocked = core.battleWild(simState, 'w_mew');
     assert.strictEqual(retryBlocked.ok, false, 'Immediate retry with same lead & level must be blocked');
 
+    // 4b. Test Candy -> TM Exchange + Authentic Species Compatibility + False Swipe + 4-Move Selection
+    simState.bag.rare_candy = 5;
+    const exFs = core.exchangeTm(simState, 'tm_false_swipe');
+    assert.strictEqual(exFs.ok, true, 'Exchanging Rare Candy for TM54 False Swipe must succeed');
+    assert.strictEqual(simState.bag.rare_candy, 4);
+    const exTb = core.exchangeTm(simState, 'tm_thunderbolt');
+    assert.strictEqual(exTb.ok, true, 'Exchanging 2 Rare Candies for TM24 Thunderbolt must succeed');
+    assert.strictEqual(simState.bag.rare_candy, 2);
+
+    // Squirtle (7) CAN learn TM54 False Swipe, CANNOT learn TM24 Thunderbolt!
+    const badTeach = core.teachTm(simState, simState.party[0].uid, 'tm_thunderbolt', 0);
+    assert.strictEqual(badTeach.ok, false, 'Squirtle must NOT be allowed to learn TM24 Thunderbolt');
+    assert(badTeach.error.includes('无法学习') && badTeach.errorEn.includes('cannot learn'));
+
+    const goodTeach = core.teachTm(simState, simState.party[0].uid, 'tm_false_swipe', 0);
+    assert.strictEqual(goodTeach.ok, true, 'Squirtle must be able to learn TM54 False Swipe');
+    assert.strictEqual(simState.party[0].moves[0], 'false_swipe');
+
+    // Using False Swipe in KO mode MUST still weaken (never KO!)
+    simState.party[0].level = 20;
+    simState.wildQueue = [{ id: 'w_fs', speciesId: 25, level: 8, gender: 'M', nature: 'jolly', ivs: { hp: 15, atk: 15, def: 15, spa: 15, spd: 15, spe: 15 }, shiny: false, fedBerry: false, weakened: false, triedLeads: [], throws: 0, zoneId: 'viridian_forest' }];
+    const fsRes = core.battleWild(simState, 'w_fs', 'ko', 'false_swipe');
+    assert.strictEqual(fsRes.ok, true);
+    assert.strictEqual(fsRes.defeated, false, 'False Swipe must NEVER KO wild Pokémon');
+    assert.strictEqual(simState.wildQueue[0].weakened, true, 'False Swipe must leave wild Pokémon weakened');
+
     // 5. Test cross-process Codex watcher atomic dedupe (2 concurrent watchers -> EXACTLY 1 tick!)
     const { createCodexWatcher } = require('./core/codex-watcher.js');
     const mockSessions = path.join(tmpDir, 'codex-sessions');

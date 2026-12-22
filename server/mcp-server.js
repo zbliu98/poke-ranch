@@ -7,6 +7,7 @@ const path = require('path');
 const core = require('../core/game-core.js');
 const { createCodexWatcher } = require('../core/codex-watcher.js');
 const { SPECIES_LIST, ZONES, BAG_ITEMS, NATURES, EGG_GROUP_ZH, EGG_GROUP_EN, STARTER_IDS } = require('../core/species-data.js');
+const { MOVES, TM_LIST } = require('../core/moves-data.js');
 const { detectLocaleFromEnv, resolveLang } = require('../core/i18n.js');
 
 const APP_URI = 'ui://poke-ranch/app.html';
@@ -34,6 +35,8 @@ function buildPayload(state) {
       eggGroups: EGG_GROUP_ZH,
       eggGroupsEn: EGG_GROUP_EN,
       starters: STARTER_IDS,
+      moves: MOVES,
+      tms: TM_LIST,
     },
     watchers: {
       codex: codexWatcher.status(),
@@ -84,7 +87,7 @@ function runAction(args = {}) {
       result = core.fleeWild(state, args.wildId);
       break;
     case 'battle_wild':
-      result = core.battleWild(state, args.wildId, args.mode || 'weaken');
+      result = core.battleWild(state, args.wildId, args.mode || 'weaken', args.moveId || null);
       break;
     case 'hatch_egg':
       result = core.hatchEgg(state, args.eggId);
@@ -117,6 +120,12 @@ function runAction(args = {}) {
       break;
     case 'buy_item':
       result = core.buyItem(state, args.itemId);
+      break;
+    case 'exchange_tm':
+      result = core.exchangeTm(state, args.tmId);
+      break;
+    case 'teach_tm':
+      result = core.teachTm(state, args.uid, args.tmId, Number(args.slotIndex) || 0);
       break;
     case 'choose_starter':
       result = core.chooseStarter(state, args.speciesId);
@@ -200,6 +209,9 @@ const TOOLS = [
         chars: { type: 'number' },
         lang: { type: 'string' },
         mode: { type: 'string' },
+        moveId: { type: 'string' },
+        tmId: { type: 'string' },
+        slotIndex: { type: 'number' },
       },
       required: ['type'],
     },
