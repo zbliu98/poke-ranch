@@ -51,7 +51,7 @@ We spend hours every week watching **Codex**, **Gemini (Antigravity)**, and **Cl
 **PokéRanch** turns those 30-second waiting gaps into a delightfully low-friction Pokémon companion:
 - **Zero distraction, 0 LLM tokens**: In Antigravity, each manual prompt shows a clean 1-line inline status ticker (`metadata.user_markdown`) with **0 tokens** sent to the model.
 - **Strictly manual prompts only**: Main chats and `/btw` side prompts count; background subagents, swarm workers, scheduled cron automations, and Codex `exec`/subagent sessions are automatically filtered out.
-- **One shared local save across all your AI tools**: Whether you ask Codex, Antigravity, or Claude Code, everything progresses the **same** `~/.poke-ranch/save.json`!
+- **One shared local save across all your AI tools (real-time bidirectional sync)**: Whether you prompt **Antigravity (Gemini)**, **Codex**, **Claude Code**, or **Gemini CLI**, everything updates the **same** `~/.poke-ranch/save.json` atomically—with cross-process Codex dedupe locks (no double-counting when both Antigravity and the local web server are open) and live `fs.watch` SSE sync!
 - **Auto-adaptive bilingual UI & chat banner (`EN` / `中文`)**: Automatically follows your prompt language and IDE/browser locale, plus a 1-click `EN / 中文` switcher in the top bar.
 - **Built-in Side Pane UI (MCP App) + Standalone Local Web UI**: Play directly inside Antigravity's side pane (`aux_pane`) without leaving your IDE, or open `http://127.0.0.1:8766` alongside Codex / Claude Code.
 

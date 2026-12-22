@@ -6,6 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const crypto = require('crypto');
 
 const ALLOWED_HUMAN_SOURCES = new Set(['vscode', 'cli', 'desktop', 'tui', 'app']);
 const BLOCKED_ORIGINATOR_RE = /(automation|cron|schedule|exec|subagent|worker|bot)/i;
@@ -49,9 +50,50 @@ function isManualCodexSession(filePath) {
 function createCodexWatcher(onPrompt, opts = {}) {
   const sessionsDir = opts.sessionsDir || path.join(os.homedir(), '.codex', 'sessions');
   const intervalMs = opts.intervalMs || 1500;
+  const saveDir = opts.saveDir || (process.env.POKE_RANCH_SAVE ? path.dirname(process.env.POKE_RANCH_SAVE) : path.join(os.homedir(), '.poke-ranch'));
+  const claimsDir = opts.claimsDir || path.join(saveDir, 'codex-claims');
   const fileOffsets = new Map();
   const manualDecisionCache = new Map(); // filePath -> boolean
   let timer = null;
+  let claimsCreated = 0;
+
+  // Cross-process kernel-atomic claim (O_CREAT | O_EXCL):
+  // Guarantees that even when both Antigravity MCP server and local web-server.js
+  // watch ~/.codex/sessions simultaneously, each Codex prompt fires EXACTLY ONCE.
+  function tryClaimPromptEvent(filePath, lineOffset, lineText) {
+    try {
+      fs.mkdirSync(claimsDir, { recursive: true });
+      const hash = crypto
+        .createHash('sha1')
+        .update(`${path.basename(filePath)}:${lineOffset}:${lineText.slice(0, 160)}`)
+        .digest('hex')
+        .slice(0, 20);
+      const lockPath = path.join(claimsDir, `${hash}.lock`);
+      const fd = fs.openSync(lockPath, 'wx');
+      fs.writeSync(fd, `${process.pid}\n`);
+      fs.closeSync(fd);
+      claimsCreated += 1;
+      if (claimsCreated % 30 === 0) pruneOldClaims();
+      return true;
+    } catch (err) {
+      if (err && err.code === 'EEXIST') return false;
+      return true; // Do not silently drop on unexpected FS errors
+    }
+  }
+
+  function pruneOldClaims() {
+    try {
+      const files = fs.readdirSync(claimsDir).filter((f) => f.endsWith('.lock'));
+      if (files.length <= 120) return;
+      const withTime = files.map((f) => {
+        const p = path.join(claimsDir, f);
+        try { return { p, m: fs.statSync(p).mtimeMs }; } catch { return { p, m: 0 }; }
+      }).sort((a, b) => a.m - b.m);
+      for (const item of withTime.slice(0, withTime.length - 80)) {
+        try { fs.unlinkSync(item.p); } catch {}
+      }
+    } catch {}
+  }
 
   function getRecentDirs() {
     const dirs = [];
@@ -133,13 +175,16 @@ function createCodexWatcher(onPrompt, opts = {}) {
           fs.readSync(fd, buf, 0, buf.length, prev);
           fs.closeSync(fd);
           fileOffsets.set(full, stat.size);
-          for (const line of buf.toString('utf8').split('\n')) {
-            const trimmed = line.trim();
+          let cursor = prev;
+          for (const rawLine of buf.toString('utf8').split('\n')) {
+            const lineStart = cursor;
+            cursor += Buffer.byteLength(rawLine, 'utf8') + 1;
+            const trimmed = rawLine.trim();
             if (!trimmed) continue;
             try {
               const obj = JSON.parse(trimmed);
               const txt = extractUserText(obj);
-              if (txt) {
+              if (txt && tryClaimPromptEvent(full, lineStart, trimmed)) {
                 const hasCode = /```|function |def |class |SELECT |npm |git |python/.test(txt);
                 onPrompt({ source: 'codex', chars: txt.length, hasCode });
               }
@@ -160,6 +205,8 @@ function createCodexWatcher(onPrompt, opts = {}) {
       if (timer) clearInterval(timer);
       timer = null;
     },
+    pollNow: poll,
+    tryClaimPromptEvent,
     status() {
       return {
         sessionsDir,

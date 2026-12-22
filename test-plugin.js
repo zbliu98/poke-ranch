@@ -203,6 +203,49 @@ function rpc(method, params = {}) {
     const retryBlocked = core.battleWild(simState, 'w_mew');
     assert.strictEqual(retryBlocked.ok, false, 'Immediate retry with same lead & level must be blocked');
 
+    // 5. Test cross-process Codex watcher atomic dedupe (2 concurrent watchers -> EXACTLY 1 tick!)
+    const { createCodexWatcher } = require('./core/codex-watcher.js');
+    const mockSessions = path.join(tmpDir, 'codex-sessions');
+    const now = new Date();
+    const todayDir = path.join(
+      mockSessions,
+      String(now.getFullYear()),
+      String(now.getMonth() + 1).padStart(2, '0'),
+      String(now.getDate()).padStart(2, '0')
+    );
+    fs.mkdirSync(todayDir, { recursive: true });
+    const sessFile = path.join(todayDir, 'rollout-test.jsonl');
+    fs.writeFileSync(sessFile, JSON.stringify({ type: 'session_meta', payload: { source: 'vscode', originator: 'Codex Desktop' } }) + '\n');
+    const claimsDir = path.join(tmpDir, 'codex-claims');
+    let totalWatcherHits = 0;
+    const w1 = createCodexWatcher(() => { totalWatcherHits += 1; }, { sessionsDir: mockSessions, claimsDir, intervalMs: 60000 });
+    const w2 = createCodexWatcher(() => { totalWatcherHits += 1; }, { sessionsDir: mockSessions, claimsDir, intervalMs: 60000 });
+    w1.start();
+    w2.start();
+    fs.appendFileSync(sessFile, JSON.stringify({ type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'Refactor auth middleware' }] } }) + '\n');
+    w1.pollNow();
+    w2.pollNow();
+    w1.stop();
+    w2.stop();
+    assert.strictEqual(totalWatcherHits, 1, `Two concurrent Codex watchers must fire exactly once, got ${totalWatcherHits}`);
+
+    // 6. Test Gemini CLI hook format & dedupe on shared save
+    const beforeGemini = core.loadSave(testSavePath).stats.geminiPrompts;
+    const gOut1 = execFileSync(process.execPath, [hookScript, '--source=gemini-cli', '--format=gemini-cli'], {
+      input: JSON.stringify({ session_id: 'gcli-1', prompt: 'Explain event loop' }),
+      encoding: 'utf8',
+      env: testEnv,
+    }).trim();
+    assert.strictEqual(gOut1, '{}');
+    const gOut2 = execFileSync(process.execPath, [hookScript, '--source=gemini-cli', '--format=gemini-cli'], {
+      input: JSON.stringify({ session_id: 'gcli-1', prompt: 'Explain event loop' }),
+      encoding: 'utf8',
+      env: testEnv,
+    }).trim();
+    assert.strictEqual(gOut2, '{}');
+    const afterGemini = core.loadSave(testSavePath).stats.geminiPrompts;
+    assert.strictEqual(afterGemini, beforeGemini + 1, 'Gemini CLI prompt must increment shared save exactly once');
+
     console.log('ALL POKE-RANCH PLUGIN & MCP APP TESTS PASSED!');
   } finally {
     child.kill('SIGTERM');

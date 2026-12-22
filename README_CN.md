@@ -45,7 +45,7 @@
 
 - **0 Token 零打扰**：Antigravity 里每次提问只会在回复上方弹出 1 行超轻量战报，**不消耗任何模型上下文 Token**。
 - **严格只认人工手动提问**：支持主对话与 `/btw` 侧边提问；自动屏蔽后台子代理、Swarm、`/automation` 定时任务和 Codex `exec/subagent`。
-- **三端共用同一份本机存档**：不管你在 Codex 问还是在 Gemini / Claude Code 问，都在共同推进 `~/.poke-ranch/save.json`！
+- **四端共用同一份本机存档（双向实时同步 + 跨进程去重锁）**：不管你在 **Antigravity (Gemini)**、**Codex**、**Claude Code** 还是 **Gemini CLI** 提问，全都原子写入同一份 `~/.poke-ranch/save.json`；内置内核级 Codex 跨进程去重锁（同时开 Antigravity 和本机网页绝不重复计次），并监听存档变动实现侧边栏 ↔ 网页端毫秒级实时同步！
 - **全链路中英语言自适应**：发中文问句弹中文战报、发英文问句弹英文战报，牧场界面也自动跟随系统语言，并支持顶栏一键 **`EN / 中文`** 切换。
 - **内置侧边栏 MCP App + 独立本机网页双形态**：在 Antigravity 右侧边栏直接边等 AI 边丢精灵球，也可以打开 `http://127.0.0.1:8766` 配合 Codex 实时 SSE 同步游玩。
 

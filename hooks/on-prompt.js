@@ -275,6 +275,15 @@ async function main() {
         process.stdout.write('{}');
         return;
       }
+    } else if (format === 'claude' || format === 'gemini-cli') {
+      // Dedupe per session+prompt within a 3-second window in case host retries the hook
+      const sid = String(payload.session_id || payload.sessionId || format);
+      const bucket = Math.floor(Date.now() / 3000);
+      const dedupeKey = `${format}:${sid}:${bucket}:${inputText.slice(0, 64)}`;
+      if (isDuplicateTurn(dedupeKey)) {
+        process.stdout.write('{}');
+        return;
+      }
     }
 
     const meta = {

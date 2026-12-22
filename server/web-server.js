@@ -29,7 +29,17 @@ const MIME = {
 };
 
 let state = core.loadSave();
+let lastSaveSig = getSaveSig();
 const sseClients = new Set();
+
+function getSaveSig() {
+  try {
+    const st = fs.statSync(core.SAVE_PATH);
+    return `${st.mtimeMs}:${st.size}`;
+  } catch {
+    return '';
+  }
+}
 
 function broadcast(eventName, payload) {
   const msg = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
@@ -40,16 +50,57 @@ function broadcast(eventName, payload) {
 
 function reloadState() {
   state = core.loadSave();
+  lastSaveSig = getSaveSig();
+}
+
+function saveAndMark() {
+  core.saveState(state);
+  lastSaveSig = getSaveSig();
 }
 
 function handlePromptEvent(meta) {
   reloadState();
   const summary = core.processPromptTick(state, meta);
-  core.saveState(state);
+  saveAndMark();
   const enriched = core.enrichStateForClient(state);
   broadcast('prompt_tick', { summary, state: enriched });
   return { summary, state: enriched };
 }
+
+// Watch ~/.poke-ranch/ for external save.json changes made by Antigravity MCP App,
+// Claude Code hook, or Gemini CLI hook -> instant bidirectional SSE sync!
+let watchDebounce = null;
+function syncExternalSaveIfChanged() {
+  const sig = getSaveSig();
+  if (!sig || sig === lastSaveSig) return;
+  const prevPrompts = state?.stats?.totalPrompts ?? 0;
+  reloadState();
+  if (sseClients.size === 0) return;
+  const enriched = core.enrichStateForClient(state);
+  if (enriched.stats.totalPrompts > prevPrompts && enriched.logs?.[0]) {
+    broadcast('prompt_tick', {
+      summary: {
+        summaryText: enriched.logs[0].text,
+        summaryTextEn: enriched.logs[0].textEn || enriched.logs[0].text,
+      },
+      state: enriched,
+    });
+  } else {
+    broadcast('state_update', { state: enriched, external: true });
+  }
+}
+
+try {
+  fs.mkdirSync(core.SAVE_DIR, { recursive: true });
+  const watcher = fs.watch(core.SAVE_DIR, (ev, fname) => {
+    if (fname && !String(fname).startsWith(path.basename(core.SAVE_PATH))) return;
+    if (watchDebounce) clearTimeout(watchDebounce);
+    watchDebounce = setTimeout(syncExternalSaveIfChanged, 120);
+  });
+  if (watcher.unref) watcher.unref();
+} catch {}
+const saveSyncTimer = setInterval(syncExternalSaveIfChanged, 2000);
+if (saveSyncTimer.unref) saveSyncTimer.unref();
 
 const codexWatcher = createCodexWatcher((meta) => {
   console.log(`[Codex Watcher] Manual prompt detected (${meta.chars} chars)`);
@@ -152,7 +203,7 @@ const server = http.createServer(async (req, res) => {
         default: result = { ok: false, error: `未知操作: ${body.type}` };
       }
       if (result.ok) {
-        core.saveState(state);
+        saveAndMark();
         const enriched = core.enrichStateForClient(state);
         broadcast('state_update', { state: enriched, action: body.type, result });
         return sendJson(res, 200, { ...result, state: enriched });
