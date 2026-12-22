@@ -211,7 +211,7 @@ function rpc(method, params = {}) {
     const loseRes = core.battleWild(simState, 'w_mew');
     assert.strictEqual(loseRes.ok, true);
     assert.strictEqual(loseRes.won, false, 'Lv.5 Squirtle should not weaken Lv.40 Mewtwo');
-    assert(loseRes.message.includes('暂未打过') && loseRes.messageEn.includes("couldn't weaken"));
+    assert(loseRes.message.includes('暂未打过') && loseRes.messageEn.includes("couldn't beat"));
     const retryBlocked = core.battleWild(simState, 'w_mew');
     assert.strictEqual(retryBlocked.ok, false, 'Immediate retry with same lead & level must be blocked');
 
