@@ -14,6 +14,7 @@ const PORT = Number(process.env.POKE_RANCH_PORT || 8766);
 const PKG_ROOT = path.resolve(__dirname, '..');
 const WEB_DIR = path.join(PKG_ROOT, 'web');
 const CORE_DIR = path.join(PKG_ROOT, 'core');
+const ASSETS_DIR = path.join(PKG_ROOT, 'assets');
 const CODEX_SESSIONS_DIR = path.join(os.homedir(), '.codex', 'sessions');
 
 const MIME = {
@@ -22,6 +23,8 @@ const MIME = {
   '.js': 'application/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
   '.svg': 'image/svg+xml',
 };
 
@@ -163,6 +166,13 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/' || pathname === '/index.html') return serveStaticFile(res, path.join(WEB_DIR, 'index.html'));
     if (pathname === '/type-chart.js') return serveStaticFile(res, path.join(CORE_DIR, 'type-chart.js'));
     if (pathname === '/i18n.js') return serveStaticFile(res, path.join(CORE_DIR, 'i18n.js'));
+    if (pathname.startsWith('/assets/')) {
+      const safeAsset = path.normalize(pathname.slice('/assets/'.length)).replace(/^(\.\.[/\\])+/, '');
+      const fullAsset = path.join(ASSETS_DIR, safeAsset);
+      if (fullAsset.startsWith(ASSETS_DIR) && fs.existsSync(fullAsset) && fs.statSync(fullAsset).isFile()) {
+        return serveStaticFile(res, fullAsset);
+      }
+    }
     const safeRel = path.normalize(pathname).replace(/^(\.\.[/\\])+/, '');
     const full = path.join(WEB_DIR, safeRel);
     if (full.startsWith(WEB_DIR) && fs.existsSync(full) && fs.statSync(full).isFile()) {

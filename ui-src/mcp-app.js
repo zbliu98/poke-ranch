@@ -323,12 +323,21 @@ function renderDexTab() {
 function renderModal() {
   if (!modal) return '';
   if (modal.kind === 'sponsor') {
-    return `<div class="modal-backdrop" data-close-modal="1"><div class="modal-box">
+    return `<div class="modal-backdrop" data-close-modal="1"><div class="modal-box" style="max-width:380px">
       <h2 style="margin:0 0 6px;font-size:17px">${L('sponsorTitle')}</h2>
-      <p style="margin:0 0 12px;font-size:12px;opacity:.85;line-height:1.5">${L('sponsorDesc')}</p>
-      <div style="display:grid;gap:8px;margin-bottom:10px">
-        <button class="act-btn gold" style="width:100%" data-open-url="https://github.com/sponsors/zbliu98">${L('sponsorGithub')}</button>
-        <button class="act-btn" style="width:100%" data-open-url="https://github.com/zbliu98/poke-ranch">${L('sponsorStar')}</button>
+      <p style="margin:0 0 10px;font-size:12px;opacity:.85;line-height:1.5">${L('sponsorDesc')}</p>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">
+        <div style="background:#f3faf5;border:1.5px solid #bfe6cb;border-radius:10px;padding:6px">
+          <img src="https://raw.githubusercontent.com/zbliu98/poke-ranch/main/assets/sponsor-wechat.jpg" alt="WeChat Pay" style="width:100%;height:auto;border-radius:7px;margin:0 0 3px" />
+          <div style="font-size:11px;font-weight:800;color:#07c160">${isZh() ? '微信支付' : 'WeChat Pay'}</div>
+        </div>
+        <div style="background:#f2f7ff;border:1.5px solid #bdd7ff;border-radius:10px;padding:6px">
+          <img src="https://raw.githubusercontent.com/zbliu98/poke-ranch/main/assets/sponsor-alipay.jpg" alt="Alipay" style="width:100%;height:auto;border-radius:7px;margin:0 0 3px" />
+          <div style="font-size:11px;font-weight:800;color:#1677ff">${isZh() ? '支付宝' : 'Alipay'}</div>
+        </div>
+      </div>
+      <div style="display:grid;gap:7px;margin-bottom:8px">
+        <button class="act-btn gold" style="width:100%" data-open-url="https://github.com/zbliu98/poke-ranch">${L('sponsorStar')}</button>
       </div>
       <button class="act-btn ghost" style="width:100%" data-close-modal="1">${L('sponsorClose')}</button>
     </div></div>`;

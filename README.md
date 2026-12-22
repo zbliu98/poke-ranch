@@ -20,7 +20,7 @@
     <img src="https://img.shields.io/badge/Privacy-100%25%20Local-182f39?style=flat-square" alt="100% Local" />
     <img src="https://img.shields.io/badge/i18n-EN%20%2F%20%E4%B8%AD%E6%96%87-0ea5e9?style=flat-square" alt="Bilingual EN/ZH" />
     <img src="https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square" alt="MIT License" />
-    <a href="https://github.com/sponsors/zbliu98"><img src="https://img.shields.io/badge/Sponsor-%E2%9D%A4%EF%B8%8F%20Buy%20me%20a%20coffee-ea4aaa?style=flat-square" alt="Sponsor" /></a>
+    <a href="#-support--sponsors"><img src="https://img.shields.io/badge/Sponsor-%E2%98%95%20Buy%20me%20a%20coffee-ea4aaa?style=flat-square" alt="Sponsor" /></a>
   </p>
 </div>
 
@@ -127,12 +127,24 @@ node ./bin/poke-ranch.js uninstall  # Cleanly remove plugin & hooks (preserves y
 
 ## 💖 Support & Sponsors
 
-PokéRanch is **100% free, local, and open-source**. If it made waiting for builds, tests, and long AI agent runs more fun:
+PokéRanch is **100% free, local, and open-source**. If it made waiting for builds, tests, and long AI agent runs more fun, feel free to star the repo or buy the author a coffee ☕:
 
-<p>
-  <a href="https://github.com/sponsors/zbliu98">
-    <img src="https://img.shields.io/badge/💖_Sponsor_on_GitHub-Buy_the_author_a_coffee-ea4aaa?style=for-the-badge" alt="Sponsor on GitHub" />
-  </a>
+<div align="center">
+  <table>
+    <tr>
+      <td align="center">
+        <img src="./assets/sponsor-wechat.jpg" width="220" alt="WeChat Pay QR" /><br/>
+        <b>💚 WeChat Pay (微信支付)</b>
+      </td>
+      <td align="center">
+        <img src="./assets/sponsor-alipay.jpg" width="220" alt="Alipay QR" /><br/>
+        <b>💙 Alipay (支付宝)</b>
+      </td>
+    </tr>
+  </table>
+</div>
+
+<p align="center">
   <a href="https://github.com/zbliu98/poke-ranch">
     <img src="https://img.shields.io/badge/⭐_Star_this_Repo-Share_your_Shinies-f59e0b?style=for-the-badge" alt="Star this repo" />
   </a>

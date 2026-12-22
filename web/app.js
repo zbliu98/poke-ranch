@@ -306,16 +306,21 @@
   function renderModal() {
     if (!modal) return '';
     if (modal.kind === 'sponsor') {
-      return `<div class="modal-backdrop" data-close-modal="1"><div class="modal-box">
+      return `<div class="modal-backdrop" data-close-modal="1"><div class="modal-box" style="max-width:420px">
         <h2 style="margin:0 0 6px;font-size:18px">${L('sponsorTitle')}</h2>
         <p style="margin:0 0 12px;font-size:12.5px;color:#456064;line-height:1.55">${L('sponsorDesc')}</p>
-        <div class="sponsor-qr-wrap" style="margin-bottom:12px">
-          <img src="/sponsor-qr.png" alt="Tip QR" style="width:180px;height:180px;border-radius:12px;border:1.5px solid #cfd6c6;margin:0 auto 4px" onerror="this.parentElement.style.display='none'" />
-          <div style="font-size:11px;color:#5a7073">${L('sponsorQrTip')}</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px">
+          <div style="background:#f3faf5;border:1.5px solid #bfe6cb;border-radius:12px;padding:8px">
+            <img src="/assets/sponsor-wechat.jpg" alt="WeChat Pay" style="width:100%;height:auto;border-radius:8px;margin:0 0 4px" />
+            <div style="font-size:11.5px;font-weight:800;color:#07c160">${isZh() ? '微信支付' : 'WeChat Pay'}</div>
+          </div>
+          <div style="background:#f2f7ff;border:1.5px solid #bdd7ff;border-radius:12px;padding:8px">
+            <img src="/assets/sponsor-alipay.jpg" alt="Alipay" style="width:100%;height:auto;border-radius:8px;margin:0 0 4px" />
+            <div style="font-size:11.5px;font-weight:800;color:#1677ff">${isZh() ? '支付宝' : 'Alipay'}</div>
+          </div>
         </div>
         <div style="display:grid;gap:8px;margin-bottom:10px">
-          <a class="act-btn gold" style="display:flex;align-items:center;justify-content:center;text-decoration:none;min-height:38px" href="https://github.com/sponsors/zbliu98" target="_blank" rel="noopener noreferrer">${L('sponsorGithub')}</a>
-          <a class="act-btn" style="display:flex;align-items:center;justify-content:center;text-decoration:none;min-height:38px" href="https://github.com/zbliu98/poke-ranch" target="_blank" rel="noopener noreferrer">${L('sponsorStar')}</a>
+          <a class="act-btn gold" style="display:flex;align-items:center;justify-content:center;text-decoration:none;min-height:36px" href="https://github.com/zbliu98/poke-ranch" target="_blank" rel="noopener noreferrer">${L('sponsorStar')}</a>
         </div>
         <button class="act-btn ghost" style="width:100%" data-close-modal="1">${L('sponsorClose')}</button>
       </div></div>`;

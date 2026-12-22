@@ -16,7 +16,7 @@
     <img src="https://img.shields.io/badge/Codex-原生插件%20%2B%20监听-10A37F?style=flat-square" alt="Codex" />
     <img src="https://img.shields.io/badge/Claude%20Code-原生插件-D97757?style=flat-square" alt="Claude Code" />
     <img src="https://img.shields.io/badge/中英自适应-EN%20%2F%20中文-0ea5e9?style=flat-square" alt="中英自适应" />
-    <a href="https://github.com/sponsors/zbliu98"><img src="https://img.shields.io/badge/☕_打赏赞助-GitHub_Sponsors-ea4aaa?style=flat-square" alt="打赏赞助" /></a>
+    <a href="#-支持与赞赏"><img src="https://img.shields.io/badge/☕_打赏赞助-微信_%2F_支付宝-ea4aaa?style=flat-square" alt="打赏赞助" /></a>
   </p>
 </div>
 
@@ -93,18 +93,30 @@ node ./bin/poke-ranch.js serve
 
 ## 💖 支持与赞赏
 
-PokéRanch 永久免费、100% 本地开源。如果这个小插件让你在等 AI 跑任务时多了一点快乐：
+PokéRanch 永久免费、100% 本地开源。如果这个小插件让你在等 AI 跑任务时多了一点快乐，欢迎点个 Star 或扫码请作者喝杯咖啡 ☕：
 
-<p>
-  <a href="https://github.com/sponsors/zbliu98">
-    <img src="https://img.shields.io/badge/☕_GitHub_Sponsors-请作者喝杯咖啡-ea4aaa?style=for-the-badge" alt="GitHub Sponsors" />
-  </a>
+<div align="center">
+  <table>
+    <tr>
+      <td align="center">
+        <img src="./assets/sponsor-wechat.jpg" width="220" alt="微信支付收款码" /><br/>
+        <b>💚 微信支付</b>
+      </td>
+      <td align="center">
+        <img src="./assets/sponsor-alipay.jpg" width="220" alt="支付宝收款码" /><br/>
+        <b>💙 支付宝</b>
+      </td>
+    </tr>
+  </table>
+</div>
+
+<p align="center">
   <a href="https://github.com/zbliu98/poke-ranch">
     <img src="https://img.shields.io/badge/⭐_点个_Star-晒出你的异色闪光-f59e0b?style=for-the-badge" alt="Star" />
   </a>
 </p>
 
-- ☕ 牧场界面右上角也内置了 **`☕ 打赏`** 入口，随时可以支持作者持续更新更多世代宝可梦与新玩法！
+- ☕ 牧场界面右上角也内置了 **`☕ 打赏`** 入口，点击即可直接弹出双码打赏窗口！
 - ✨ 欢迎在 Issues / 评论区晒出你的 **异色闪光** 或 **6V 准神**！
 
 ## 📄 开源协议与免责声明
