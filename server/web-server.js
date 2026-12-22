@@ -128,6 +128,7 @@ const server = http.createServer(async (req, res) => {
         case 'throw_ball': result = core.throwBall(state, body.wildId, body.ballId); break;
         case 'feed_berry': result = core.feedBerry(state, body.wildId); break;
         case 'flee_wild': result = core.fleeWild(state, body.wildId); break;
+        case 'battle_wild': result = core.battleWild(state, body.wildId); break;
         case 'hatch_egg': result = core.hatchEgg(state, body.eggId); break;
         case 'evolve': result = core.evolvePokemon(state, body.uid, body.targetSpeciesId); break;
         case 'rare_candy': result = core.useRareCandy(state, body.uid); break;

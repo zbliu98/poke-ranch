@@ -199,7 +199,7 @@
       icon: '🌿',
       desc: '温和的新手草丛，御三家、皮卡丘、伊布与拉鲁拉丝常出没。',
       descEn: 'Friendly starter woods: Starters, Pikachu, Eevee, Ralts & Scyther.',
-      minLv: 5, maxLv: 15,
+      minLv: 5, maxLv: 15, expMult: 1.0, coinMult: 1.0,
       pool: [
         { id: 25, w: 18 }, { id: 133, w: 18 }, { id: 280, w: 16 }, { id: 183, w: 14 },
         { id: 1, w: 10 }, { id: 4, w: 10 }, { id: 7, w: 10 }, { id: 123, w: 8 },
@@ -212,7 +212,7 @@
       icon: '🌊',
       desc: '深邃的水系与幽灵洞窟，藏着鲤鱼王、迷你龙、鬼斯与传说超梦！',
       descEn: 'Mysterious waters & ghosts: Dratini, Gastly, Mimikyu & Legendary Mewtwo!',
-      minLv: 12, maxLv: 26,
+      minLv: 12, maxLv: 26, expMult: 1.5, coinMult: 1.4,
       pool: [
         { id: 129, w: 18 }, { id: 656, w: 14 }, { id: 258, w: 14 }, { id: 92, w: 16 },
         { id: 183, w: 10 }, { id: 147, w: 9 }, { id: 778, w: 9 }, { id: 132, w: 8 },
@@ -225,7 +225,7 @@
       icon: '⛰️',
       desc: '准神幼体与高战力聚集地：圆陆鲨、幼基拉斯、铁哑铃、燃烧虫(孵蛋神器)！',
       descEn: 'Pseudo-legendaries & heavy hitters: Gible, Larvitar, Beldum, Larvesta & Zapdos!',
-      minLv: 18, maxLv: 34,
+      minLv: 18, maxLv: 34, expMult: 2.0, coinMult: 1.8,
       pool: [
         { id: 443, w: 14 }, { id: 246, w: 14 }, { id: 374, w: 13 }, { id: 447, w: 15 },
         { id: 636, w: 13 }, { id: 255, w: 12 }, { id: 446, w: 10 }, { id: 132, w: 7 },
@@ -238,7 +238,7 @@
       icon: '✨',
       desc: '高阶稀有生态区：多龙梅西亚、进阶级准神、百变怪与天空之主烈空坐！',
       descEn: 'High-tier sanctuary: Dreepy, mid-stage pseudos, Ditto & Legendary Rayquaza!',
-      minLv: 24, maxLv: 42,
+      minLv: 24, maxLv: 42, expMult: 2.8, coinMult: 2.4,
       pool: [
         { id: 885, w: 16 }, { id: 444, w: 10 }, { id: 148, w: 10 }, { id: 247, w: 10 },
         { id: 375, w: 10 }, { id: 636, w: 12 }, { id: 778, w: 12 }, { id: 132, w: 12 },

@@ -172,6 +172,37 @@ function rpc(method, params = {}) {
     const openEn = await rpc('tools/call', { name: 'open_ranch', arguments: {} });
     assert(openEn.result?.content?.[0]?.text?.includes('PokéRanch opened'), 'open_ranch must summarize in English when lang=en');
 
+    // 4. Test Zone EXP Multiplier + Battle-to-Weaken (Type Effectiveness & Level Suppression)
+    const core = require('./core/game-core.js');
+    const simState = core.createInitialSave(7); // Squirtle (Water) Lv.5
+    simState.zoneId = 'viridian_forest';
+    const t1 = core.processPromptTick(simState, { source: 'manual', chars: 20 });
+    simState.zoneId = 'paldea_crater'; // 2.8x EXP & 2.4x Coins
+    const t2 = core.processPromptTick(simState, { source: 'manual', chars: 20 });
+    assert(t2.leadSummary.gain > t1.leadSummary.gain * 2, `Higher zone must scale EXP (${t2.leadSummary.gain} vs ${t1.leadSummary.gain})`);
+    assert(t2.coinGain > t1.coinGain * 2, `Higher zone must scale Coins (${t2.coinGain} vs ${t1.coinGain})`);
+
+    // Squirtle Lv.14 vs Wild Charmander Lv.10 (Water 2x Super Effective + Level Advantage) -> should win & weaken (+35% catch!)
+    simState.party[0].level = 14;
+    simState.wildQueue = [{ id: 'w_fire', speciesId: 4, level: 10, gender: 'M', nature: 'hardy', ivs: { hp: 15, atk: 15, def: 15, spa: 15, spd: 15, spe: 15 }, shiny: false, fedBerry: false, weakened: false, triedLeads: [], throws: 0, zoneId: 'viridian_forest' }];
+    const beforeChance = core.enrichStateForClient(simState).wildQueue[0].chances.poke_ball;
+    const winRes = core.battleWild(simState, 'w_fire');
+    assert.strictEqual(winRes.ok, true);
+    assert.strictEqual(winRes.won, true, 'Lv.14 Water Squirtle must weaken Lv.10 Fire Charmander');
+    assert.strictEqual(simState.wildQueue[0].weakened, true);
+    const afterChance = core.enrichStateForClient(simState).wildQueue[0].chances.poke_ball;
+    assert(afterChance > beforeChance, `Weakened catch chance must rise (${afterChance}% vs ${beforeChance}%)`);
+
+    // Lv.5 Squirtle vs Lv.40 Mewtwo -> should lose gracefully, give consolation EXP, and block repeat spam at same level
+    simState.party[0].level = 5;
+    simState.wildQueue = [{ id: 'w_mew', speciesId: 150, level: 40, gender: 'none', nature: 'timid', ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 }, shiny: false, fedBerry: false, weakened: false, triedLeads: [], throws: 0, zoneId: 'cerulean_cave' }];
+    const loseRes = core.battleWild(simState, 'w_mew');
+    assert.strictEqual(loseRes.ok, true);
+    assert.strictEqual(loseRes.won, false, 'Lv.5 Squirtle should not weaken Lv.40 Mewtwo');
+    assert(loseRes.message.includes('暂未打过') && loseRes.messageEn.includes("couldn't weaken"));
+    const retryBlocked = core.battleWild(simState, 'w_mew');
+    assert.strictEqual(retryBlocked.ok, false, 'Immediate retry with same lead & level must be blocked');
+
     console.log('ALL POKE-RANCH PLUGIN & MCP APP TESTS PASSED!');
   } finally {
     child.kill('SIGTERM');

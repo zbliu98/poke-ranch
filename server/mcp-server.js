@@ -83,6 +83,9 @@ function runAction(args = {}) {
     case 'flee_wild':
       result = core.fleeWild(state, args.wildId);
       break;
+    case 'battle_wild':
+      result = core.battleWild(state, args.wildId);
+      break;
     case 'hatch_egg':
       result = core.hatchEgg(state, args.eggId);
       break;

@@ -61,8 +61,8 @@ We spend hours every week watching **Codex**, **Gemini (Antigravity)**, and **Cl
 
 | Mechanic | Details |
 | :--- | :--- |
-| **🌿 Wild Encounters & Catching** | 65% encounter chance per manual prompt (guaranteed within 2 prompts if grass is empty). Queue holds up to 3 wild Pokémon with auto-protection for **✨ Shinies** & **👑 Legendaries** (Mewtwo, Rayquaza, Zapdos). Feed **Razz Berries (+28%)** and throw **Poké / Great / Ultra / Master Balls**. |
-| **🗺️ 4 Exploration Zones** | Switch anytime between **Viridian Forest**, **Cerulean Cave**, **Victory Road**, and **Area Zero Crater** — each with distinct encounter tables & level curves. |
+| **🌿 Wild Encounters, Battle & Catching** | 65% encounter chance per manual prompt (guaranteed within 2 prompts if grass is empty). Queue holds up to 3 wild Pokémon with auto-protection for **✨ Shinies** & **👑 Legendaries** (Mewtwo, Rayquaza, Zapdos). Click **⚔️ Battle to Weaken** using real 18-type effectiveness & BST (+35% catch rate + bonus Battle EXP), leverage **👑 Lead Level Bonus (+15%)**, feed **Razz Berries (+28%)**, and throw **Poké / Great / Ultra / Master Balls**. |
+| **🗺️ 4 Exploration Zones (Scaling EXP)** | Switch anytime between **Viridian Forest (`1.0×` EXP)**, **Cerulean Cave (`1.5×`)**, **Victory Road (`2.0×`)**, and **Area Zero Crater (`2.8×`)** — higher zones skyrocket training EXP & coin gains so early-zone catches catch up fast! |
 | **🐾 Leveling & Multi-Path Evolution** | Lead Pokémon earns 100% EXP; remaining party (up to 6) gets 60% Exp. Share. Full **67-Pokémon Pokédex** with starters, **5 Eevee evolutions**, pseudo-legendary lines (Dragonite, Garchomp, Tyranitar, Metagross, Dragapult), and Evolution Stones. |
 | **🥚 Daycare Breeding & Genetics** | Pair compatible Egg Groups or use **Ditto** as a universal breeder! Every 4 prompts lays an egg. Supports **Destiny Knot (5-IV inheritance)**, **Everstone (Nature inheritance)**, **Shiny Charm (3× Shiny rate)**, and **Flame Body (Larvesta / Volcarona = 2× egg hatch speed!)**. |
 | **🎨 Real PokéAPI Artwork & Shiny Sprites** | Official artwork + animated Showdown GIFs, including authentic **Shiny sprites**! |

@@ -4,6 +4,7 @@ const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 const { NATURES, SPECIES_BY_ID, ZONES, BAG_ITEMS, STARTER_IDS } = require('./species-data.js');
+const { getTypeEffectiveness } = require('./type-chart.js');
 
 const SAVE_PATH = process.env.POKE_RANCH_SAVE || path.join(os.homedir(), '.poke-ranch', 'save.json');
 const SAVE_DIR = path.dirname(SAVE_PATH);
@@ -323,6 +324,8 @@ function spawnWildEncounter(state) {
     ivs,
     shiny,
     fedBerry: false,
+    weakened: false,
+    triedLeads: [],
     throws: 0,
     zoneId: zone.id,
     appearedAt: new Date().toISOString(),
@@ -382,12 +385,16 @@ function processPromptTick(state, meta = {}) {
   else if (source === 'gemini' || source === 'gemini-cli') state.stats.geminiPrompts += 1;
   else state.stats.manualPrompts += 1;
 
-  // Coins reward
-  const coinGain = 25 + Math.min(20, Math.floor(chars / 35)) + (hasCode ? 10 : 0);
+  // Coins & EXP scaled by current Exploration Zone multiplier!
+  const zone = ZONES.find((z) => z.id === state.zoneId) || ZONES[0];
+  const coinMult = zone.coinMult || 1.0;
+  const expMult = zone.expMult || 1.0;
+
+  const coinGain = Math.round((25 + Math.min(20, Math.floor(chars / 35)) + (hasCode ? 10 : 0)) * coinMult);
   state.coins += coinGain;
 
   // 1. Party EXP & Level-Ups
-  const baseExp = 32 + Math.min(26, Math.floor(chars / 25)) + (hasCode ? 8 : 0);
+  const baseExp = Math.round((32 + Math.min(26, Math.floor(chars / 25)) + (hasCode ? 8 : 0)) * expMult);
   const levelUps = [];
   const evoAlerts = [];
   let leadSummary = null;
@@ -522,15 +529,148 @@ function processPromptTick(state, meta = {}) {
   };
 }
 
-function calcCatchChance(wild, ballId) {
+function bestTypeMult(attackerTypes, defenderTypes) {
+  let best = 0;
+  let bestType = attackerTypes[0] || 'normal';
+  for (const t of attackerTypes) {
+    const m = getTypeEffectiveness(t, defenderTypes);
+    if (m > best) {
+      best = m;
+      bestType = t;
+    }
+  }
+  return { mult: best, bestType };
+}
+
+function typeCombatFactor(mult) {
+  if (mult >= 4) return 1.95;
+  if (mult >= 2) return 1.48;
+  if (mult === 1) return 1.0;
+  if (mult > 0) return 0.72;
+  return 0.45;
+}
+
+function evaluateBattleMatchup(lead, wild) {
+  if (!lead || !wild) return null;
+  const leadSp = SPECIES_BY_ID.get(lead.speciesId);
+  const wildSp = SPECIES_BY_ID.get(wild.speciesId);
+  if (!leadSp || !wildSp) return null;
+
+  const leadAtk = bestTypeMult(leadSp.types, wildSp.types);
+  const wildAtk = bestTypeMult(wildSp.types, leadSp.types);
+
+  const leadPower = (leadSp.bst * 0.45 + 145) * (lead.level + 8) * (1 + ivTotal(lead.ivs) / 600) * typeCombatFactor(leadAtk.mult);
+  const wildPower = (wildSp.bst * 0.45 + 145) * (wild.level + 8) * (1 + ivTotal(wild.ivs) / 600) * typeCombatFactor(wildAtk.mult);
+  const ratio = Number((leadPower / Math.max(1, wildPower)).toFixed(2));
+  const triedKey = `${lead.uid}@${lead.level}`;
+  const alreadyTried = Array.isArray(wild.triedLeads) && wild.triedLeads.includes(triedKey);
+
+  return {
+    leadUid: lead.uid,
+    leadZh: lead.nickname || leadSp.zh,
+    leadEn: lead.nickname || leadSp.en,
+    leadLevel: lead.level,
+    leadTypeMult: leadAtk.mult,
+    wildTypeMult: wildAtk.mult,
+    ratio,
+    favored: ratio >= 0.98,
+    close: ratio >= 0.85 && ratio < 0.98,
+    alreadyTried,
+    triedKey,
+  };
+}
+
+function battleWild(state, wildId) {
+  const wild = state.wildQueue.find((w) => w.id === wildId);
+  if (!wild) return { ok: false, error: '该野生宝可梦已经离开', errorEn: 'That wild Pokémon already left' };
+  if (wild.weakened) return { ok: false, error: '该野生宝可梦已经进入残血虚弱状态了', errorEn: 'This wild Pokémon is already weakened' };
+  const lead = state.party[0];
+  if (!lead) return { ok: false, error: '队伍里没有可出战的宝可梦', errorEn: 'No lead Pokémon available' };
+
+  const matchup = evaluateBattleMatchup(lead, wild);
+  if (matchup.alreadyTried) {
+    return {
+      ok: false,
+      error: `${matchup.leadZh} (Lv.${lead.level}) 刚挑战过它，升级或切换克制属性首位可再次挑战！`,
+      errorEn: `${matchup.leadEn} (Lv.${lead.level}) already tried! Level up or switch to a type-advantage lead to retry.`,
+    };
+  }
+
+  const wildSp = SPECIES_BY_ID.get(wild.speciesId);
+  const zone = ZONES.find((z) => z.id === (wild.zoneId || state.zoneId)) || ZONES[0];
+  const variance = 0.96 + Math.random() * 0.08;
+  const effectiveScore = matchup.ratio * variance;
+  const won = effectiveScore >= 0.96;
+
+  if (won) {
+    wild.weakened = true;
+    const rarityMult = wildSp.rarity === 'legendary' ? 2.2 : wildSp.rarity === 'epic' ? 1.5 : wildSp.rarity === 'rare' ? 1.25 : 1.0;
+    const winExp = Math.round((34 + wild.level * 4.5) * rarityMult * (zone.expMult || 1.0));
+    const coinBonus = Math.round((16 + wild.level * 1.8) * (zone.coinMult || 1.0));
+    state.coins += coinBonus;
+
+    const levelUps = [];
+    const evoAlerts = [];
+    state.party.forEach((poke, idx) => {
+      const gain = idx === 0 ? winExp : Math.max(12, Math.round(winExp * 0.5));
+      const sp = SPECIES_BY_ID.get(poke.speciesId);
+      if (poke.level < 100) {
+        poke.exp += gain;
+        let leveled = false;
+        while (poke.level < 100 && poke.exp >= expToNext(poke.level)) {
+          poke.exp -= expToNext(poke.level);
+          poke.level += 1;
+          leveled = true;
+        }
+        if (leveled) {
+          levelUps.push({ uid: poke.uid, zh: poke.nickname || sp.zh, en: poke.nickname || sp.en, level: poke.level });
+          const evos = getEvoOptions(poke, state.bag).filter((e) => e.ready);
+          if (evos.length > 0) {
+            evoAlerts.push({ uid: poke.uid, zh: poke.nickname || sp.zh, en: poke.nickname || sp.en, toZh: evos[0].toZh, toEn: evos[0].toEn });
+          }
+        }
+      }
+    });
+
+    const effTagZh = matchup.leadTypeMult >= 2 ? ` (${matchup.leadTypeMult}×克制!)` : '';
+    const effTagEn = matchup.leadTypeMult >= 2 ? ` (${matchup.leadTypeMult}× Super Effective!)` : '';
+    const lvNoteZh = levelUps.length ? ` · 🎉 ${levelUps.map((x) => `${x.zh}→Lv.${x.level}`).join('、')}` : '';
+    const lvNoteEn = levelUps.length ? ` · 🎉 ${levelUps.map((x) => `${x.en}→Lv.${x.level}`).join(', ')}` : '';
+    const msg = `⚔️ ${matchup.leadZh}${effTagZh} 成功削弱 野生 ${wildSp.zh} Lv.${wild.level}！捕捉率 +35%，获 +${winExp} EXP · +${coinBonus} 金币${lvNoteZh}`;
+    const msgEn = `⚔️ ${matchup.leadEn}${effTagEn} weakened Wild ${wildSp.en} Lv.${wild.level}! Catch rate +35%, +${winExp} EXP · +${coinBonus} Coins${lvNoteEn}`;
+    pushLog(state, 'battle', msg, msgEn);
+    return { ok: true, won: true, expGain: winExp, coinBonus, levelUps, evoAlerts, matchup, message: msg, messageEn: msgEn };
+  }
+
+  // Defeat: no Pokémon lost! Give small consolation EXP and mark lead@level tried
+  if (!Array.isArray(wild.triedLeads)) wild.triedLeads = [];
+  wild.triedLeads.push(matchup.triedKey);
+  const consolationExp = 12;
+  if (lead.level < 100) {
+    lead.exp += consolationExp;
+    while (lead.level < 100 && lead.exp >= expToNext(lead.level)) {
+      lead.exp -= expToNext(lead.level);
+      lead.level += 1;
+    }
+  }
+  const gap = Math.max(1.1, Number((1 / Math.max(0.1, matchup.ratio)).toFixed(1)));
+  const msg = `🛡️ ${matchup.leadZh} Lv.${lead.level} 暂未打过 ${wildSp.zh} Lv.${wild.level}（对方战力约 ${gap}×）！获得 +${consolationExp} 实战经验；可切换克制属性首位、先回前一地图练级，或直接丢球碰运气`;
+  const msgEn = `🛡️ ${matchup.leadEn} Lv.${lead.level} couldn't weaken ${wildSp.en} Lv.${wild.level} (~${gap}× stronger)! +${consolationExp} EXP; switch to a type-advantage lead, train in an earlier zone, or throw a ball directly`;
+  pushLog(state, 'battle', msg, msgEn);
+  return { ok: true, won: false, expGain: consolationExp, matchup, message: msg, messageEn: msgEn };
+}
+
+function calcCatchChance(wild, ballId, lead = null) {
   const sp = SPECIES_BY_ID.get(wild.speciesId);
   const ball = BAG_ITEMS[ballId];
   if (!sp || !ball) return 0;
   if (ballId === 'master_ball') return 1;
   const lvPenalty = Math.max(0.65, 1 - wild.level * 0.005);
   const berryBonus = wild.fedBerry ? 1.28 : 1;
-  const raw = sp.catchRate * ball.mult * berryBonus * lvPenalty;
-  return Math.max(0.08, Math.min(0.96, raw));
+  const weakBonus = wild.weakened ? 1.35 : 1;
+  const leadBonus = lead && lead.level >= wild.level ? 1.15 : 1;
+  const raw = sp.catchRate * ball.mult * berryBonus * weakBonus * leadBonus * lvPenalty;
+  return Math.max(0.08, Math.min(0.98, raw));
 }
 
 function throwBall(state, wildId, ballId) {
@@ -543,7 +683,7 @@ function throwBall(state, wildId, ballId) {
   state.bag[ballId] -= 1;
   const wild = state.wildQueue[idx];
   const sp = SPECIES_BY_ID.get(wild.speciesId);
-  const chance = calcCatchChance(wild, ballId);
+  const chance = calcCatchChance(wild, ballId, state.party[0] || null);
   const caught = Math.random() < chance;
   wild.throws += 1;
 
@@ -798,16 +938,19 @@ function enrichStateForClient(state) {
     wildQueue: state.wildQueue.map((w) => {
       const sp = SPECIES_BY_ID.get(w.speciesId);
       const nat = NATURES.find((n) => n.id === w.nature) || NATURES[0];
+      const lead = state.party[0] || null;
       return {
         ...w,
         species: sp,
         natureZh: nat.zh,
         natureEn: nat.en,
         perfectIvs: countPerfectIvs(w.ivs),
+        leadLvBonus: Boolean(lead && lead.level >= w.level),
+        battlePreview: evaluateBattleMatchup(lead, w),
         chances: {
-          poke_ball: Math.round(calcCatchChance(w, 'poke_ball') * 100),
-          great_ball: Math.round(calcCatchChance(w, 'great_ball') * 100),
-          ultra_ball: Math.round(calcCatchChance(w, 'ultra_ball') * 100),
+          poke_ball: Math.round(calcCatchChance(w, 'poke_ball', lead) * 100),
+          great_ball: Math.round(calcCatchChance(w, 'great_ball', lead) * 100),
+          ultra_ball: Math.round(calcCatchChance(w, 'ultra_ball', lead) * 100),
           master_ball: 100,
         },
       };
@@ -830,6 +973,8 @@ module.exports = {
   throwBall,
   feedBerry,
   fleeWild,
+  battleWild,
+  evaluateBattleMatchup,
   hatchEgg,
   evolvePokemon,
   useRareCandy,

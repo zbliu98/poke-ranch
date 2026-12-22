@@ -158,7 +158,7 @@
 
     return `<div class="pasture">
       <div class="pasture-head">
-        <span class="zone-tag">${zone.icon} ${esc(zoneName(zone))} (Lv.${zone.minLv}–${zone.maxLv})</span>
+        <span class="zone-tag">${zone.icon} ${esc(zoneName(zone))} (Lv.${zone.minLv}–${zone.maxLv} · EXP ×${zone.expMult || 1})</span>
         <span class="arena-link" style="cursor:default">💾 ~/.poke-ranch</span>
       </div>
       <div class="pasture-floor">${mons}${eggs}</div>
@@ -195,12 +195,22 @@
             const it = catalog.items[bid];
             return `<button class="act-btn ${bid === 'master_ball' ? 'gold' : ''}" data-catch="${w.id}" data-ball="${bid}">${it.icon} ${esc(itemName(it))}(${state.bag[bid]}) · ${w.chances[bid]}%</button>`;
           }).join('');
+        const bp = w.battlePreview;
+        let battleBtn = '';
+        if (!w.weakened && bp) {
+          const leadNm = isZh() ? bp.leadZh : (bp.leadEn || bp.leadZh);
+          const hint = bp.alreadyTried
+            ? L('battleTried')
+            : [bp.leadTypeMult >= 2 ? L('battleEff', { m: bp.leadTypeMult }) : '', bp.favored ? L('battleFavored') : bp.close ? L('battleClose') : L('battleRisky')].filter(Boolean).join('·');
+          battleBtn = `<button class="act-btn ${bp.favored ? 'gold' : 'ghost'}" data-battle="${w.id}" ${bp.alreadyTried ? 'disabled' : ''}>${L('battleBtn', { lead: esc(leadNm) })} (${hint})</button>`;
+        }
         return `<div class="wild-card ${cls}">
           <div class="wild-art"><img src="${w.shiny ? sp.artShiny : sp.art}" alt="${esc(spName(sp))}" /></div>
           <div class="wild-info">
             <h3>${w.shiny ? `<span class="rarity-tag shiny">${L('shinyTag')}</span>` : ''}${isLeg ? `<span class="rarity-tag legendary">${L('legendTag')}</span>` : ''}<span>${esc(spName(sp))}</span>${genderBadge(w.gender)}<span class="rarity-tag">Lv.${w.level}</span>${sp.types.map(typePill).join('')}</h3>
-            <div style="font-size:12px;color:#435c60">${L('natureLabel')}: <b>${esc(isZh() ? w.natureZh : (w.natureEn || w.natureZh))}</b> · ${L('ivLabel')}: <b>${w.perfectIvs}V</b> ${w.fedBerry ? `· ${L('fedBerry')}` : ''}</div>
+            <div style="font-size:12px;color:#435c60">${L('natureLabel')}: <b>${esc(isZh() ? w.natureZh : (w.natureEn || w.natureZh))}</b> · ${L('ivLabel')}: <b>${w.perfectIvs}V</b> ${w.weakened ? `· <b style="color:#b45309">${L('weakenedTag')}</b>` : ''} ${w.leadLvBonus ? `· <b style="color:#0f766e">${L('lvBonusTag')}</b>` : ''} ${w.fedBerry ? `· ${L('fedBerry')}` : ''}</div>
             <div class="ball-row">
+              ${battleBtn}
               ${!w.fedBerry && (state.bag.razz_berry || 0) > 0 ? `<button class="act-btn coral" data-berry="${w.id}">${L('feedBerryBtn')}(${state.bag.razz_berry})</button>` : ''}
               ${ballBtns || `<span style="font-size:12px;color:#a3321e">${L('noBalls')}</span>`}
               <button class="act-btn ghost" data-flee="${w.id}">${L('flee')}</button>
@@ -210,7 +220,7 @@
       }).join('');
     }
     html += `</div>`;
-    html += `<div class="section-card"><div class="sec-title"><span>${L('zoneTitle')}</span></div><div class="zone-grid">${catalog.zones.map((z) => `<button class="zone-btn" data-zone="${z.id}" aria-pressed="${z.id === state.zoneId}"><div><b>${z.icon} ${esc(zoneName(z))}</b> <span style="font-size:11px;color:#476164">Lv.${z.minLv}–${z.maxLv}</span></div><small>${esc(zoneDesc(z))}</small></button>`).join('')}</div></div>`;
+    html += `<div class="section-card"><div class="sec-title"><span>${L('zoneTitle')}</span></div><div class="zone-grid">${catalog.zones.map((z) => `<button class="zone-btn" data-zone="${z.id}" aria-pressed="${z.id === state.zoneId}"><div><b>${z.icon} ${esc(zoneName(z))}</b> <span style="font-size:11px;color:#476164">Lv.${z.minLv}–${z.maxLv}</span> <span class="rarity-tag" style="background:#fef3c7;color:#92400e">EXP ×${z.expMult || 1}</span></div><small>${esc(zoneDesc(z))}</small></button>`).join('')}</div></div>`;
     html += `<div class="section-card"><div class="sec-title"><span>${L('logTitle')}</span></div><div class="log-list">${state.logs.slice(0, 10).map((l) => `<div class="log-item">${esc(logText(l))}</div>`).join('')}</div></div>`;
     return html;
   }
@@ -387,6 +397,7 @@
     if (d.starter) return sendAction({ type: 'choose_starter', speciesId: Number(d.starter) });
     if (d.zone) return sendAction({ type: 'set_zone', zoneId: d.zone });
     if (d.catch) return sendAction({ type: 'throw_ball', wildId: d.catch, ballId: d.ball });
+    if (d.battle) return sendAction({ type: 'battle_wild', wildId: d.battle });
     if (d.berry) return sendAction({ type: 'feed_berry', wildId: d.berry });
     if (d.flee) return sendAction({ type: 'flee_wild', wildId: d.flee });
     if (d.hatch) return sendAction({ type: 'hatch_egg', eggId: d.hatch });
