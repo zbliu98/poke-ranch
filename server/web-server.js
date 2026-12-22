@@ -218,6 +218,7 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/' || pathname === '/index.html') return serveStaticFile(res, path.join(WEB_DIR, 'index.html'));
     if (pathname === '/type-chart.js') return serveStaticFile(res, path.join(CORE_DIR, 'type-chart.js'));
     if (pathname === '/i18n.js') return serveStaticFile(res, path.join(CORE_DIR, 'i18n.js'));
+    if (pathname === '/anim-stage.js') return serveStaticFile(res, path.join(CORE_DIR, 'anim-stage.js'));
     if (pathname.startsWith('/assets/')) {
       const safeAsset = path.normalize(pathname.slice('/assets/'.length)).replace(/^(\.\.[/\\])+/, '');
       const fullAsset = path.join(ASSETS_DIR, safeAsset);

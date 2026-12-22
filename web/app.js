@@ -2,6 +2,7 @@
 (function () {
   const { TYPES } = window.PokeTypes;
   const i18n = window.RanchI18n;
+  const animStage = window.RanchAnim;
   const appEl = document.getElementById('ranch-app');
 
   const TYPES_EN = {
@@ -77,8 +78,13 @@
     if (data.state) state = data.state;
     if (!data.ok && (data.error || data.errorEn)) { triggerTicker(`⚠️ ${pickErr(data)}`); return; }
 
-    if (payload.type === 'throw_ball') {
-      if (data.caught && data.pokemon) {
+    if (payload.type === 'battle_wild' && data.anim && animStage) {
+      animStage.playBattle(data.anim, { catalog, isZh: isZh() });
+      triggerTicker(pickMsg(data) || logText(state.logs?.[0]));
+    } else if (payload.type === 'throw_ball') {
+      if (data.anim && animStage) {
+        animStage.playCatch(data.anim, { catalog, isZh: isZh() });
+      } else if (data.caught && data.pokemon) {
         const sp = catalog.species.find((s) => s.id === data.pokemon.speciesId);
         modal = {
           title: L(data.pokemon.shiny ? 'caughtShinyTitle' : 'caughtTitle', { name: spName(sp) }),
@@ -88,24 +94,38 @@
         };
       }
       triggerTicker(pickMsg(data) || logText(state.logs?.[0]));
+    } else if (payload.type === 'feed_berry') {
+      if (data.anim && animStage) animStage.playBerry(data.anim, { catalog, isZh: isZh() });
+      triggerTicker(pickMsg(data) || logText(state.logs?.[0]));
     } else if (payload.type === 'hatch_egg' && data.pokemon) {
-      const sp = catalog.species.find((s) => s.id === data.pokemon.speciesId);
-      modal = {
-        title: L(data.pokemon.shiny ? 'hatchShinyTitle' : 'hatchTitle', { name: spName(sp) }),
-        subtitle: `Lv.1 · ${L(data.dest === 'party' ? 'destParty' : 'destBox')}`,
-        img: data.pokemon.shiny ? sp.artShiny : sp.art,
-        details: formatIvLine(data.pokemon.ivs),
-      };
+      if (animStage) {
+        animStage.playHatch({ pokemon: data.pokemon, dest: data.dest }, { catalog, isZh: isZh() });
+      } else {
+        const sp = catalog.species.find((s) => s.id === data.pokemon.speciesId);
+        modal = {
+          title: L(data.pokemon.shiny ? 'hatchShinyTitle' : 'hatchTitle', { name: spName(sp) }),
+          subtitle: `Lv.1 · ${L(data.dest === 'party' ? 'destParty' : 'destBox')}`,
+          img: data.pokemon.shiny ? sp.artShiny : sp.art,
+          details: formatIvLine(data.pokemon.ivs),
+        };
+      }
       triggerTicker(pickMsg(data) || logText(state.logs?.[0]));
     } else if (payload.type === 'evolve' && data.toId) {
-      const oldSp = catalog.species.find((s) => s.id === data.fromId);
       const newSp = catalog.species.find((s) => s.id === data.toId);
-      modal = {
-        title: L('evolveTitle', { from: spName(oldSp), to: spName(newSp) }),
-        subtitle: `Lv.${data.pokemon.level} · ${L('bstJump', { bst: newSp.bst })}`,
-        img: data.pokemon.shiny ? newSp.artShiny : newSp.art,
-        details: formatIvLine(data.pokemon.ivs),
-      };
+      if (animStage) {
+        animStage.playEvolve({
+          fromId: data.fromId, toId: data.toId, shiny: data.pokemon.shiny,
+          level: data.pokemon.level, bst: newSp?.bst, ivs: data.pokemon.ivs,
+        }, { catalog, isZh: isZh() });
+      } else {
+        const oldSp = catalog.species.find((s) => s.id === data.fromId);
+        modal = {
+          title: L('evolveTitle', { from: spName(oldSp), to: spName(newSp) }),
+          subtitle: `Lv.${data.pokemon.level} · ${L('bstJump', { bst: newSp.bst })}`,
+          img: data.pokemon.shiny ? newSp.artShiny : newSp.art,
+          details: formatIvLine(data.pokemon.ivs),
+        };
+      }
       triggerTicker(pickMsg(data) || logText(state.logs?.[0]));
     } else if (data.message || data.messageEn) {
       triggerTicker(pickMsg(data));

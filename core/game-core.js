@@ -10,6 +10,31 @@ const SAVE_PATH = process.env.POKE_RANCH_SAVE || path.join(os.homedir(), '.poke-
 const SAVE_DIR = path.dirname(SAVE_PATH);
 const STAT_KEYS = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
 
+const TYPE_MOVES = {
+  fire:     { zh: '喷射火焰', en: 'Flamethrower', icon: '🔥', color: '#f97316', vfx: 'beam' },
+  water:    { zh: '水炮',     en: 'Hydro Pump',   icon: '💧', color: '#3b82f6', vfx: 'beam' },
+  grass:    { zh: '飞叶风暴', en: 'Leaf Storm',   icon: '🍃', color: '#22c55e', vfx: 'slash' },
+  electric: { zh: '十万伏特', en: 'Thunderbolt',  icon: '⚡', color: '#eab308', vfx: 'bolt' },
+  ice:      { zh: '急冻光线', en: 'Ice Beam',     icon: '❄️', color: '#38bdf8', vfx: 'beam' },
+  fighting: { zh: '波导弹',   en: 'Aura Sphere',  icon: '🥊', color: '#ea580c', vfx: 'orb' },
+  poison:   { zh: '污泥炸弹', en: 'Sludge Bomb',  icon: '☠️', color: '#a855f7', vfx: 'orb' },
+  ground:   { zh: '地震',     en: 'Earthquake',   icon: '🌋', color: '#b45309', vfx: 'quake' },
+  flying:   { zh: '空气斩',   en: 'Air Slash',    icon: '🌪️', color: '#60a5fa', vfx: 'slash' },
+  psychic:  { zh: '精神强念', en: 'Psychic',      icon: '🔮', color: '#ec4899', vfx: 'ring' },
+  bug:      { zh: '虫鸣',     en: 'Bug Buzz',     icon: '🪲', color: '#84cc16', vfx: 'slash' },
+  rock:     { zh: '尖石攻击', en: 'Stone Edge',   icon: '🪨', color: '#a8a29e', vfx: 'slash' },
+  ghost:    { zh: '暗影球',   en: 'Shadow Ball',  icon: '👻', color: '#7e22ce', vfx: 'orb' },
+  dragon:   { zh: '龙之波动', en: 'Dragon Pulse', icon: '🐉', color: '#6366f1', vfx: 'orb' },
+  dark:     { zh: '恶之波动', en: 'Dark Pulse',   icon: '🌑', color: '#475569', vfx: 'orb' },
+  steel:    { zh: '加农光炮', en: 'Flash Cannon', icon: '⚙️', color: '#64748b', vfx: 'beam' },
+  fairy:    { zh: '月亮之力', en: 'Moonblast',    icon: '🌙', color: '#f472b6', vfx: 'ring' },
+  normal:   { zh: '破坏光线', en: 'Hyper Beam',   icon: '💥', color: '#f59e0b', vfx: 'beam' },
+};
+
+function getTypeMove(typeKey) {
+  return TYPE_MOVES[typeKey] || TYPE_MOVES.normal;
+}
+
 function uid(prefix = 'p') {
   return `${prefix}_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
 }
@@ -567,9 +592,13 @@ function evaluateBattleMatchup(lead, wild) {
 
   return {
     leadUid: lead.uid,
+    leadSpId: leadSp.id,
+    leadShiny: Boolean(lead.shiny),
     leadZh: lead.nickname || leadSp.zh,
     leadEn: lead.nickname || leadSp.en,
     leadLevel: lead.level,
+    leadBestType: leadAtk.bestType,
+    wildBestType: wildAtk.bestType,
     leadTypeMult: leadAtk.mult,
     wildTypeMult: wildAtk.mult,
     ratio,
@@ -637,6 +666,25 @@ function battleWild(state, wildId, mode = 'weaken') {
   const variance = 0.96 + Math.random() * 0.08;
   const effectiveScore = matchup.ratio * variance;
   const won = (isKo && wild.weakened) || effectiveScore >= 0.96;
+  const leadMove = getTypeMove(matchup.leadBestType);
+  const wildMove = getTypeMove(matchup.wildBestType);
+  const baseAnim = {
+    leadId: matchup.leadSpId,
+    leadShiny: matchup.leadShiny,
+    leadZh: matchup.leadZh,
+    leadEn: matchup.leadEn,
+    leadLevel: lead.level,
+    wildId: wildSp.id,
+    wildShiny: Boolean(wild.shiny),
+    wildZh: wildSp.zh,
+    wildEn: wildSp.en,
+    wildLevel: wild.level,
+    move: leadMove,
+    counterMove: wildMove,
+    leadEff: matchup.leadTypeMult,
+    wildEff: matchup.wildTypeMult,
+    mode: isKo ? 'ko' : 'weaken',
+  };
 
   if (won) {
     const baseBattleExp = calcBaseBattleExp(wild, wildSp, zone);
@@ -656,10 +704,14 @@ function battleWild(state, wildId, mode = 'weaken') {
       const effTagEn = matchup.leadTypeMult >= 2 ? ` (${matchup.leadTypeMult}× Super Effective!)` : '';
       const lvNoteZh = levelUps.length ? ` · 🎉 ${levelUps.map((x) => `${x.zh}→Lv.${x.level}`).join('、')}` : '';
       const lvNoteEn = levelUps.length ? ` · 🎉 ${levelUps.map((x) => `${x.en}→Lv.${x.level}`).join(', ')}` : '';
-      const msg = `💥 ${matchup.leadZh}${effTagZh} 击倒了 野生 ${wildSp.zh} Lv.${wild.level}！获得海量练级经验 +${winExp} EXP · +${coinBonus} 金币${lvNoteZh}`;
-      const msgEn = `💥 ${matchup.leadEn}${effTagEn} defeated Wild ${wildSp.en} Lv.${wild.level}! Huge EXP +${winExp} EXP · +${coinBonus} Coins${lvNoteEn}`;
+      const msg = `💥 ${matchup.leadZh}${effTagZh} 使出${leadMove.zh}击倒了 野生 ${wildSp.zh} Lv.${wild.level}！获 +${winExp} EXP · +${coinBonus} 金币${lvNoteZh}`;
+      const msgEn = `💥 ${matchup.leadEn}${effTagEn} used ${leadMove.en} & defeated Wild ${wildSp.en} Lv.${wild.level}! +${winExp} EXP · +${coinBonus} Coins${lvNoteEn}`;
       pushLog(state, 'battle', msg, msgEn);
-      return { ok: true, mode: 'ko', won: true, defeated: true, expGain: winExp, coinBonus, levelUps, evoAlerts, matchup, message: msg, messageEn: msgEn };
+      return {
+        ok: true, mode: 'ko', won: true, defeated: true, expGain: winExp, coinBonus, levelUps, evoAlerts, matchup,
+        anim: { ...baseAnim, won: true, defeated: true, expGain: winExp, coinBonus, levelUps },
+        message: msg, messageEn: msgEn,
+      };
     }
 
     wild.weakened = true;
@@ -672,10 +724,14 @@ function battleWild(state, wildId, mode = 'weaken') {
     const effTagEn = matchup.leadTypeMult >= 2 ? ` (${matchup.leadTypeMult}× Super Effective!)` : '';
     const lvNoteZh = levelUps.length ? ` · 🎉 ${levelUps.map((x) => `${x.zh}→Lv.${x.level}`).join('、')}` : '';
     const lvNoteEn = levelUps.length ? ` · 🎉 ${levelUps.map((x) => `${x.en}→Lv.${x.level}`).join(', ')}` : '';
-    const msg = `⚔️ ${matchup.leadZh}${effTagZh} 成功削弱 野生 ${wildSp.zh} Lv.${wild.level}！捕捉率 +35%，获 +${winExp} EXP · +${coinBonus} 金币${lvNoteZh}`;
-    const msgEn = `⚔️ ${matchup.leadEn}${effTagEn} weakened Wild ${wildSp.en} Lv.${wild.level}! Catch rate +35%, +${winExp} EXP · +${coinBonus} Coins${lvNoteEn}`;
+    const msg = `⚔️ ${matchup.leadZh}${effTagZh} 使出${leadMove.zh}削弱了 野生 ${wildSp.zh} Lv.${wild.level}！捕捉率 +35%，获 +${winExp} EXP · +${coinBonus} 金币${lvNoteZh}`;
+    const msgEn = `⚔️ ${matchup.leadEn}${effTagEn} used ${leadMove.en} & weakened Wild ${wildSp.en} Lv.${wild.level}! Catch rate +35%, +${winExp} EXP · +${coinBonus} Coins${lvNoteEn}`;
     pushLog(state, 'battle', msg, msgEn);
-    return { ok: true, mode: 'weaken', won: true, defeated: false, expGain: winExp, coinBonus, levelUps, evoAlerts, matchup, message: msg, messageEn: msgEn };
+    return {
+      ok: true, mode: 'weaken', won: true, defeated: false, expGain: winExp, coinBonus, levelUps, evoAlerts, matchup,
+      anim: { ...baseAnim, won: true, defeated: false, expGain: winExp, coinBonus, levelUps },
+      message: msg, messageEn: msgEn,
+    };
   }
 
   // Defeat: no Pokémon lost! Give small consolation EXP and mark lead@level tried
@@ -690,10 +746,14 @@ function battleWild(state, wildId, mode = 'weaken') {
     }
   }
   const gap = Math.max(1.1, Number((1 / Math.max(0.1, matchup.ratio)).toFixed(1)));
-  const msg = `🛡️ ${matchup.leadZh} Lv.${lead.level} 暂未打过 ${wildSp.zh} Lv.${wild.level}（对方战力约 ${gap}×）！获得 +${consolationExp} 实战经验；可切换克制属性首位、先回前一地图练级，或直接丢球碰运气`;
-  const msgEn = `🛡️ ${matchup.leadEn} Lv.${lead.level} couldn't beat ${wildSp.en} Lv.${wild.level} (~${gap}× stronger)! +${consolationExp} EXP; switch to a type-advantage lead, train in an earlier zone, or throw a ball directly`;
+  const msg = `🛡️ ${matchup.leadZh} Lv.${lead.level} 暂未打过 ${wildSp.zh} Lv.${wild.level}（对方反击 ${wildMove.zh}，战力约 ${gap}×）！获得 +${consolationExp} 实战经验；可切换克制属性首位或升级再战`;
+  const msgEn = `🛡️ ${matchup.leadEn} Lv.${lead.level} couldn't beat ${wildSp.en} Lv.${wild.level} (countered w/ ${wildMove.en}, ~${gap}× stronger)! +${consolationExp} EXP; switch lead or train up`;
   pushLog(state, 'battle', msg, msgEn);
-  return { ok: true, mode: isKo ? 'ko' : 'weaken', won: false, defeated: false, expGain: consolationExp, matchup, message: msg, messageEn: msgEn };
+  return {
+    ok: true, mode: isKo ? 'ko' : 'weaken', won: false, defeated: false, expGain: consolationExp, matchup,
+    anim: { ...baseAnim, won: false, defeated: false, expGain: consolationExp, coinBonus: 0, gap },
+    message: msg, messageEn: msgEn,
+  };
 }
 
 function calcCatchChance(wild, ballId, lead = null) {
@@ -747,22 +807,35 @@ function throwBall(state, wildId, ballId) {
     const msg = `🎉 用${ball.zh}成功收服 ${owned.shiny ? '✨闪光 ' : ''}${sp.zh} (Lv.${owned.level}, ${vCount}V)！+${catchExp} EXP · +${bonusCoins} 金币`;
     const msgEn = `🎉 Caught ${owned.shiny ? '✨ Shiny ' : ''}${sp.en} (Lv.${owned.level}, ${vCount}V) with ${ball.en}! +${catchExp} EXP · +${bonusCoins} Coins`;
     pushLog(state, 'catch', msg, msgEn);
-    return { ok: true, caught: true, fled: false, chance, pokemon: owned, dest, bonusCoins, catchExp, message: msg, messageEn: msgEn };
+    return {
+      ok: true, caught: true, fled: false, chance, pokemon: owned, dest, bonusCoins, catchExp,
+      anim: { wildId: sp.id, wildShiny: owned.shiny, wildZh: sp.zh, wildEn: sp.en, wildLevel: owned.level, ballId, shakes: 3, caught: true, fled: false, chance, dest, bonusCoins, catchExp, ivs: owned.ivs },
+      message: msg, messageEn: msgEn,
+    };
   }
 
   // Broke out: Shiny never flees; normal only has small flee chance after 3 throws
   const fled = !wild.shiny && wild.throws >= 3 && Math.random() < 0.25;
+  const shakes = fled ? 2 : (Math.random() < 0.5 ? 1 : 2);
   if (fled) {
     state.wildQueue.splice(idx, 1);
     const msg = `💨 ${sp.zh} 挣脱了${ball.zh}并逃进了草丛…`;
     const msgEn = `💨 ${sp.en} broke free from the ${ball.en} and fled…`;
     pushLog(state, 'catch', msg, msgEn);
-    return { ok: true, caught: false, fled: true, chance, message: msg, messageEn: msgEn };
+    return {
+      ok: true, caught: false, fled: true, chance,
+      anim: { wildId: sp.id, wildShiny: Boolean(wild.shiny), wildZh: sp.zh, wildEn: sp.en, wildLevel: wild.level, ballId, shakes, caught: false, fled: true, chance },
+      message: msg, messageEn: msgEn,
+    };
   }
   const pct = Math.round(chance * 100);
   const msg = `😅 ${sp.zh} 从${ball.zh}里挣脱了！再丢一颗试试（当前捕获率 ${pct}%）`;
   const msgEn = `😅 ${sp.en} broke free from the ${ball.en}! Try again (${pct}% catch rate)`;
-  return { ok: true, caught: false, fled: false, chance, message: msg, messageEn: msgEn };
+  return {
+    ok: true, caught: false, fled: false, chance,
+    anim: { wildId: sp.id, wildShiny: Boolean(wild.shiny), wildZh: sp.zh, wildEn: sp.en, wildLevel: wild.level, ballId, shakes, caught: false, fled: false, chance },
+    message: msg, messageEn: msgEn,
+  };
 }
 
 function feedBerry(state, wildId) {
@@ -775,6 +848,7 @@ function feedBerry(state, wildId) {
   const sp = SPECIES_BY_ID.get(wild.speciesId);
   return {
     ok: true,
+    anim: { wildId: sp.id, wildShiny: Boolean(wild.shiny), wildZh: sp.zh, wildEn: sp.en },
     message: `🍓 喂了蔓莓果，${sp.zh} 变得温顺了（捕捉率 +28%）！`,
     messageEn: `🍓 Fed a Razz Berry! ${sp.en} calmed down (+28% catch rate)!`,
   };

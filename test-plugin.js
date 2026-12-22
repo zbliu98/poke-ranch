@@ -204,6 +204,7 @@ function rpc(method, params = {}) {
     assert.strictEqual(directKoRes.ok, true);
     assert.strictEqual(directKoRes.defeated, true);
     assert(directKoRes.expGain > winRes.expGain * 2, `Direct KO EXP (${directKoRes.expGain}) must exceed 2x weaken EXP (${winRes.expGain})`);
+    assert(directKoRes.anim?.move?.zh && directKoRes.anim?.move?.vfx, 'Battle must return signature move VFX animation payload');
 
     // Lv.5 Squirtle vs Lv.40 Mewtwo -> should lose gracefully, give consolation EXP, and block repeat spam at same level
     simState.party[0].level = 5;

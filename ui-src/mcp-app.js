@@ -6,6 +6,7 @@ import {
   applyHostStyleVariables,
 } from '@modelcontextprotocol/ext-apps';
 import i18n from '../core/i18n.js';
+import animStage from '../core/anim-stage.js';
 
 const TYPES = {
   normal: { zh: '一般', en: 'Normal', color: '#9FA19F' }, fire: { zh: '火', en: 'Fire', color: '#E62829' },
@@ -106,8 +107,13 @@ async function callAction(args) {
 
     if (!data.ok && (data.error || data.errorEn)) { triggerTicker(`⚠️ ${pickErr(data)}`); return; }
 
-    if (args.type === 'throw_ball') {
-      if (data.caught && data.pokemon) {
+    if (args.type === 'battle_wild' && data.anim) {
+      animStage.playBattle(data.anim, { catalog, isZh: isZh() });
+      triggerTicker(pickMsg(data) || logText(state.logs?.[0]));
+    } else if (args.type === 'throw_ball') {
+      if (data.anim) {
+        animStage.playCatch(data.anim, { catalog, isZh: isZh() });
+      } else if (data.caught && data.pokemon) {
         const sp = catalog.species.find((s) => s.id === data.pokemon.speciesId);
         const nm = spName(sp);
         modal = {
@@ -118,25 +124,18 @@ async function callAction(args) {
         };
       }
       triggerTicker(pickMsg(data) || logText(state.logs?.[0]));
+    } else if (args.type === 'feed_berry') {
+      if (data.anim) animStage.playBerry(data.anim, { catalog, isZh: isZh() });
+      triggerTicker(pickMsg(data) || logText(state.logs?.[0]));
     } else if (args.type === 'hatch_egg' && data.pokemon) {
-      const sp = catalog.species.find((s) => s.id === data.pokemon.speciesId);
-      const nm = spName(sp);
-      modal = {
-        title: L(data.pokemon.shiny ? 'hatchShinyTitle' : 'hatchTitle', { name: nm }),
-        subtitle: `Lv.1 · ${L(data.dest === 'party' ? 'destParty' : 'destBox')}`,
-        img: data.pokemon.shiny ? sp.artShiny : sp.art,
-        details: formatIvLine(data.pokemon.ivs),
-      };
+      animStage.playHatch({ pokemon: data.pokemon, dest: data.dest }, { catalog, isZh: isZh() });
       triggerTicker(pickMsg(data) || logText(state.logs?.[0]));
     } else if (args.type === 'evolve' && data.toId) {
-      const oldSp = catalog.species.find((s) => s.id === data.fromId);
       const newSp = catalog.species.find((s) => s.id === data.toId);
-      modal = {
-        title: L('evolveTitle', { from: spName(oldSp), to: spName(newSp) }),
-        subtitle: `Lv.${data.pokemon.level} · ${L('bstJump', { bst: newSp.bst })}`,
-        img: data.pokemon.shiny ? newSp.artShiny : newSp.art,
-        details: formatIvLine(data.pokemon.ivs),
-      };
+      animStage.playEvolve({
+        fromId: data.fromId, toId: data.toId, shiny: data.pokemon.shiny,
+        level: data.pokemon.level, bst: newSp?.bst, ivs: data.pokemon.ivs,
+      }, { catalog, isZh: isZh() });
       triggerTicker(pickMsg(data) || logText(state.logs?.[0]));
     } else if (args.type === 'simulate_prompt' && data.summary) {
       triggerTicker(isZh() ? data.summary.summaryText : (data.summary.summaryTextEn || data.summary.summaryText));

@@ -65,7 +65,7 @@ We spend hours every week watching **Codex**, **Gemini (Antigravity)**, and **Cl
 | **🗺️ 4 Exploration Zones (Scaling EXP)** | Switch anytime between **Viridian Forest (`1.0×` EXP)**, **Cerulean Cave (`1.5×`)**, **Victory Road (`2.0×`)**, and **Area Zero Crater (`2.8×`)** — higher zones skyrocket training EXP & coin gains so early-zone catches catch up fast! |
 | **🐾 Leveling & Multi-Path Evolution** | Lead Pokémon earns 100% EXP; remaining party (up to 6) gets 60% Exp. Share. Full **67-Pokémon Pokédex** with starters, **5 Eevee evolutions**, pseudo-legendary lines (Dragonite, Garchomp, Tyranitar, Metagross, Dragapult), and Evolution Stones. |
 | **🥚 Daycare Breeding & Genetics** | Pair compatible Egg Groups or use **Ditto** as a universal breeder! Every 4 prompts lays an egg. Supports **Destiny Knot (5-IV inheritance)**, **Everstone (Nature inheritance)**, **Shiny Charm (3× Shiny rate)**, and **Flame Body (Larvesta / Volcarona = 2× egg hatch speed!)**. |
-| **🎨 Real PokéAPI Artwork & Shiny Sprites** | Official artwork + animated Showdown GIFs, including authentic **Shiny sprites**! |
+| **🎨 Real PokéAPI Artwork & Live Battle/Catch Animations** | Official artwork + animated Showdown GIFs (including **✨ Shiny sprites**), plus built-in **18-type signature skill VFX** (Flamethrower, Thunderbolt, Hydro Pump, Psychic, Earthquake…), **Poké Ball throw / absorb / wobble / starburst** catching sequences, **white-glow evolution morphs**, and **egg hatching animations**! |
 
 ---
 
