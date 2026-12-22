@@ -18,16 +18,28 @@
     <img src="https://img.shields.io/badge/Claude%20Code-Plugin%20Ready-D97757?style=flat-square" alt="Claude Code" />
     <img src="https://img.shields.io/badge/Runtime%20Deps-Zero-22c55e?style=flat-square" alt="Zero Deps" />
     <img src="https://img.shields.io/badge/Privacy-100%25%20Local-182f39?style=flat-square" alt="100% Local" />
+    <img src="https://img.shields.io/badge/i18n-EN%20%2F%20%E4%B8%AD%E6%96%87-0ea5e9?style=flat-square" alt="Bilingual EN/ZH" />
     <img src="https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square" alt="MIT License" />
+    <a href="https://github.com/sponsors/zbliu98"><img src="https://img.shields.io/badge/Sponsor-%E2%9D%A4%EF%B8%8F%20Buy%20me%20a%20coffee-ea4aaa?style=flat-square" alt="Sponsor" /></a>
   </p>
 </div>
 
 ---
 
 <div align="center">
-  <img src="./docs/demo-ranch.png" width="520" alt="PokéRanch Gameplay Screenshot" />
-  <br/>
-  <sub><i>Catch wild Pokémon, level up your 6-Pokémon party, evolve starters & pseudo-legendaries, and hatch 5V/Shiny eggs while your agent runs builds and tests.</i></sub>
+  <table>
+    <tr>
+      <td align="center">
+        <img src="./docs/demo-ranch-en.png" width="420" alt="PokéRanch English UI (2x Retina)" /><br/>
+        <sub><b>🇺🇸 English UI</b> (Auto-detected from prompt / locale)</sub>
+      </td>
+      <td align="center">
+        <img src="./docs/demo-ranch-zh.png" width="420" alt="PokéRanch Chinese UI (2x Retina)" /><br/>
+        <sub><b>🇨🇳 简体中文界面</b> (1-click <code>EN / 中文</code> toggle)</sub>
+      </td>
+    </tr>
+  </table>
+  <sub><i>Catch wild ✨ Shinies & 👑 Legendaries, level up your 6-Pokémon party, evolve starters & pseudo-legendaries, and hatch 5V/Shiny eggs while your AI coding agent runs builds and tests.</i></sub>
 </div>
 
 ---
@@ -40,6 +52,7 @@ We spend hours every week watching **Codex**, **Gemini (Antigravity)**, and **Cl
 - **Zero distraction, 0 LLM tokens**: In Antigravity, each manual prompt shows a clean 1-line inline status ticker (`metadata.user_markdown`) with **0 tokens** sent to the model.
 - **Strictly manual prompts only**: Main chats and `/btw` side prompts count; background subagents, swarm workers, scheduled cron automations, and Codex `exec`/subagent sessions are automatically filtered out.
 - **One shared local save across all your AI tools**: Whether you ask Codex, Antigravity, or Claude Code, everything progresses the **same** `~/.poke-ranch/save.json`!
+- **Auto-adaptive bilingual UI & chat banner (`EN` / `中文`)**: Automatically follows your prompt language and IDE/browser locale, plus a 1-click `EN / 中文` switcher in the top bar.
 - **Built-in Side Pane UI (MCP App) + Standalone Local Web UI**: Play directly inside Antigravity's side pane (`aux_pane`) without leaving your IDE, or open `http://127.0.0.1:8766` alongside Codex / Claude Code.
 
 ---
@@ -114,9 +127,19 @@ node ./bin/poke-ranch.js uninstall  # Cleanly remove plugin & hooks (preserves y
 
 ## 💖 Support & Sponsors
 
-If PokéRanch made waiting for builds, tests, and long agent runs more fun:
-- ⭐ **Star this repo** and share your rarest **✨ Shiny** or **6V** hatch screenshot!
-- ☕ **Support development**: GitHub Sponsors / [Afdian (爱发电)](https://afdian.com) / Ko-fi (configure your links in `.github/FUNDING.yml`).
+PokéRanch is **100% free, local, and open-source**. If it made waiting for builds, tests, and long AI agent runs more fun:
+
+<p>
+  <a href="https://github.com/sponsors/zbliu98">
+    <img src="https://img.shields.io/badge/💖_Sponsor_on_GitHub-Buy_the_author_a_coffee-ea4aaa?style=for-the-badge" alt="Sponsor on GitHub" />
+  </a>
+  <a href="https://github.com/zbliu98/poke-ranch">
+    <img src="https://img.shields.io/badge/⭐_Star_this_Repo-Share_your_Shinies-f59e0b?style=for-the-badge" alt="Star this repo" />
+  </a>
+</p>
+
+- ☕ You can also click the **`☕ Sponsor`** button right inside the PokéRanch header anytime!
+- ✨ Share your rarest **Shiny** or **6V** hatch screenshot in Issues / Discussions!
 
 ---
 

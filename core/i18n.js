@@ -126,6 +126,13 @@
       bstJump: '种族总值跃升至 {bst}！',
       coinsUnit: '金币',
       langSwitch: 'EN',
+      sponsorBtn: '☕ 打赏',
+      sponsorTitle: '☕ 请作者喝杯咖啡',
+      sponsorDesc: 'PokéRanch 永久免费、100% 本地开源。如果它让你在等 AI 写代码时多了一点乐趣，欢迎点个 Star 或请作者喝杯咖啡，支持持续更新更多世代宝可梦与新玩法！',
+      sponsorGithub: '💖 GitHub Sponsors 赞助',
+      sponsorStar: '⭐ 去 GitHub 点个 Star',
+      sponsorQrTip: '微信 / 支付宝扫码打赏',
+      sponsorClose: '继续摸鱼',
     },
     en: {
       appTitle: 'PokéRanch',
@@ -216,6 +223,13 @@
       bstJump: 'Base Stat Total jumped to {bst}!',
       coinsUnit: 'coins',
       langSwitch: '中文',
+      sponsorBtn: '☕ Sponsor',
+      sponsorTitle: '☕ Buy the Author a Coffee',
+      sponsorDesc: 'PokéRanch is 100% free, local & open-source. If it made waiting for AI coding agents more fun, consider starring the repo or sponsoring future generations & features!',
+      sponsorGithub: '💖 GitHub Sponsors',
+      sponsorStar: '⭐ Star on GitHub',
+      sponsorQrTip: 'Scan QR code to tip directly',
+      sponsorClose: 'Back to Ranch',
     },
   };
 

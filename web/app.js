@@ -18,7 +18,13 @@
   let flashTicker = false;
   let modal = null;
 
-  function currentLang() { return i18n.resolveLang(state?.lang, navigator.language); }
+  const urlParams = new URLSearchParams(window.location.search);
+  const urlLang = urlParams.get('lang');
+  const screenshotMode = urlParams.get('screenshot') === '1';
+  function currentLang() {
+    if (urlLang === 'en' || urlLang === 'zh') return urlLang;
+    return i18n.resolveLang(state?.lang, navigator.language);
+  }
   function isZh() { return currentLang() === 'zh'; }
   function L(key, vars) { return i18n.t(currentLang(), key, vars); }
   function spName(sp) { return isZh() ? sp.zh : (sp.en || sp.zh); }
@@ -111,6 +117,11 @@
     state = data.state;
     catalog = data.catalog;
     lastToast = logText(state.logs?.[0]);
+    if (screenshotMode) {
+      sseConnected = true;
+      render();
+      return;
+    }
     render();
     connectSSE();
   }
@@ -294,6 +305,21 @@
 
   function renderModal() {
     if (!modal) return '';
+    if (modal.kind === 'sponsor') {
+      return `<div class="modal-backdrop" data-close-modal="1"><div class="modal-box">
+        <h2 style="margin:0 0 6px;font-size:18px">${L('sponsorTitle')}</h2>
+        <p style="margin:0 0 12px;font-size:12.5px;color:#456064;line-height:1.55">${L('sponsorDesc')}</p>
+        <div class="sponsor-qr-wrap" style="margin-bottom:12px">
+          <img src="/sponsor-qr.png" alt="Tip QR" style="width:180px;height:180px;border-radius:12px;border:1.5px solid #cfd6c6;margin:0 auto 4px" onerror="this.parentElement.style.display='none'" />
+          <div style="font-size:11px;color:#5a7073">${L('sponsorQrTip')}</div>
+        </div>
+        <div style="display:grid;gap:8px;margin-bottom:10px">
+          <a class="act-btn gold" style="display:flex;align-items:center;justify-content:center;text-decoration:none;min-height:38px" href="https://github.com/sponsors/zbliu98" target="_blank" rel="noopener noreferrer">${L('sponsorGithub')}</a>
+          <a class="act-btn" style="display:flex;align-items:center;justify-content:center;text-decoration:none;min-height:38px" href="https://github.com/zbliu98/poke-ranch" target="_blank" rel="noopener noreferrer">${L('sponsorStar')}</a>
+        </div>
+        <button class="act-btn ghost" style="width:100%" data-close-modal="1">${L('sponsorClose')}</button>
+      </div></div>`;
+    }
     return `<div class="modal-backdrop" data-close-modal="1"><div class="modal-box"><h2 style="margin:0 0 4px;font-size:18px">${esc(modal.title)}</h2><div style="font-size:12.5px;color:#456064">${esc(modal.subtitle)}</div><img src="${modal.img}" alt="" /><div style="font-size:12px;background:#f3f5ea;border-radius:10px;padding:7px;margin-bottom:12px">${esc(modal.details)}</div><button class="act-btn gold" style="width:100%" data-close-modal="1">${L('modalClose')}</button></div></div>`;
   }
 
@@ -311,6 +337,7 @@
         <div class="brand"><span>🐾 ${L('appTitle')}</span><span class="rarity-tag" style="background:#d9efe3;color:#0e5f4b">Codex × Gemini</span></div>
         <div style="display:flex;align-items:center;gap:6px">
           <span class="live-pill"><i class="live-dot ${sseConnected ? '' : 'off'}"></i>${sseConnected ? L('liveListening') : L('reconnecting')}</span>
+          <button class="test-btn" style="background:#ffe7c2" data-act="open-sponsor" title="${L('sponsorTitle')}">${L('sponsorBtn')}</button>
           <button class="test-btn" style="background:#eef2e6" data-act="toggle-lang" title="Switch EN / 中文">${L('langSwitch')}</button>
         </div>
       </header>
@@ -344,6 +371,7 @@
     if (!btn || btn.disabled) return;
     const d = btn.dataset;
     if (d.tab) { activeTab = d.tab; render(); return; }
+    if (d.act === 'open-sponsor') { modal = { kind: 'sponsor' }; render(); return; }
     if (d.act === 'toggle-lang') return sendAction({ type: 'set_lang', lang: isZh() ? 'en' : 'zh' });
     if (d.act === 'simulate-prompt') {
       const res = await apiPost('/api/prompt', { source: 'manual', chars: 48, hasCode: true });

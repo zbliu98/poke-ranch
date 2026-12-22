@@ -9,14 +9,32 @@
     <a href="#-一键安装"><b>一键安装</b></a> ·
     <a href="#-玩法亮点"><b>玩法亮点</b></a> ·
     <a href="#-隐私与触发规则"><b>隐私与触发</b></a> ·
-    <a href="#-支持与赞赏"><b>支持作者</b></a>
+    <a href="#-支持与赞赏"><b>☕ 打赏支持</b></a>
+  </p>
+  <p>
+    <img src="https://img.shields.io/badge/Antigravity-原生%20MCP%20App-4285F4?style=flat-square" alt="Antigravity" />
+    <img src="https://img.shields.io/badge/Codex-原生插件%20%2B%20监听-10A37F?style=flat-square" alt="Codex" />
+    <img src="https://img.shields.io/badge/Claude%20Code-原生插件-D97757?style=flat-square" alt="Claude Code" />
+    <img src="https://img.shields.io/badge/中英自适应-EN%20%2F%20中文-0ea5e9?style=flat-square" alt="中英自适应" />
+    <a href="https://github.com/sponsors/zbliu98"><img src="https://img.shields.io/badge/☕_打赏赞助-GitHub_Sponsors-ea4aaa?style=flat-square" alt="打赏赞助" /></a>
   </p>
 </div>
 
 ---
 
 <div align="center">
-  <img src="./docs/demo-ranch.png" width="520" alt="宝可梦牧场实机截图" />
+  <table>
+    <tr>
+      <td align="center">
+        <img src="./docs/demo-ranch-zh.png" width="420" alt="宝可梦牧场中文高清截图" /><br/>
+        <sub><b>🇨🇳 简体中文界面</b>（随中文提问/系统语言自动切换）</sub>
+      </td>
+      <td align="center">
+        <img src="./docs/demo-ranch-en.png" width="420" alt="PokéRanch English HD Screenshot" /><br/>
+        <sub><b>🇺🇸 English UI</b>（顶栏一键切换 <code>EN / 中文</code>）</sub>
+      </td>
+    </tr>
+  </table>
 </div>
 
 ---
@@ -28,6 +46,7 @@
 - **0 Token 零打扰**：Antigravity 里每次提问只会在回复上方弹出 1 行超轻量战报，**不消耗任何模型上下文 Token**。
 - **严格只认人工手动提问**：支持主对话与 `/btw` 侧边提问；自动屏蔽后台子代理、Swarm、`/automation` 定时任务和 Codex `exec/subagent`。
 - **三端共用同一份本机存档**：不管你在 Codex 问还是在 Gemini / Claude Code 问，都在共同推进 `~/.poke-ranch/save.json`！
+- **全链路中英语言自适应**：发中文问句弹中文战报、发英文问句弹英文战报，牧场界面也自动跟随系统语言，并支持顶栏一键 **`EN / 中文`** 切换。
 - **内置侧边栏 MCP App + 独立本机网页双形态**：在 Antigravity 右侧边栏直接边等 AI 边丢精灵球，也可以打开 `http://127.0.0.1:8766` 配合 Codex 实时 SSE 同步游玩。
 
 ---
@@ -73,9 +92,20 @@ node ./bin/poke-ranch.js serve
 - 卸载只需 `node ./bin/poke-ranch.js uninstall`，默认完整保留你的 `~/.poke-ranch/save.json` 存档。
 
 ## 💖 支持与赞赏
-如果这个小插件让你在等 AI 跑任务时开心了一点：
-- 点一个 ⭐ **Star**，欢迎在 Issues / 评论区晒出你的 **✨ 异色闪光** 或 **6V 准神**！
-- 也欢迎通过 GitHub Sponsors / 爱发电请作者喝杯咖啡。
+
+PokéRanch 永久免费、100% 本地开源。如果这个小插件让你在等 AI 跑任务时多了一点快乐：
+
+<p>
+  <a href="https://github.com/sponsors/zbliu98">
+    <img src="https://img.shields.io/badge/☕_GitHub_Sponsors-请作者喝杯咖啡-ea4aaa?style=for-the-badge" alt="GitHub Sponsors" />
+  </a>
+  <a href="https://github.com/zbliu98/poke-ranch">
+    <img src="https://img.shields.io/badge/⭐_点个_Star-晒出你的异色闪光-f59e0b?style=for-the-badge" alt="Star" />
+  </a>
+</p>
+
+- ☕ 牧场界面右上角也内置了 **`☕ 打赏`** 入口，随时可以支持作者持续更新更多世代宝可梦与新玩法！
+- ✨ 欢迎在 Issues / 评论区晒出你的 **异色闪光** 或 **6V 准神**！
 
 ## 📄 开源协议与免责声明
 代码以 MIT 协议开源；宝可梦名称及立绘/动图素材版权归任天堂 / Creatures / GAME FREAK 所有，通过开源 [PokéAPI](https://pokeapi.co/) 加载，仅供个人学习与非商业粉丝娱乐。

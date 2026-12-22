@@ -322,6 +322,17 @@ function renderDexTab() {
 
 function renderModal() {
   if (!modal) return '';
+  if (modal.kind === 'sponsor') {
+    return `<div class="modal-backdrop" data-close-modal="1"><div class="modal-box">
+      <h2 style="margin:0 0 6px;font-size:17px">${L('sponsorTitle')}</h2>
+      <p style="margin:0 0 12px;font-size:12px;opacity:.85;line-height:1.5">${L('sponsorDesc')}</p>
+      <div style="display:grid;gap:8px;margin-bottom:10px">
+        <button class="act-btn gold" style="width:100%" data-open-url="https://github.com/sponsors/zbliu98">${L('sponsorGithub')}</button>
+        <button class="act-btn" style="width:100%" data-open-url="https://github.com/zbliu98/poke-ranch">${L('sponsorStar')}</button>
+      </div>
+      <button class="act-btn ghost" style="width:100%" data-close-modal="1">${L('sponsorClose')}</button>
+    </div></div>`;
+  }
   return `<div class="modal-backdrop" data-close-modal="1"><div class="modal-box"><h2 style="margin:0 0 4px;font-size:17px">${esc(modal.title)}</h2><div style="font-size:12px;opacity:.8">${esc(modal.subtitle)}</div><img src="${modal.img}" alt="" /><div style="font-size:11.5px;background:rgba(0,0,0,.05);border-radius:9px;padding:7px;margin-bottom:11px">${esc(modal.details)}</div><button class="act-btn gold" style="width:100%" data-close-modal="1">${L('modalClose')}</button></div></div>`;
 }
 
@@ -337,8 +348,9 @@ function render() {
   appEl.innerHTML = `<div class="shell">
     <header class="top-bar">
       <div class="brand">🐾 ${L('appTitle')} <span class="rarity-tag" style="background:#d9efe3;color:#0e5f4b">Plugin</span></div>
-      <div style="display:flex;align-items:center;gap:6px">
+      <div style="display:flex;align-items:center;gap:5px">
         <span class="live-pill"><i class="live-dot"></i>${L('liveShort')}</span>
+        <button class="refresh-pill" style="background:#ffe7c2" data-act="open-sponsor" title="${L('sponsorTitle')}">${L('sponsorBtn')}</button>
         <button class="refresh-pill" data-act="toggle-lang" title="Switch EN / 中文">${L('langSwitch')}</button>
       </div>
     </header>
@@ -372,6 +384,12 @@ appEl.addEventListener('click', (e) => {
   if (!btn || btn.disabled) return;
   const d = btn.dataset;
   if (d.tab) { activeTab = d.tab; render(); return; }
+  if (d.openUrl) {
+    if (typeof app.openLink === 'function') app.openLink({ url: d.openUrl }).catch(() => window.open(d.openUrl, '_blank'));
+    else window.open(d.openUrl, '_blank');
+    return;
+  }
+  if (d.act === 'open-sponsor') { modal = { kind: 'sponsor' }; render(); return; }
   if (d.act === 'refresh') return refreshState();
   if (d.act === 'toggle-lang') return callAction({ type: 'set_lang', lang: isZh() ? 'en' : 'zh' });
   if (d.act === 'simulate-prompt') return callAction({ type: 'simulate_prompt' });
