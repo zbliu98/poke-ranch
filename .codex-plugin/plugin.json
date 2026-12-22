@@ -1,0 +1,38 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "poke-ranch",
+  "version": "1.0.0",
+  "description": "Catch, level up, evolve & breed Pokémon while waiting on Codex, Gemini (Antigravity), and Claude Code — triggered strictly by your manual prompts.",
+  "author": {
+    "name": "zbliu98",
+    "url": "https://github.com/zbliu98"
+  },
+  "homepage": "https://github.com/zbliu98/poke-ranch",
+  "repository": "https://github.com/zbliu98/poke-ranch",
+  "license": "MIT",
+  "keywords": [
+    "pokemon",
+    "companion",
+    "game",
+    "productivity",
+    "mcp-app",
+    "codex",
+    "antigravity",
+    "claude-code"
+  ],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "宝可梦牧场 · PokéRanch",
+        "shortDescription": "Catch, raise, evolve & breed Pokémon on every manual AI prompt",
+        "longDescription": "Turn waiting for AI coding agents into a cozy Pokémon companion loop: every manual prompt in Codex, Antigravity (Gemini), or Claude Code steps your ranch forward—spawning wild encounters, leveling your 6-Pokémon party, triggering evolutions, and hatching 5V/Shiny eggs in the Daycare. 100% local save (~/.poke-ranch/save.json), zero prompt text ever uploaded.",
+        "developerName": "zbliu98",
+        "category": "Entertainment",
+        "capabilities": ["Interactive", "Read"],
+        "defaultPrompt": "打开我的宝可梦牧场，看看草丛有没有野生宝可梦和可破壳的蛋"
+      }
+    }
+  }
+}

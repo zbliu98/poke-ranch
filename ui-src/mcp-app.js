@@ -1,0 +1,420 @@
+// Auto-Adaptive Bilingual MCP App UI for Antigravity Side Pane (aux_pane) & Global Sidebar
+// Detects hostContext.locale / navigator.language / saved state.lang, plus 1-click EN/中文 toggle.
+import {
+  App,
+  applyDocumentTheme,
+  applyHostStyleVariables,
+} from '@modelcontextprotocol/ext-apps';
+import i18n from '../core/i18n.js';
+
+const TYPES = {
+  normal: { zh: '一般', en: 'Normal', color: '#9FA19F' }, fire: { zh: '火', en: 'Fire', color: '#E62829' },
+  water: { zh: '水', en: 'Water', color: '#2980EF' }, electric: { zh: '电', en: 'Electric', color: '#FAC000' },
+  grass: { zh: '草', en: 'Grass', color: '#3FA129' }, ice: { zh: '冰', en: 'Ice', color: '#3DCEF3' },
+  fighting: { zh: '格斗', en: 'Fighting', color: '#FF8000' }, poison: { zh: '毒', en: 'Poison', color: '#9141CB' },
+  ground: { zh: '地面', en: 'Ground', color: '#915121' }, flying: { zh: '飞行', en: 'Flying', color: '#81B9EF' },
+  psychic: { zh: '超能', en: 'Psychic', color: '#EF4179' }, bug: { zh: '虫', en: 'Bug', color: '#91A119' },
+  rock: { zh: '岩石', en: 'Rock', color: '#AFA981' }, ghost: { zh: '幽灵', en: 'Ghost', color: '#704170' },
+  dragon: { zh: '龙', en: 'Dragon', color: '#5060E1' }, dark: { zh: '恶', en: 'Dark', color: '#624D4E' },
+  steel: { zh: '钢', en: 'Steel', color: '#60A1B8' }, fairy: { zh: '妖精', en: 'Fairy', color: '#EF70EF' },
+};
+
+const appEl = document.getElementById('ranch-app');
+const app = new App({ name: 'poke-ranch', version: '1.0.0' }, {});
+
+let state = null;
+let catalog = null;
+let hostLocale = typeof navigator !== 'undefined' ? navigator.language : 'en';
+let activeTab = 'wild';
+let lastToast = '';
+let flashTicker = false;
+let modal = null;
+let busy = false;
+
+function currentLang() {
+  return i18n.resolveLang(state?.lang, hostLocale);
+}
+function isZh() { return currentLang() === 'zh'; }
+function L(key, vars) { return i18n.t(currentLang(), key, vars); }
+function spName(sp) { return isZh() ? sp.zh : (sp.en || sp.zh); }
+function itemName(it) { return isZh() ? it.zh : (it.en || it.zh); }
+function itemDesc(it) { return isZh() ? it.desc : (it.descEn || it.desc); }
+function zoneName(z) { return isZh() ? z.zh : (z.en || z.zh); }
+function zoneDesc(z) { return isZh() ? z.desc : (z.descEn || z.desc); }
+
+function esc(s) {
+  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function genderBadge(g) {
+  if (g === 'M') return '<span style="color:#2563eb;font-weight:800">♂</span>';
+  if (g === 'F') return '<span style="color:#db2777;font-weight:800">♀</span>';
+  return '<span style="color:#64748b">⚪</span>';
+}
+function typePill(t) {
+  const info = TYPES[t] || { zh: t, en: t, color: '#666' };
+  return `<span class="type-pill" style="background:${info.color}">${isZh() ? info.zh : info.en}</span>`;
+}
+function formatIvLine(ivs) {
+  const labels = isZh()
+    ? [['hp', 'HP'], ['atk', '攻'], ['def', '防'], ['spa', '特攻'], ['spd', '特防'], ['spe', '速']]
+    : [['hp', 'HP'], ['atk', 'Atk'], ['def', 'Def'], ['spa', 'SpA'], ['spd', 'SpD'], ['spe', 'Spe']];
+  return labels.map(([k, z]) => `${z}:${ivs[k] === 31 ? '★31' : ivs[k]}`).join('  ');
+}
+function logText(l) {
+  if (!l) return L('waitToast');
+  return isZh() ? l.text : (l.textEn || l.text);
+}
+function pickMsg(data) { return isZh() ? data.message : (data.messageEn || data.message); }
+function pickErr(data) { return isZh() ? data.error : (data.errorEn || data.error); }
+
+function triggerTicker(msg) {
+  lastToast = msg;
+  flashTicker = true;
+  render();
+  setTimeout(() => {
+    flashTicker = false;
+    const el = appEl.querySelector('.ticker');
+    if (el) el.classList.remove('flash');
+  }, 800);
+}
+
+function ingestPayload(sc, silent = false) {
+  if (!sc || !sc.state) return;
+  const prevPrompts = state?.stats?.totalPrompts;
+  state = sc.state;
+  if (sc.catalog) catalog = sc.catalog;
+  if (sc.initialTab && !prevPrompts) activeTab = sc.initialTab;
+
+  if (prevPrompts !== undefined && state.stats.totalPrompts > prevPrompts && state.logs?.[0]) {
+    triggerTicker(logText(state.logs[0]));
+    return;
+  }
+  if (!silent && !lastToast) lastToast = logText(state.logs?.[0]);
+  render();
+}
+
+async function callAction(args) {
+  if (busy) return;
+  busy = true;
+  try {
+    const res = await app.callServerTool({ name: 'ranch_action', arguments: args });
+    const data = res?.structuredContent;
+    if (!data) return;
+    if (data.state) state = data.state;
+    if (data.catalog) catalog = data.catalog;
+
+    if (!data.ok && (data.error || data.errorEn)) { triggerTicker(`⚠️ ${pickErr(data)}`); return; }
+
+    if (args.type === 'throw_ball') {
+      if (data.caught && data.pokemon) {
+        const sp = catalog.species.find((s) => s.id === data.pokemon.speciesId);
+        const nm = spName(sp);
+        modal = {
+          title: L(data.pokemon.shiny ? 'caughtShinyTitle' : 'caughtTitle', { name: nm }),
+          subtitle: `Lv.${data.pokemon.level} · ${L(data.dest === 'party' ? 'destParty' : 'destBox')} · +${data.bonusCoins} ${L('coinsUnit')}`,
+          img: data.pokemon.shiny ? sp.artShiny : sp.art,
+          details: formatIvLine(data.pokemon.ivs),
+        };
+      }
+      triggerTicker(pickMsg(data) || logText(state.logs?.[0]));
+    } else if (args.type === 'hatch_egg' && data.pokemon) {
+      const sp = catalog.species.find((s) => s.id === data.pokemon.speciesId);
+      const nm = spName(sp);
+      modal = {
+        title: L(data.pokemon.shiny ? 'hatchShinyTitle' : 'hatchTitle', { name: nm }),
+        subtitle: `Lv.1 · ${L(data.dest === 'party' ? 'destParty' : 'destBox')}`,
+        img: data.pokemon.shiny ? sp.artShiny : sp.art,
+        details: formatIvLine(data.pokemon.ivs),
+      };
+      triggerTicker(pickMsg(data) || logText(state.logs?.[0]));
+    } else if (args.type === 'evolve' && data.toId) {
+      const oldSp = catalog.species.find((s) => s.id === data.fromId);
+      const newSp = catalog.species.find((s) => s.id === data.toId);
+      modal = {
+        title: L('evolveTitle', { from: spName(oldSp), to: spName(newSp) }),
+        subtitle: `Lv.${data.pokemon.level} · ${L('bstJump', { bst: newSp.bst })}`,
+        img: data.pokemon.shiny ? newSp.artShiny : newSp.art,
+        details: formatIvLine(data.pokemon.ivs),
+      };
+      triggerTicker(pickMsg(data) || logText(state.logs?.[0]));
+    } else if (args.type === 'simulate_prompt' && data.summary) {
+      triggerTicker(isZh() ? data.summary.summaryText : (data.summary.summaryTextEn || data.summary.summaryText));
+    } else if (data.message || data.messageEn) {
+      triggerTicker(pickMsg(data));
+    }
+    render();
+  } catch (err) {
+    triggerTicker(`⚠️ ${err?.message || err}`);
+  } finally {
+    busy = false;
+  }
+}
+
+async function refreshState() {
+  if (busy) return;
+  try {
+    const res = await app.callServerTool({ name: 'ranch_state', arguments: {} });
+    if (res?.structuredContent) ingestPayload(res.structuredContent, true);
+  } catch {}
+}
+
+function renderPasture() {
+  const zone = catalog.zones.find((z) => z.id === state.zoneId) || catalog.zones[0];
+  const mons = state.party.map((p) => {
+    const sp = p.species;
+    return `<div class="pasture-mon ${p.shiny ? 'shiny-glow' : ''}" data-jump="party" title="${esc(spName(sp))} Lv.${p.level}">
+      <img src="${p.shiny ? sp.gifShiny : sp.gif}" onerror="this.onerror=null;this.src='${p.shiny ? sp.artShiny : sp.art}'" alt="${esc(spName(sp))}" />
+      <span class="mini-lv">${esc(spName(sp))} Lv.${p.level}</span>
+    </div>`;
+  }).join('');
+  const eggs = state.eggs.map((e) => `<div class="pasture-egg ${e.ready ? 'ready' : ''}" data-jump="daycare">
+    <span>${e.ready ? '🐣' : '🥚'}</span>
+    <span class="mini-lv">${e.ready ? L('hatchReadyTag') : `${e.steps}/${e.needSteps}`}</span>
+  </div>`).join('');
+
+  return `<div class="pasture">
+    <div class="pasture-head">
+      <span class="zone-tag">${zone.icon} ${esc(zoneName(zone))} (Lv.${zone.minLv}–${zone.maxLv})</span>
+      <button class="refresh-pill" data-act="refresh">${L('refresh')}</button>
+    </div>
+    <div class="pasture-floor">${mons}${eggs}</div>
+  </div>`;
+}
+
+function renderStarterBanner() {
+  if (state.starterPicked || state.stats.totalPrompts >= 3) return '';
+  return `<div class="starter-banner">
+    <div style="font-weight:800;font-size:13px">${L('chooseStarter')}</div>
+    <div class="starter-grid">${catalog.starters.map((id) => {
+      const sp = catalog.species.find((s) => s.id === id);
+      return `<button class="starter-card" data-starter="${id}"><img src="${sp.art}" alt="${esc(spName(sp))}" /><b>${esc(spName(sp))}</b></button>`;
+    }).join('')}</div>
+  </div>`;
+}
+
+function renderWildTab() {
+  let html = `<div class="section-card">
+    <div class="sec-title">
+      <span>${L('wildTitle')}</span>
+      <span style="font-size:11.5px;opacity:.8">🔴${state.bag.poke_ball || 0} 🔵${state.bag.great_ball || 0} 🟡${state.bag.ultra_ball || 0} 🟣${state.bag.master_ball || 0} 🍓${state.bag.razz_berry || 0}</span>
+    </div>`;
+
+  if (state.wildQueue.length === 0) {
+    html += `<div class="empty-box">${L('wildEmpty')}<br><button class="act-btn gold" style="margin-top:8px" data-act="simulate-prompt">${L('simNow')}</button></div>`;
+  } else {
+    html += state.wildQueue.slice().reverse().map((w) => {
+      const sp = w.species;
+      const isLeg = sp.rarity === 'legendary';
+      const cls = w.shiny ? 'shiny' : isLeg ? 'legendary' : '';
+      const ballBtns = ['poke_ball', 'great_ball', 'ultra_ball', 'master_ball']
+        .filter((bid) => (state.bag[bid] || 0) > 0)
+        .map((bid) => {
+          const it = catalog.items[bid];
+          return `<button class="act-btn ${bid === 'master_ball' ? 'gold' : ''}" data-catch="${w.id}" data-ball="${bid}">${it.icon} ${esc(itemName(it))}(${state.bag[bid]})·${w.chances[bid]}%</button>`;
+        }).join('');
+      return `<div class="wild-card ${cls}">
+        <div class="wild-art"><img src="${w.shiny ? sp.artShiny : sp.art}" alt="${esc(spName(sp))}" /></div>
+        <div class="wild-info">
+          <h3>${w.shiny ? `<span class="rarity-tag shiny">${L('shinyTag')}</span>` : ''}${isLeg ? `<span class="rarity-tag legendary">${L('legendTag')}</span>` : ''}<span>${esc(spName(sp))}</span>${genderBadge(w.gender)}<span class="rarity-tag">Lv.${w.level}</span>${sp.types.map(typePill).join('')}</h3>
+          <div style="font-size:11.5px;opacity:.85">${L('natureLabel')}: <b>${esc(isZh() ? w.natureZh : (w.natureEn || w.natureZh))}</b> · <b>${w.perfectIvs}V</b> ${w.fedBerry ? `· ${L('fedBerry')}` : ''}</div>
+          <div class="ball-row">
+            ${!w.fedBerry && (state.bag.razz_berry || 0) > 0 ? `<button class="act-btn coral" data-berry="${w.id}">${L('feedBerryBtn')}(${state.bag.razz_berry})</button>` : ''}
+            ${ballBtns || `<span style="font-size:11.5px;color:#b91c1c">${L('noBalls')}</span>`}
+            <button class="act-btn ghost" data-flee="${w.id}">${L('flee')}</button>
+          </div>
+        </div>
+      </div>`;
+    }).join('');
+  }
+  html += `</div>`;
+  html += `<div class="section-card"><div class="sec-title"><span>${L('zoneTitle')}</span></div><div class="zone-grid">${catalog.zones.map((z) => `<button class="zone-btn" data-zone="${z.id}" aria-pressed="${z.id === state.zoneId}"><div><b>${z.icon} ${esc(zoneName(z))}</b> <span style="font-size:11px;opacity:.75">Lv.${z.minLv}–${z.maxLv}</span></div><small>${esc(zoneDesc(z))}</small></button>`).join('')}</div></div>`;
+  html += `<div class="section-card"><div class="sec-title"><span>${L('logTitle')}</span></div><div class="log-list">${state.logs.slice(0, 8).map((l) => `<div class="log-item">${esc(logText(l))}</div>`).join('')}</div></div>`;
+  return html;
+}
+
+function renderMonCard(p, inParty, isLead) {
+  const sp = p.species;
+  const expPct = p.level >= 100 ? 100 : Math.min(100, Math.round((p.exp / p.expNext) * 100));
+  const readyEvos = (p.evos || []).filter((e) => e.ready);
+  const nextEvoHint = !readyEvos.length && p.evos?.[0] ? (isZh() ? p.evos[0].label : (p.evos[0].labelEn || p.evos[0].label)) : '';
+
+  return `<div class="mon-card ${isLead ? 'lead' : ''} ${p.shiny ? 'shiny' : ''}">
+    <div class="mon-top">
+      <img src="${p.shiny ? sp.artShiny : sp.art}" alt="${esc(spName(sp))}" />
+      <div style="flex:1;min-width:0">
+        <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;font-weight:850;font-size:14px">
+          ${isLead ? `<span class="rarity-tag" style="background:#bbf7d0;color:#065f46">${L('leadBadge')}</span>` : ''}
+          ${p.shiny ? '<span>✨</span>' : ''}<span>${esc(spName(sp))}</span>${genderBadge(p.gender)}<span style="font-size:12px;color:#0f5d4e">Lv.${p.level}</span>
+        </div>
+        <div style="display:flex;gap:3px;margin-top:3px;flex-wrap:wrap">${sp.types.map(typePill).join('')}<span class="rarity-tag">${esc(isZh() ? p.natureZh : (p.natureEn || p.natureZh))}</span><span class="rarity-tag">${p.perfectIvs}V</span></div>
+        <div class="exp-bar"><i style="width:${expPct}%"></i></div>
+        <div style="font-size:10px;opacity:.75;margin-top:2px">EXP ${p.exp}/${p.expNext} · ${esc(isZh() ? sp.ability.zh : (sp.ability.en || sp.ability.zh))}</div>
+      </div>
+    </div>
+    <div class="iv-mini">${L('ivPrefix')} ${esc(formatIvLine(p.ivs))}</div>
+    ${nextEvoHint ? `<div style="font-size:10.5px;opacity:.75">${L('evoCond')} ${esc(nextEvoHint)}</div>` : ''}
+    <div class="mon-actions">
+      ${readyEvos.map((e) => `<button class="act-btn gold" data-evolve="${p.uid}" data-to="${e.to}">${L('evoBtn')}${esc(isZh() ? e.toZh : (e.toEn || e.toZh))}</button>`).join('')}
+      ${(state.bag.rare_candy || 0) > 0 && p.level < 100 ? `<button class="act-btn" data-candy="${p.uid}">${L('candyBtn')}</button>` : ''}
+      ${inParty && !isLead ? `<button class="act-btn ghost" data-lead="${p.uid}">${L('setLead')}</button>` : ''}
+      ${inParty && state.party.length > 1 ? `<button class="act-btn ghost" data-move="${p.uid}" data-to="box">${L('toBox')}</button>` : ''}
+      ${!inParty ? `<button class="act-btn" data-move="${p.uid}" data-to="party">${L('toParty')}</button>` : ''}
+      ${!inParty ? `<button class="act-btn danger" data-release="${p.uid}">${L('release')}</button>` : ''}
+    </div>
+  </div>`;
+}
+
+function renderPartyTab() {
+  return `<div class="section-card"><div class="sec-title"><span>${L('partyTitle')} (${state.party.length}/6)</span><span style="font-size:11px;opacity:.8">${L('partyHint')} ${state.bag.rare_candy || 0}</span></div><div class="mon-grid">${state.party.map((p, i) => renderMonCard(p, true, i === 0)).join('')}</div></div>
+  <div class="section-card"><div class="sec-title"><span>${L('boxTitle')} (${state.box.length})</span></div>${state.box.length ? `<div class="mon-grid">${state.box.map((p) => renderMonCard(p, false, false)).join('')}</div>` : `<div class="empty-box">${L('boxEmpty')}</div>`}</div>`;
+}
+
+function renderDaycareTab() {
+  const allOwned = [...state.party, ...state.box];
+  const renderSlot = (slotIdx, label) => {
+    const uidVal = state.daycare.slots[slotIdx] || '';
+    const chosen = allOwned.find((p) => p.uid === uidVal);
+    const sp = chosen?.species;
+    return `<div class="daycare-slot"><div style="font-size:11.5px;font-weight:800">${label}</div>${
+      chosen ? `<img src="${chosen.shiny ? sp.artShiny : sp.art}" style="width:58px;height:58px;object-fit:contain;margin:4px auto" /><div style="font-size:11.5px;font-weight:750">${esc(spName(sp))} ${genderBadge(chosen.gender)} · ${chosen.perfectIvs}V</div>` : `<div style="padding:14px 0;opacity:.6;font-size:11.5px">${L('emptySlot')}</div>`
+    }<select data-daycare-slot="${slotIdx}"><option value="">${L('noneOpt')}</option>${allOwned.map((p) => {
+      const gStr = p.gender === 'M' ? '♂' : p.gender === 'F' ? '♀' : L('genderNone');
+      return `<option value="${p.uid}" ${uidVal === p.uid ? 'selected' : ''}>${esc(spName(p.species))} ${gStr} Lv.${p.level} (${p.perfectIvs}V·${esc(isZh() ? p.natureZh : (p.natureEn || p.natureZh))})</option>`;
+    }).join('')}</select></div>`;
+  };
+  const st = state.daycareStatus;
+  const stText = st.ok ? (isZh() ? st.note : (st.noteEn || st.note)) : (isZh() ? st.reason : (st.reasonEn || st.reason));
+  return `<div class="section-card">
+    <div class="sec-title"><span>${L('daycareTitle')}</span><span style="font-size:11px;color:#0e5f4b">${state.hasFlameBody ? L('flameBodyOn') : L('flameBodyTip')}</span></div>
+    <div class="daycare-pair">${renderSlot(0, L('parentA'))}<div style="text-align:center;font-size:18px">💞</div>${renderSlot(1, L('parentB'))}</div>
+    <div class="daycare-status ${st.ok ? '' : 'warn'}">${st.ok ? `✅ ${esc(stText)} (${L('breedProgress')} ${state.daycare.breedProgress}/4)` : `ℹ️ ${esc(stText)}`}</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <button class="act-btn ${state.daycare.useDestinyKnot ? 'gold' : 'ghost'}" data-toggle-breed="destiny_knot" ${(state.bag.destiny_knot || 0) <= 0 ? 'disabled' : ''}>${L('knotLabel')}${(state.bag.destiny_knot || 0) <= 0 ? L('notOwned') : state.daycare.useDestinyKnot ? L('enabled') : L('disabled')}</button>
+      <button class="act-btn ${state.daycare.useEverstone ? 'gold' : 'ghost'}" data-toggle-breed="everstone" ${(state.bag.everstone || 0) <= 0 ? 'disabled' : ''}>${L('everstoneLabel')}${(state.bag.everstone || 0) <= 0 ? L('notOwned') : state.daycare.useEverstone ? L('enabled') : L('disabled')}</button>
+    </div>
+  </div>
+  <div class="section-card"><div class="sec-title"><span>${L('eggBoxTitle')} (${state.eggs.length}/4)</span></div>${
+    state.eggs.length === 0 ? `<div class="empty-box">${L('eggEmpty')}</div>` : state.eggs.map((e) => {
+      const pct = Math.min(100, Math.round((e.steps / e.needSteps) * 100));
+      const bName = isZh() ? e.babyZh : (e.babyEn || catalog.species.find((s) => s.id === e.babyId)?.en || e.babyZh);
+      return `<div class="egg-card ${e.ready ? 'ready' : ''}"><div style="font-size:28px">${e.ready ? '🐣' : '🥚'}</div><div style="flex:1"><div style="font-weight:800;font-size:13px">${esc(bName)}${L('eggOf')} <span class="rarity-tag">${L('inheritedIvs', { n: e.inheritedCount })}</span></div><div class="exp-bar"><i style="width:${pct}%"></i></div><div style="font-size:11px;opacity:.8;margin-top:2px">${L('eggSteps')} ${e.steps}/${e.needSteps}${e.ready ? L('eggReadyHint') : ''}</div></div>${e.ready ? `<button class="act-btn gold" data-hatch="${e.id}">${L('hatchBtn')}</button>` : `<span class="rarity-tag">${L('hatching')}</span>`}</div>`;
+    }).join('')
+  }</div>`;
+}
+
+function renderShopTab() {
+  return `<div class="section-card"><div class="sec-title"><span>${L('shopTitle')}</span><span style="color:#92400e">🪙 ${state.coins}</span></div><div class="shop-grid">${Object.values(catalog.items).map((it) => {
+    const owned = state.bag[it.id] || 0;
+    const boughtCharm = it.id === 'shiny_charm' && owned > 0;
+    return `<div class="shop-item"><div class="shop-item-head"><span>${it.icon} ${esc(itemName(it))}</span><span class="rarity-tag">${L('owned')} ${owned}</span></div><small>${esc(itemDesc(it))}</small><button class="act-btn ${boughtCharm ? 'ghost' : 'gold'}" data-buy="${it.id}" ${boughtCharm || state.coins < it.price ? 'disabled' : ''}>${boughtCharm ? L('activeCharm') : `🪙 ${it.price} ${L('buy')}`}</button></div>`;
+  }).join('')}</div></div>`;
+}
+
+function renderDexTab() {
+  return `<div class="section-card"><div class="sec-title"><span>${L('dexTitle', { c: state.pokedexCount, t: state.totalSpecies })}</span><span>${L('shinyCount')} ${state.stats.shinyCount}</span></div><div class="dex-grid">${catalog.species.map((sp) => {
+    const entry = state.pokedex[sp.id];
+    const caught = entry && entry.caught > 0;
+    const seen = entry && entry.seen > 0;
+    const hasShiny = entry && entry.shiny > 0;
+    return `<div class="dex-cell ${caught ? 'caught' : ''} ${!seen ? 'unseen' : ''}"><img src="${hasShiny ? sp.artShiny : sp.art}" alt="${esc(spName(sp))}" /><div style="font-weight:750">${seen ? esc(spName(sp)) : '???'}</div><div style="font-size:10px;opacity:.75">#${sp.id} ${hasShiny ? '✨' : caught ? '●' : ''}</div></div>`;
+  }).join('')}</div></div>`;
+}
+
+function renderModal() {
+  if (!modal) return '';
+  return `<div class="modal-backdrop" data-close-modal="1"><div class="modal-box"><h2 style="margin:0 0 4px;font-size:17px">${esc(modal.title)}</h2><div style="font-size:12px;opacity:.8">${esc(modal.subtitle)}</div><img src="${modal.img}" alt="" /><div style="font-size:11.5px;background:rgba(0,0,0,.05);border-radius:9px;padding:7px;margin-bottom:11px">${esc(modal.details)}</div><button class="act-btn gold" style="width:100%" data-close-modal="1">${L('modalClose')}</button></div></div>`;
+}
+
+function render() {
+  if (!state || !catalog) {
+    appEl.innerHTML = `<div class="shell"><div class="empty-box">${L('connecting')}</div></div>`;
+    return;
+  }
+  const readyEggCount = state.eggs.filter((e) => e.ready).length;
+  const readyEvoCount = state.party.filter((p) => (p.evos || []).some((e) => e.ready)).length;
+  let body = activeTab === 'wild' ? renderWildTab() : activeTab === 'party' ? renderPartyTab() : activeTab === 'daycare' ? renderDaycareTab() : activeTab === 'shop' ? renderShopTab() : renderDexTab();
+
+  appEl.innerHTML = `<div class="shell">
+    <header class="top-bar">
+      <div class="brand">🐾 ${L('appTitle')} <span class="rarity-tag" style="background:#d9efe3;color:#0e5f4b">Plugin</span></div>
+      <div style="display:flex;align-items:center;gap:6px">
+        <span class="live-pill"><i class="live-dot"></i>${L('liveShort')}</span>
+        <button class="refresh-pill" data-act="toggle-lang" title="Switch EN / 中文">${L('langSwitch')}</button>
+      </div>
+    </header>
+    <div class="hud-stats">
+      <div class="hud-group">
+        <span>🪙 <b>${state.coins}</b></span>
+        <span>💬 <b>${state.stats.totalPrompts}</b> (Codex ${state.stats.codexPrompts}·Gemini ${state.stats.geminiPrompts})</span>
+        <span>📖 <b>${state.pokedexCount}/${state.totalSpecies}</b></span>
+      </div>
+      <button class="test-btn" data-act="simulate-prompt">${L('simShort')}</button>
+    </div>
+    ${renderPasture()}
+    <div class="ticker ${flashTicker ? 'flash' : ''}"><span>${esc(lastToast || logText(state.logs?.[0]))}</span></div>
+    ${renderStarterBanner()}
+    <nav class="tabs">
+      <button data-tab="wild" aria-pressed="${activeTab === 'wild'}">${L('tabWild')}${state.wildQueue.length ? `<span class="badge-count">${state.wildQueue.length}</span>` : ''}</button>
+      <button data-tab="party" aria-pressed="${activeTab === 'party'}">${L('tabParty')}${readyEvoCount ? `<span class="badge-count">${readyEvoCount}</span>` : ''}</button>
+      <button data-tab="daycare" aria-pressed="${activeTab === 'daycare'}">${L('tabDaycare')}${readyEggCount ? `<span class="badge-count">${readyEggCount}</span>` : ''}</button>
+      <button data-tab="shop" aria-pressed="${activeTab === 'shop'}">${L('tabShop')}</button>
+      <button data-tab="dex" aria-pressed="${activeTab === 'dex'}">${L('tabDex')}</button>
+    </nav>
+    ${body}
+  </div>${renderModal()}`;
+}
+
+appEl.addEventListener('click', (e) => {
+  if (e.target.dataset.closeModal) { modal = null; render(); return; }
+  const jump = e.target.closest('[data-jump]');
+  if (jump) { activeTab = jump.dataset.jump; render(); return; }
+  const btn = e.target.closest('button');
+  if (!btn || btn.disabled) return;
+  const d = btn.dataset;
+  if (d.tab) { activeTab = d.tab; render(); return; }
+  if (d.act === 'refresh') return refreshState();
+  if (d.act === 'toggle-lang') return callAction({ type: 'set_lang', lang: isZh() ? 'en' : 'zh' });
+  if (d.act === 'simulate-prompt') return callAction({ type: 'simulate_prompt' });
+  if (d.starter) return callAction({ type: 'choose_starter', speciesId: Number(d.starter) });
+  if (d.zone) return callAction({ type: 'set_zone', zoneId: d.zone });
+  if (d.catch) return callAction({ type: 'throw_ball', wildId: d.catch, ballId: d.ball });
+  if (d.berry) return callAction({ type: 'feed_berry', wildId: d.berry });
+  if (d.flee) return callAction({ type: 'flee_wild', wildId: d.flee });
+  if (d.hatch) return callAction({ type: 'hatch_egg', eggId: d.hatch });
+  if (d.evolve) return callAction({ type: 'evolve', uid: d.evolve, targetSpeciesId: Number(d.to) });
+  if (d.candy) return callAction({ type: 'rare_candy', uid: d.candy });
+  if (d.lead) return callAction({ type: 'set_lead', uid: d.lead });
+  if (d.move) return callAction({ type: 'move_container', uid: d.move, to: d.to });
+  if (d.release) return callAction({ type: 'release', uid: d.release });
+  if (d.toggleBreed) return callAction({ type: 'toggle_daycare_item', item: d.toggleBreed });
+  if (d.buy) return callAction({ type: 'buy_item', itemId: d.buy });
+});
+
+appEl.addEventListener('change', (e) => {
+  const sel = e.target.closest('select[data-daycare-slot]');
+  if (sel) callAction({ type: 'set_daycare', slot: Number(sel.dataset.daycareSlot), uid: sel.value || null });
+});
+
+app.ontoolresult = (result) => {
+  if (result?.structuredContent) ingestPayload(result.structuredContent);
+};
+app.onhostcontextchanged = (ctx) => {
+  if (ctx?.locale) { hostLocale = ctx.locale; render(); }
+  if (ctx?.theme) applyDocumentTheme(ctx.theme);
+  if (ctx?.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
+};
+
+async function boot() {
+  render();
+  await app.connect();
+  const ctx = app.getHostContext();
+  if (ctx?.locale) hostLocale = ctx.locale;
+  if (ctx?.theme) applyDocumentTheme(ctx.theme);
+  if (ctx?.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
+  if (!state) await refreshState();
+  setInterval(refreshState, 3000);
+}
+
+boot().catch((err) => {
+  appEl.innerHTML = `<div class="shell"><div class="empty-box">${esc(err?.message || err)}</div></div>`;
+});

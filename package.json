@@ -1,0 +1,44 @@
+{
+  "name": "poke-ranch",
+  "version": "1.0.0",
+  "description": "Cross-agent Pokémon Ranch companion for Antigravity (Gemini), Codex, Claude Code & Gemini CLI — catch, level up, evolve & breed Pokémon every time you send a prompt.",
+  "author": "zbliu98",
+  "license": "MIT",
+  "homepage": "https://github.com/zbliu98/poke-ranch",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/zbliu98/poke-ranch.git"
+  },
+  "bin": {
+    "poke-ranch": "./bin/poke-ranch.js"
+  },
+  "scripts": {
+    "build:ui": "node ./build-ui.js",
+    "test": "node ./test-plugin.js"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/ext-apps": "latest",
+    "esbuild": "latest"
+  },
+  "files": [
+    "plugin.json",
+    "hooks.json",
+    "mcp_config.json",
+    ".mcp.json",
+    ".codex-plugin/",
+    ".agents/",
+    ".claude-plugin/",
+    "README.md",
+    "LICENSE",
+    "assets/",
+    "bin/",
+    "core/",
+    "hooks/",
+    "server/",
+    "skills/",
+    "web/"
+  ],
+  "engines": {
+    "node": ">=18"
+  }
+}

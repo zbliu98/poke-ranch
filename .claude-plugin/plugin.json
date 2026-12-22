@@ -1,0 +1,15 @@
+{
+  "name": "poke-ranch",
+  "version": "1.0.0",
+  "description": "Cozy Pokémon raising companion triggered strictly by your manual prompts across Claude Code, Codex, and Antigravity (Gemini). 100% local save.",
+  "author": {
+    "name": "zbliu98",
+    "url": "https://github.com/zbliu98"
+  },
+  "repository": "https://github.com/zbliu98/poke-ranch",
+  "license": "MIT",
+  "keywords": ["pokemon", "companion", "mcp", "hooks", "game"],
+  "skills": "./skills/",
+  "hooks": "./hooks/claude-hooks.json",
+  "mcpServers": "./.mcp.json"
+}

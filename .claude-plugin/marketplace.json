@@ -1,0 +1,15 @@
+{
+  "name": "poke-ranch-marketplace",
+  "owner": {
+    "name": "zbliu98"
+  },
+  "plugins": [
+    {
+      "name": "poke-ranch",
+      "source": "./",
+      "description": "Catch, level up, evolve & breed Pokémon on every manual prompt in Claude Code, Codex, and Antigravity (Gemini).",
+      "version": "1.0.0",
+      "category": "entertainment"
+    }
+  ]
+}

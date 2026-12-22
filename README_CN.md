@@ -1,0 +1,81 @@
+<div align="center">
+  <img src="./assets/logo.svg" width="96" height="96" alt="宝可梦牧场 Logo" />
+  <h1>🐾 宝可梦牧场 (PokéRanch)</h1>
+  <p><b>每个用 Codex / Gemini / Claude Code 写代码的人必装的摸鱼神器</b><br/>
+  每次向 AI 发起<b>人工手动提问</b>，自动推进你的宝可梦牧场：草丛遇怪抓捕、同行队伍升级进化、培育屋生蛋孵 5V 异色闪光！</p>
+
+  <p>
+    <a href="./README.md"><b>🇺🇸 English</b></a> ·
+    <a href="#-一键安装"><b>一键安装</b></a> ·
+    <a href="#-玩法亮点"><b>玩法亮点</b></a> ·
+    <a href="#-隐私与触发规则"><b>隐私与触发</b></a> ·
+    <a href="#-支持与赞赏"><b>支持作者</b></a>
+  </p>
+</div>
+
+---
+
+<div align="center">
+  <img src="./docs/demo-ranch.png" width="520" alt="宝可梦牧场实机截图" />
+</div>
+
+---
+
+## ✨ 为什么做这个？
+
+每天用 **Codex**、**Antigravity (Gemini)**、**Claude Code** 写代码，经常要等 AI 思考、跑单测、查日志几十秒到几分钟。与其干瞪眼或刷手机，不如在等待的间隙养一窝真·宝可梦：
+
+- **0 Token 零打扰**：Antigravity 里每次提问只会在回复上方弹出 1 行超轻量战报，**不消耗任何模型上下文 Token**。
+- **严格只认人工手动提问**：支持主对话与 `/btw` 侧边提问；自动屏蔽后台子代理、Swarm、`/automation` 定时任务和 Codex `exec/subagent`。
+- **三端共用同一份本机存档**：不管你在 Codex 问还是在 Gemini / Claude Code 问，都在共同推进 `~/.poke-ranch/save.json`！
+- **内置侧边栏 MCP App + 独立本机网页双形态**：在 Antigravity 右侧边栏直接边等 AI 边丢精灵球，也可以打开 `http://127.0.0.1:8766` 配合 Codex 实时 SSE 同步游玩。
+
+---
+
+## 🎮 玩法亮点
+
+- **🌿 草丛遇怪与抓捕**：每次手动提问 65% 概率遇怪（最多保留 3 只，**✨ 异色闪光**与**👑 传说宝可梦**超梦/烈空坐/闪电鸟自动锁定防顶掉）；支持喂 **🍓 蔓莓果（+28% 捕捉率）** 与 4 种精灵球。
+- **🗺️ 4 大探索地区**：常磐森林 / 华蓝水洞 / 冠军之路 / 第零区巨坑，随时切换刷不同准神和传说。
+- **🐾 升级与进化**：首位 100% 经验、同行 6 只 60% 共享；内置 **67 只真实宝可梦**（含御三家、**伊布 5 分支进化**、快龙/烈咬陆鲨/班基拉斯/巨金怪/多龙巴鲁托准神线），支持等级进化与 5 种进化石。
+- **🥚 培育屋生蛋 & 硬核遗传**：支持同蛋组异性配对 + **百变怪万能配对**（每 4 次提问产 1 颗蛋）；支持 **🧶 红线（遗传 5 项个体冲 5V/6V）**、**🪨 不变之石（遗传性格）**、**🌟 闪耀护符（3 倍闪光率）**；队伍带 **燃烧虫 / 火神蛾（火焰之躯）** 孵蛋步数 **×2**！
+
+---
+
+## 🚀 一键安装
+
+> 环境要求：Node.js ≥ 18（运行时 **零 `node_modules` 依赖**！）
+
+### 方式 1：跨端一键安装（推荐，同时适配 Antigravity + Codex + Claude Code）
+```bash
+git clone https://github.com/zbliu98/poke-ranch.git
+cd poke-ranch
+node ./bin/poke-ranch.js install
+```
+
+### 方式 2：Codex 原生插件市场
+```bash
+codex plugin marketplace add zbliu98/poke-ranch
+# 独立本机网页牧场（配合 Codex 实时 SSE 弹窗）：
+node ./bin/poke-ranch.js serve
+```
+
+### 方式 3：Claude Code 原生插件市场
+```text
+/plugin marketplace add zbliu98/poke-ranch
+/plugin install poke-ranch@poke-ranch-marketplace
+```
+
+---
+
+## 🔒 隐私与触发规则
+- **100% 纯本机运行**：绝不上传任何提问正文，Hook 仅在本地读取字数与是否含代码来计算经验加成。
+- **零侵入 Codex**：只读监听 `~/.codex/sessions/`，不改动你的 Codex 配置与 `notify` Hook。
+- 卸载只需 `node ./bin/poke-ranch.js uninstall`，默认完整保留你的 `~/.poke-ranch/save.json` 存档。
+
+## 💖 支持与赞赏
+如果这个小插件让你在等 AI 跑任务时开心了一点：
+- 点一个 ⭐ **Star**，欢迎在 Issues / 评论区晒出你的 **✨ 异色闪光** 或 **6V 准神**！
+- 也欢迎通过 GitHub Sponsors / 爱发电请作者喝杯咖啡。
+
+## 📄 开源协议与免责声明
+代码以 MIT 协议开源；宝可梦名称及立绘/动图素材版权归任天堂 / Creatures / GAME FREAK 所有，通过开源 [PokéAPI](https://pokeapi.co/) 加载，仅供个人学习与非商业粉丝娱乐。

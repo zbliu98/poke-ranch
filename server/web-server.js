@@ -1,0 +1,180 @@
+#!/usr/bin/env node
+// Self-Contained Local Pokémon Ranch Web Server (127.0.0.1:8766)
+// Serves web/ UI + REST API + SSE live push + strict manual-only Codex watcher.
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const core = require('../core/game-core.js');
+const { createCodexWatcher } = require('../core/codex-watcher.js');
+const { SPECIES_LIST, ZONES, BAG_ITEMS, NATURES, EGG_GROUP_ZH, EGG_GROUP_EN, STARTER_IDS } = require('../core/species-data.js');
+
+const HOST = '127.0.0.1';
+const PORT = Number(process.env.POKE_RANCH_PORT || 8766);
+const PKG_ROOT = path.resolve(__dirname, '..');
+const WEB_DIR = path.join(PKG_ROOT, 'web');
+const CORE_DIR = path.join(PKG_ROOT, 'core');
+const CODEX_SESSIONS_DIR = path.join(os.homedir(), '.codex', 'sessions');
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+};
+
+let state = core.loadSave();
+const sseClients = new Set();
+
+function broadcast(eventName, payload) {
+  const msg = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
+  for (const res of sseClients) {
+    try { res.write(msg); } catch { sseClients.delete(res); }
+  }
+}
+
+function reloadState() {
+  state = core.loadSave();
+}
+
+function handlePromptEvent(meta) {
+  reloadState();
+  const summary = core.processPromptTick(state, meta);
+  core.saveState(state);
+  const enriched = core.enrichStateForClient(state);
+  broadcast('prompt_tick', { summary, state: enriched });
+  return { summary, state: enriched };
+}
+
+const codexWatcher = createCodexWatcher((meta) => {
+  console.log(`[Codex Watcher] Manual prompt detected (${meta.chars} chars)`);
+  handlePromptEvent(meta);
+}, { sessionsDir: CODEX_SESSIONS_DIR, intervalMs: 1200 });
+codexWatcher.start();
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let raw = '';
+    req.on('data', (chunk) => {
+      raw += chunk;
+      if (raw.length > 256 * 1024) { reject(new Error('Body too large')); req.destroy(); }
+    });
+    req.on('end', () => {
+      if (!raw) return resolve({});
+      try { resolve(JSON.parse(raw)); } catch (e) { reject(e); }
+    });
+    req.on('error', reject);
+  });
+}
+
+function sendJson(res, status, data) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(data));
+}
+
+function serveStaticFile(res, filePath) {
+  if (!fs.existsSync(filePath)) { res.writeHead(404); res.end('Not Found'); return; }
+  const ext = path.extname(filePath);
+  res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+  fs.createReadStream(filePath).pipe(res);
+}
+
+const server = http.createServer(async (req, res) => {
+  const pathname = new URL(req.url, `http://${HOST}:${PORT}`).pathname;
+
+  if (req.method === 'GET' && pathname === '/api/health') {
+    return sendJson(res, 200, { ok: true, port: PORT, codexWatching: fs.existsSync(CODEX_SESSIONS_DIR), clients: sseClients.size });
+  }
+
+  if (req.method === 'GET' && pathname === '/api/state') {
+    reloadState();
+    return sendJson(res, 200, {
+      state: core.enrichStateForClient(state),
+      catalog: { species: SPECIES_LIST, zones: ZONES, items: BAG_ITEMS, natures: NATURES, eggGroups: EGG_GROUP_ZH, eggGroupsEn: EGG_GROUP_EN, starters: STARTER_IDS },
+      watchers: codexWatcher.status(),
+    });
+  }
+
+  if (req.method === 'GET' && pathname === '/api/events') {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+    res.write(`event: connected\ndata: ${JSON.stringify({ ok: true, at: Date.now() })}\n\n`);
+    sseClients.add(res);
+    const keepalive = setInterval(() => { try { res.write(': ping\n\n'); } catch {} }, 25000);
+    req.on('close', () => { clearInterval(keepalive); sseClients.delete(res); });
+    return;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/prompt') {
+    try {
+      const body = await readBody(req);
+      const result = handlePromptEvent({ source: body.source || 'gemini', chars: Number(body.chars) || 24, hasCode: Boolean(body.hasCode) });
+      return sendJson(res, 200, { ok: true, ...result });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+
+  if (req.method === 'POST' && pathname === '/api/action') {
+    try {
+      const body = await readBody(req);
+      reloadState();
+      let result = { ok: false, error: '未知操作', errorEn: 'Unknown action' };
+      switch (body.type) {
+        case 'throw_ball': result = core.throwBall(state, body.wildId, body.ballId); break;
+        case 'feed_berry': result = core.feedBerry(state, body.wildId); break;
+        case 'flee_wild': result = core.fleeWild(state, body.wildId); break;
+        case 'hatch_egg': result = core.hatchEgg(state, body.eggId); break;
+        case 'evolve': result = core.evolvePokemon(state, body.uid, body.targetSpeciesId); break;
+        case 'rare_candy': result = core.useRareCandy(state, body.uid); break;
+        case 'move_container': result = core.movePokemonContainer(state, body.uid, body.to); break;
+        case 'set_lead': result = core.setLeadPokemon(state, body.uid); break;
+        case 'set_daycare': result = core.setDaycareSlot(state, Number(body.slot), body.uid || null); break;
+        case 'toggle_daycare_item':
+          if (body.item === 'destiny_knot') state.daycare.useDestinyKnot = !state.daycare.useDestinyKnot;
+          if (body.item === 'everstone') state.daycare.useEverstone = !state.daycare.useEverstone;
+          result = { ok: true };
+          break;
+        case 'set_zone':
+          if (ZONES.some((z) => z.id === body.zoneId)) { state.zoneId = body.zoneId; result = { ok: true }; }
+          break;
+        case 'buy_item': result = core.buyItem(state, body.itemId); break;
+        case 'choose_starter': result = core.chooseStarter(state, body.speciesId); break;
+        case 'release': result = core.releasePokemon(state, body.uid); break;
+        case 'set_lang':
+          if (['auto', 'zh', 'en'].includes(body.lang)) { state.lang = body.lang; result = { ok: true }; }
+          break;
+        default: result = { ok: false, error: `未知操作: ${body.type}` };
+      }
+      if (result.ok) {
+        core.saveState(state);
+        const enriched = core.enrichStateForClient(state);
+        broadcast('state_update', { state: enriched, action: body.type, result });
+        return sendJson(res, 200, { ...result, state: enriched });
+      }
+      return sendJson(res, 200, { ...result, state: core.enrichStateForClient(state) });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+
+  if (req.method === 'GET') {
+    if (pathname === '/' || pathname === '/index.html') return serveStaticFile(res, path.join(WEB_DIR, 'index.html'));
+    if (pathname === '/type-chart.js') return serveStaticFile(res, path.join(CORE_DIR, 'type-chart.js'));
+    if (pathname === '/i18n.js') return serveStaticFile(res, path.join(CORE_DIR, 'i18n.js'));
+    const safeRel = path.normalize(pathname).replace(/^(\.\.[/\\])+/, '');
+    const full = path.join(WEB_DIR, safeRel);
+    if (full.startsWith(WEB_DIR) && fs.existsSync(full) && fs.statSync(full).isFile()) {
+      return serveStaticFile(res, full);
+    }
+  }
+
+  res.writeHead(404);
+  res.end('Not Found');
+});
+
+server.listen(PORT, HOST, () => {
+  console.log(`PokéRanch standalone web server -> http://${HOST}:${PORT}`);
+  console.log(`Save file: ${core.SAVE_PATH}`);
+});

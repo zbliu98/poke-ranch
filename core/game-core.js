@@ -1,0 +1,844 @@
+// Pokémon Ranch Core Game Engine & Atomic Local Save Manager (~/.poke-ranch/save.json)
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const crypto = require('crypto');
+const { NATURES, SPECIES_BY_ID, ZONES, BAG_ITEMS, STARTER_IDS } = require('./species-data.js');
+
+const SAVE_PATH = process.env.POKE_RANCH_SAVE || path.join(os.homedir(), '.poke-ranch', 'save.json');
+const SAVE_DIR = path.dirname(SAVE_PATH);
+const STAT_KEYS = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
+
+function uid(prefix = 'p') {
+  return `${prefix}_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
+}
+
+function randInt(min, max) {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+function pickWeighted(list) {
+  const total = list.reduce((s, x) => s + x.w, 0);
+  let r = Math.random() * total;
+  for (const item of list) {
+    r -= item.w;
+    if (r <= 0) return item;
+  }
+  return list[list.length - 1];
+}
+
+function expToNext(level) {
+  if (level >= 100) return 999999;
+  return Math.round(42 + level * 13 + level * level * 0.42);
+}
+
+function rollIvs(minFloor = 0) {
+  const ivs = {};
+  for (const k of STAT_KEYS) {
+    ivs[k] = randInt(minFloor, 31);
+  }
+  return ivs;
+}
+
+function countPerfectIvs(ivs) {
+  return STAT_KEYS.filter((k) => ivs[k] === 31).length;
+}
+
+function ivTotal(ivs) {
+  return STAT_KEYS.reduce((s, k) => s + (ivs[k] || 0), 0);
+}
+
+function rollGender(species) {
+  if (species.genderRate === 'genderless') return 'none';
+  return Math.random() < 0.5 ? 'M' : 'F';
+}
+
+function rollNature() {
+  return NATURES[randInt(0, NATURES.length - 1)].id;
+}
+
+function createPokemonInstance(speciesId, opts = {}) {
+  const sp = SPECIES_BY_ID.get(speciesId);
+  if (!sp) throw new Error(`Unknown species ${speciesId}`);
+  const level = opts.level ?? 5;
+  const ivs = opts.ivs || rollIvs(opts.minIv || 0);
+  return {
+    uid: uid('pk'),
+    speciesId: sp.id,
+    nickname: opts.nickname || '',
+    level,
+    exp: 0,
+    gender: opts.gender || rollGender(sp),
+    nature: opts.nature || rollNature(),
+    ivs,
+    shiny: Boolean(opts.shiny),
+    metSource: opts.metSource || 'starter',
+    metAt: new Date().toISOString(),
+  };
+}
+
+function createInitialSave(starterId = 4) {
+  const starter = createPokemonInstance(starterId, {
+    level: 5,
+    minIv: 18,
+    metSource: 'starter',
+  });
+  return {
+    version: 1,
+    lang: 'auto',
+    starterPicked: false,
+    zoneId: 'viridian_forest',
+    coins: 400,
+    party: [starter],
+    box: [],
+    wildQueue: [],
+    eggs: [],
+    daycare: {
+      slots: [null, null], // [uidA, uidB]
+      breedProgress: 0,
+      useDestinyKnot: false,
+      useEverstone: false,
+    },
+    bag: {
+      poke_ball: 12,
+      great_ball: 4,
+      ultra_ball: 2,
+      master_ball: 0,
+      razz_berry: 5,
+      rare_candy: 2,
+      destiny_knot: 0,
+      everstone: 0,
+      shiny_charm: 0,
+      thunder_stone: 0,
+      water_stone: 0,
+      fire_stone: 0,
+      fairy_stone: 0,
+      metal_coat: 0,
+    },
+    pokedex: {
+      [starter.speciesId]: { seen: 1, caught: 1, shiny: starter.shiny ? 1 : 0 },
+    },
+    stats: {
+      totalPrompts: 0,
+      codexPrompts: 0,
+      geminiPrompts: 0,
+      manualPrompts: 0,
+      todayDate: todayKey(),
+      todayPrompts: 0,
+      totalCaught: 1,
+      totalHatched: 0,
+      totalEvolved: 0,
+      shinyCount: starter.shiny ? 1 : 0,
+      promptsSinceWild: 0,
+      lastPromptAt: null,
+      lastSource: null,
+    },
+    logs: [
+      {
+        id: uid('log'),
+        at: new Date().toISOString(),
+        source: 'system',
+        text: `欢迎来到宝可梦牧场！初始伙伴 ${SPECIES_BY_ID.get(starterId).zh} (Lv.5) 已就位，每次在 Codex / Gemini / Claude 提问都会自动触发冒险！`,
+        textEn: `Welcome to PokéRanch! Your starter ${SPECIES_BY_ID.get(starterId).en} (Lv.5) is ready — every prompt in Codex, Gemini, or Claude advances your adventure!`,
+      },
+    ],
+  };
+}
+
+function todayKey() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function loadSave(customPath = SAVE_PATH) {
+  try {
+    if (fs.existsSync(customPath)) {
+      const raw = JSON.parse(fs.readFileSync(customPath, 'utf8'));
+      if (raw && raw.version === 1 && Array.isArray(raw.party)) {
+        return raw;
+      }
+    }
+  } catch {}
+  const init = createInitialSave(4);
+  saveState(init, customPath);
+  return init;
+}
+
+function saveState(state, customPath = SAVE_PATH) {
+  const dir = path.dirname(customPath);
+  fs.mkdirSync(dir, { recursive: true });
+  const tmp = `${customPath}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(state, null, 2), 'utf8');
+  fs.renameSync(tmp, customPath);
+}
+
+function markPokedex(state, speciesId, { seen = false, caught = false, shiny = false }) {
+  if (!state.pokedex[speciesId]) {
+    state.pokedex[speciesId] = { seen: 0, caught: 0, shiny: 0 };
+  }
+  if (seen) state.pokedex[speciesId].seen += 1;
+  if (caught) state.pokedex[speciesId].caught += 1;
+  if (shiny) state.pokedex[speciesId].shiny += 1;
+}
+
+function pushLog(state, source, text, textEn) {
+  state.logs.unshift({
+    id: uid('log'),
+    at: new Date().toISOString(),
+    source,
+    text,
+    ...(textEn ? { textEn } : {}),
+  });
+  if (state.logs.length > 45) state.logs.length = 45;
+}
+
+function findOwned(state, targetUid) {
+  let idx = state.party.findIndex((p) => p.uid === targetUid);
+  if (idx >= 0) return { container: 'party', index: idx, poke: state.party[idx] };
+  idx = state.box.findIndex((p) => p.uid === targetUid);
+  if (idx >= 0) return { container: 'box', index: idx, poke: state.box[idx] };
+  return null;
+}
+
+function getAllOwned(state) {
+  return [...state.party, ...state.box];
+}
+
+function getEvoOptions(poke, bag) {
+  const sp = SPECIES_BY_ID.get(poke.speciesId);
+  if (!sp || !sp.evo) return [];
+  const list = Array.isArray(sp.evo) ? sp.evo : [sp.evo];
+  const out = [];
+  for (const e of list) {
+    const target = SPECIES_BY_ID.get(e.to);
+    if (!target) continue;
+    const stoneItem = e.stone
+      ? Object.values(BAG_ITEMS).find((it) => it.stone === e.stone)
+      : null;
+    const byLevel = e.level ? poke.level >= e.level : false;
+    const byStone = stoneItem ? (bag[stoneItem.id] || 0) > 0 : false;
+    out.push({
+      to: target.id,
+      toZh: target.zh,
+      toEn: target.en,
+      level: e.level || null,
+      stoneItemId: stoneItem ? stoneItem.id : null,
+      stoneZh: stoneItem ? stoneItem.zh : null,
+      stoneEn: stoneItem ? stoneItem.en : null,
+      ready: byLevel || byStone,
+      useStone: !byLevel && byStone,
+      label: e.label || (e.level && stoneItem ? `Lv.${e.level} 或 ${stoneItem.zh} → ${target.zh}` : e.level ? `Lv.${e.level} → ${target.zh}` : `${stoneItem?.zh} → ${target.zh}`),
+      labelEn: e.level && stoneItem ? `Lv.${e.level} or ${stoneItem.en} → ${target.en}` : e.level ? `Lv.${e.level} → ${target.en}` : `${stoneItem?.en} → ${target.en}`,
+    });
+  }
+  return out;
+}
+
+function canBreedPair(pokeA, pokeB) {
+  if (!pokeA || !pokeB || pokeA.uid === pokeB.uid) return { ok: false, reason: '需要两只不同的宝可梦', reasonEn: 'Select two different Pokémon' };
+  const spA = SPECIES_BY_ID.get(pokeA.speciesId);
+  const spB = SPECIES_BY_ID.get(pokeB.speciesId);
+  if (!spA || !spB) return { ok: false, reason: '未知宝可梦', reasonEn: 'Unknown Pokémon' };
+  if (spA.eggGroups.includes('undiscovered') || spB.eggGroups.includes('undiscovered')) {
+    return { ok: false, reason: '传说/未发现蛋组宝可梦无法生蛋', reasonEn: 'Legendary / Undiscovered group cannot breed' };
+  }
+  const aDitto = spA.eggGroups.includes('ditto');
+  const bDitto = spB.eggGroups.includes('ditto');
+  if (aDitto && bDitto) return { ok: false, reason: '两只百变怪之间无法生蛋', reasonEn: 'Two Dittos cannot breed together' };
+  if (aDitto || bDitto) {
+    const otherSp = aDitto ? spB : spA;
+    const baby = SPECIES_BY_ID.get(otherSp.babyId);
+    return { ok: true, babyId: otherSp.babyId, note: `百变怪万能配对 → ${baby.zh}蛋`, noteEn: `Ditto universal match → ${baby.en} Egg` };
+  }
+  const shared = spA.eggGroups.filter((g) => spB.eggGroups.includes(g));
+  if (shared.length === 0) return { ok: false, reason: '蛋组不匹配（放入百变怪可万能配对！）', reasonEn: 'Egg Groups do not match (pair with Ditto!)' };
+  if (pokeA.gender === 'none' || pokeB.gender === 'none') {
+    return { ok: false, reason: '无性别宝可梦只能与百变怪生蛋', reasonEn: 'Genderless Pokémon can only breed with Ditto' };
+  }
+  if (pokeA.gender === pokeB.gender) {
+    return { ok: false, reason: '需要一公(♂)一母(♀)，或搭配百变怪', reasonEn: 'Needs 1 Male (♂) & 1 Female (♀), or a Ditto' };
+  }
+  const mother = pokeA.gender === 'F' ? spA : spB;
+  const baby = SPECIES_BY_ID.get(mother.babyId);
+  return { ok: true, babyId: mother.babyId, note: `同蛋组配对成功 → ${baby.zh}蛋`, noteEn: `Compatible Egg Group → ${baby.en} Egg` };
+}
+
+function createEggFromParents(state, pokeA, pokeB, babyId) {
+  const babySp = SPECIES_BY_ID.get(babyId);
+  const useKnot = state.daycare.useDestinyKnot && (state.bag.destiny_knot || 0) > 0;
+  const useEver = state.daycare.useEverstone && (state.bag.everstone || 0) > 0;
+  const inheritCount = useKnot ? 5 : 3;
+
+  const ivs = rollIvs(0);
+  const shuffledStats = STAT_KEYS.slice().sort(() => Math.random() - 0.5);
+  for (let i = 0; i < inheritCount; i++) {
+    const k = shuffledStats[i];
+    const donor = Math.random() < 0.5 ? pokeA : pokeB;
+    ivs[k] = donor.ivs[k];
+  }
+
+  const nature = useEver ? pokeA.nature : rollNature();
+  const shinyCharm = (state.bag.shiny_charm || 0) > 0;
+  const shinyRate = shinyCharm ? 0.14 : 0.05; // Egg breeding boosts shiny odds!
+  const shiny = Math.random() < shinyRate;
+  const needSteps = babySp.rarity === 'epic' || babySp.rarity === 'rare' ? 12 : 8;
+
+  return {
+    id: uid('egg'),
+    babyId,
+    babyZh: babySp.zh,
+    babyEn: babySp.en,
+    steps: 0,
+    needSteps,
+    ready: false,
+    ivs,
+    nature,
+    shiny,
+    inheritedCount: inheritCount,
+    createdAt: new Date().toISOString(),
+  };
+}
+
+function spawnWildEncounter(state) {
+  const zone = ZONES.find((z) => z.id === state.zoneId) || ZONES[0];
+  const pick = pickWeighted(zone.pool);
+  const sp = SPECIES_BY_ID.get(pick.id);
+  const level = randInt(zone.minLv, zone.maxLv);
+  const shinyCharm = (state.bag.shiny_charm || 0) > 0;
+  const shiny = Math.random() < (shinyCharm ? 0.06 : 0.02);
+  const minIv = sp.rarity === 'legendary' ? 20 : sp.rarity === 'epic' ? 12 : 0;
+  const ivs = rollIvs(minIv);
+  // Guarantee at least 3x 31 IVs on Legendaries
+  if (sp.rarity === 'legendary') {
+    const keys = STAT_KEYS.slice().sort(() => Math.random() - 0.5).slice(0, 3);
+    for (const k of keys) ivs[k] = 31;
+  }
+
+  const wild = {
+    id: uid('wild'),
+    speciesId: sp.id,
+    level,
+    gender: rollGender(sp),
+    nature: rollNature(),
+    ivs,
+    shiny,
+    fedBerry: false,
+    throws: 0,
+    zoneId: zone.id,
+    appearedAt: new Date().toISOString(),
+  };
+
+  markPokedex(state, sp.id, { seen: true });
+
+  // Keep up to 3 wild encounters; never auto-evict shiny or legendary
+  if (state.wildQueue.length >= 3) {
+    const evictIdx = state.wildQueue.findIndex((w) => {
+      const wsp = SPECIES_BY_ID.get(w.speciesId);
+      return !w.shiny && wsp?.rarity !== 'legendary';
+    });
+    if (evictIdx >= 0) state.wildQueue.splice(evictIdx, 1);
+    else state.wildQueue.shift();
+  }
+  state.wildQueue.push(wild);
+  return wild;
+}
+
+function rollItemDrop(state) {
+  const table = [
+    { id: 'poke_ball', qty: 2, w: 34 },
+    { id: 'razz_berry', qty: 1, w: 22 },
+    { id: 'great_ball', qty: 1, w: 18 },
+    { id: 'ultra_ball', qty: 1, w: 10 },
+    { id: 'rare_candy', qty: 1, w: 8 },
+    { id: 'thunder_stone', qty: 1, w: 2 },
+    { id: 'water_stone', qty: 1, w: 2 },
+    { id: 'fire_stone', qty: 1, w: 2 },
+    { id: 'fairy_stone', qty: 1, w: 1.5 },
+    { id: 'metal_coat', qty: 1, w: 1.5 },
+    { id: 'master_ball', qty: 1, w: 0.6 },
+  ];
+  const drop = pickWeighted(table);
+  state.bag[drop.id] = (state.bag[drop.id] || 0) + drop.qty;
+  return { itemId: drop.id, qty: drop.qty, item: BAG_ITEMS[drop.id] };
+}
+
+// === MAIN TRIGGER: Fires on every Codex / Gemini user prompt ===
+function processPromptTick(state, meta = {}) {
+  const source = meta.source || 'gemini';
+  const chars = Number(meta.chars) || 20;
+  const hasCode = Boolean(meta.hasCode);
+
+  const today = todayKey();
+  if (state.stats.todayDate !== today) {
+    state.stats.todayDate = today;
+    state.stats.todayPrompts = 0;
+  }
+
+  state.stats.totalPrompts += 1;
+  state.stats.todayPrompts += 1;
+  state.stats.lastPromptAt = new Date().toISOString();
+  state.stats.lastSource = source;
+  if (source === 'codex') state.stats.codexPrompts += 1;
+  else if (source === 'gemini' || source === 'gemini-cli') state.stats.geminiPrompts += 1;
+  else state.stats.manualPrompts += 1;
+
+  // Coins reward
+  const coinGain = 25 + Math.min(20, Math.floor(chars / 35)) + (hasCode ? 10 : 0);
+  state.coins += coinGain;
+
+  // 1. Party EXP & Level-Ups
+  const baseExp = 32 + Math.min(26, Math.floor(chars / 25)) + (hasCode ? 8 : 0);
+  const levelUps = [];
+  const evoAlerts = [];
+  let leadSummary = null;
+
+  state.party.forEach((poke, idx) => {
+    const gain = idx === 0 ? baseExp : Math.max(12, Math.round(baseExp * 0.6));
+    const sp = SPECIES_BY_ID.get(poke.speciesId);
+    if (poke.level < 100) {
+      poke.exp += gain;
+      let leveled = false;
+      while (poke.level < 100 && poke.exp >= expToNext(poke.level)) {
+        poke.exp -= expToNext(poke.level);
+        poke.level += 1;
+        leveled = true;
+      }
+      if (leveled) {
+        levelUps.push({ uid: poke.uid, zh: poke.nickname || sp.zh, en: poke.nickname || sp.en, level: poke.level });
+        const evos = getEvoOptions(poke, state.bag).filter((e) => e.ready);
+        if (evos.length > 0) {
+          evoAlerts.push({ uid: poke.uid, zh: poke.nickname || sp.zh, en: poke.nickname || sp.en, toZh: evos[0].toZh, toEn: evos[0].toEn });
+        }
+      }
+    }
+    if (idx === 0) {
+      leadSummary = { zh: poke.nickname || sp.zh, en: poke.nickname || sp.en, level: poke.level, gain };
+    }
+  });
+
+  // 2. Daycare Breeding & Egg Hatching
+  let laidEgg = null;
+  const pA = state.daycare.slots[0] ? findOwned(state, state.daycare.slots[0])?.poke : null;
+  const pB = state.daycare.slots[1] ? findOwned(state, state.daycare.slots[1])?.poke : null;
+  const breedCheck = canBreedPair(pA, pB);
+  if (breedCheck.ok) {
+    state.daycare.breedProgress += 1;
+    if (state.daycare.breedProgress >= 4 && state.eggs.length < 4) {
+      state.daycare.breedProgress = 0;
+      laidEgg = createEggFromParents(state, pA, pB, breedCheck.babyId);
+      state.eggs.push(laidEgg);
+    }
+  }
+
+  const hasFlameBody = state.party.some((p) => SPECIES_BY_ID.get(p.speciesId)?.ability?.flameBody);
+  const eggStepGain = hasFlameBody ? 2 : 1;
+  const readyEggs = [];
+  for (const egg of state.eggs) {
+    if (!egg.ready) {
+      egg.steps = Math.min(egg.needSteps, egg.steps + eggStepGain);
+      if (egg.steps >= egg.needSteps) {
+        egg.ready = true;
+        readyEggs.push(egg);
+      }
+    }
+  }
+
+  // 3. Wild Encounter (65% base, guaranteed if 2 prompts with empty grass)
+  let wild = null;
+  state.stats.promptsSinceWild = (state.stats.promptsSinceWild || 0) + 1;
+  const shouldSpawn = Math.random() < 0.65 || (state.wildQueue.length === 0 && state.stats.promptsSinceWild >= 2);
+  if (shouldSpawn) {
+    wild = spawnWildEncounter(state);
+    state.stats.promptsSinceWild = 0;
+  }
+
+  // 4. Item Drop (35% chance)
+  let drop = null;
+  if (Math.random() < 0.35) {
+    drop = rollItemDrop(state);
+  }
+
+  // Build concise summary line
+  const parts = [];
+  const srcLabel = source === 'codex' ? 'Codex' : source === 'gemini' || source === 'gemini-cli' ? 'Gemini' : '散步';
+  if (wild) {
+    const wsp = SPECIES_BY_ID.get(wild.speciesId);
+    parts.push(`${wild.shiny ? '✨闪光 ' : '🌿 野生 '}${wsp.zh} Lv.${wild.level} 出没`);
+  }
+  if (leadSummary) {
+    parts.push(`${leadSummary.zh} +${leadSummary.gain} EXP (Lv.${leadSummary.level})`);
+  }
+  if (levelUps.length > 0) {
+    parts.push(`🎉 ${levelUps.map((x) => `${x.zh}→Lv.${x.level}`).join('、')}`);
+  }
+  if (evoAlerts.length > 0) {
+    parts.push(`✨ ${evoAlerts[0].zh} 可进化为 ${evoAlerts[0].toZh}`);
+  }
+  if (laidEgg) {
+    parts.push(`🥚 培育屋产下 ${laidEgg.babyZh} 蛋`);
+  }
+  if (readyEggs.length > 0) {
+    parts.push(`🐣 ${readyEggs[0].babyZh} 蛋可破壳！`);
+  } else if (state.eggs.length > 0) {
+    const e0 = state.eggs[0];
+    parts.push(`🥚 蛋 ${e0.steps}/${e0.needSteps}${hasFlameBody ? '(火躯×2)' : ''}`);
+  }
+  if (drop) {
+    parts.push(`🎁 捡到 ${drop.item.icon}${drop.item.zh}×${drop.qty}`);
+  }
+
+  const summaryText = `[${srcLabel} #${state.stats.totalPrompts}] ${parts.join(' · ')}`;
+  const enParts = [];
+  const srcEn = source === 'codex' ? 'Codex' : source === 'claude' ? 'Claude' : source === 'gemini' || source === 'gemini-cli' ? 'Gemini' : 'Walk';
+  if (wild) {
+    const wsp = SPECIES_BY_ID.get(wild.speciesId);
+    enParts.push(`${wild.shiny ? '✨ Shiny ' : '🌿 Wild '}${wsp.en} Lv.${wild.level} appeared`);
+  }
+  if (leadSummary) enParts.push(`${leadSummary.en} +${leadSummary.gain} EXP (Lv.${leadSummary.level})`);
+  if (levelUps.length > 0) enParts.push(`🎉 ${levelUps.map((x) => `${x.en}→Lv.${x.level}`).join(', ')}`);
+  if (evoAlerts.length > 0) enParts.push(`✨ ${evoAlerts[0].en} can evolve into ${evoAlerts[0].toEn}!`);
+  if (laidEgg) enParts.push(`🥚 ${laidEgg.babyEn} Egg laid`);
+  if (readyEggs.length > 0) enParts.push(`🐣 ${readyEggs[0].babyEn || SPECIES_BY_ID.get(readyEggs[0].babyId)?.en} Egg ready!`);
+  else if (state.eggs.length > 0) enParts.push(`🥚 Egg ${state.eggs[0].steps}/${state.eggs[0].needSteps}`);
+  if (drop) enParts.push(`🎁 Found ${drop.item.icon}${drop.item.en}×${drop.qty}`);
+  const summaryTextEn = `[${srcEn} #${state.stats.totalPrompts}] ${enParts.join(' · ')}`;
+
+  pushLog(state, source, summaryText);
+  if (state.logs[0]) state.logs[0].textEn = summaryTextEn;
+
+  return {
+    source,
+    totalPrompts: state.stats.totalPrompts,
+    coinGain,
+    leadSummary,
+    levelUps,
+    evoAlerts,
+    wild,
+    laidEgg,
+    readyEggs,
+    drop,
+    summaryText,
+    summaryTextEn,
+  };
+}
+
+function calcCatchChance(wild, ballId) {
+  const sp = SPECIES_BY_ID.get(wild.speciesId);
+  const ball = BAG_ITEMS[ballId];
+  if (!sp || !ball) return 0;
+  if (ballId === 'master_ball') return 1;
+  const lvPenalty = Math.max(0.65, 1 - wild.level * 0.005);
+  const berryBonus = wild.fedBerry ? 1.28 : 1;
+  const raw = sp.catchRate * ball.mult * berryBonus * lvPenalty;
+  return Math.max(0.08, Math.min(0.96, raw));
+}
+
+function throwBall(state, wildId, ballId) {
+  const idx = state.wildQueue.findIndex((w) => w.id === wildId);
+  if (idx < 0) return { ok: false, error: '该野生宝可梦已经离开', errorEn: 'That wild Pokémon already left' };
+  const ball = BAG_ITEMS[ballId];
+  if (!ball || ball.cat !== 'ball') return { ok: false, error: '无效的精灵球', errorEn: 'Invalid Poké Ball' };
+  if ((state.bag[ballId] || 0) <= 0) return { ok: false, error: `${ball.zh}数量不足，可在商店购买`, errorEn: `Out of ${ball.en}s — buy more in the Shop` };
+
+  state.bag[ballId] -= 1;
+  const wild = state.wildQueue[idx];
+  const sp = SPECIES_BY_ID.get(wild.speciesId);
+  const chance = calcCatchChance(wild, ballId);
+  const caught = Math.random() < chance;
+  wild.throws += 1;
+
+  if (caught) {
+    state.wildQueue.splice(idx, 1);
+    const owned = createPokemonInstance(wild.speciesId, {
+      level: wild.level,
+      gender: wild.gender,
+      nature: wild.nature,
+      ivs: wild.ivs,
+      shiny: wild.shiny,
+      metSource: `wild:${wild.zoneId}`,
+    });
+    const dest = state.party.length < 6 ? 'party' : 'box';
+    state[dest].push(owned);
+    state.stats.totalCaught += 1;
+    if (owned.shiny) state.stats.shinyCount += 1;
+    markPokedex(state, sp.id, { caught: true, shiny: owned.shiny });
+    const bonusCoins = sp.rarity === 'legendary' ? 300 : sp.rarity === 'epic' ? 140 : 60;
+    state.coins += bonusCoins;
+    const vCount = countPerfectIvs(owned.ivs);
+    const msg = `🎉 用${ball.zh}成功收服 ${owned.shiny ? '✨闪光 ' : ''}${sp.zh} (Lv.${owned.level}, ${vCount}V)！+${bonusCoins} 金币`;
+    const msgEn = `🎉 Caught ${owned.shiny ? '✨ Shiny ' : ''}${sp.en} (Lv.${owned.level}, ${vCount}V) with ${ball.en}! +${bonusCoins} Coins`;
+    pushLog(state, 'catch', msg, msgEn);
+    return { ok: true, caught: true, fled: false, chance, pokemon: owned, dest, bonusCoins, message: msg, messageEn: msgEn };
+  }
+
+  // Broke out: Shiny never flees; normal only has small flee chance after 3 throws
+  const fled = !wild.shiny && wild.throws >= 3 && Math.random() < 0.25;
+  if (fled) {
+    state.wildQueue.splice(idx, 1);
+    const msg = `💨 ${sp.zh} 挣脱了${ball.zh}并逃进了草丛…`;
+    const msgEn = `💨 ${sp.en} broke free from the ${ball.en} and fled…`;
+    pushLog(state, 'catch', msg, msgEn);
+    return { ok: true, caught: false, fled: true, chance, message: msg, messageEn: msgEn };
+  }
+  const pct = Math.round(chance * 100);
+  const msg = `😅 ${sp.zh} 从${ball.zh}里挣脱了！再丢一颗试试（当前捕获率 ${pct}%）`;
+  const msgEn = `😅 ${sp.en} broke free from the ${ball.en}! Try again (${pct}% catch rate)`;
+  return { ok: true, caught: false, fled: false, chance, message: msg, messageEn: msgEn };
+}
+
+function feedBerry(state, wildId) {
+  const wild = state.wildQueue.find((w) => w.id === wildId);
+  if (!wild) return { ok: false, error: '目标不存在', errorEn: 'Wild Pokémon not found' };
+  if (wild.fedBerry) return { ok: false, error: '已经喂过蔓莓果了', errorEn: 'Already fed a Razz Berry' };
+  if ((state.bag.razz_berry || 0) <= 0) return { ok: false, error: '蔓莓果不足', errorEn: 'Out of Razz Berries' };
+  state.bag.razz_berry -= 1;
+  wild.fedBerry = true;
+  const sp = SPECIES_BY_ID.get(wild.speciesId);
+  return {
+    ok: true,
+    message: `🍓 喂了蔓莓果，${sp.zh} 变得温顺了（捕捉率 +28%）！`,
+    messageEn: `🍓 Fed a Razz Berry! ${sp.en} calmed down (+28% catch rate)!`,
+  };
+}
+
+function fleeWild(state, wildId) {
+  const idx = state.wildQueue.findIndex((w) => w.id === wildId);
+  if (idx >= 0) state.wildQueue.splice(idx, 1);
+  return { ok: true };
+}
+
+function hatchEgg(state, eggId) {
+  const idx = state.eggs.findIndex((e) => e.id === eggId);
+  if (idx < 0) return { ok: false, error: '未找到该宝可梦蛋', errorEn: 'Egg not found' };
+  const egg = state.eggs[idx];
+  if (!egg.ready) {
+    const left = egg.needSteps - egg.steps;
+    return { ok: false, error: `还差 ${left} 次提问才能孵化`, errorEn: `${left} more prompt(s) needed to hatch` };
+  }
+
+  state.eggs.splice(idx, 1);
+  const baby = createPokemonInstance(egg.babyId, {
+    level: 1,
+    nature: egg.nature,
+    ivs: egg.ivs,
+    shiny: egg.shiny,
+    metSource: 'egg',
+  });
+  const dest = state.party.length < 6 ? 'party' : 'box';
+  state[dest].push(baby);
+  state.stats.totalHatched += 1;
+  if (baby.shiny) state.stats.shinyCount += 1;
+  markPokedex(state, baby.speciesId, { seen: true, caught: true, shiny: baby.shiny });
+
+  const sp = SPECIES_BY_ID.get(baby.speciesId);
+  const vCount = countPerfectIvs(baby.ivs);
+  const totalIv = ivTotal(baby.ivs);
+  const msg = `🐣 破壳成功！孵出 ${baby.shiny ? '✨闪光 ' : ''}${sp.zh} (Lv.1 · ${vCount}V · 总个体 ${totalIv}/186)！`;
+  const msgEn = `🐣 Hatched ${baby.shiny ? '✨ Shiny ' : ''}${sp.en} (Lv.1 · ${vCount}V · Total IVs ${totalIv}/186)!`;
+  pushLog(state, 'hatch', msg, msgEn);
+  return { ok: true, pokemon: baby, dest, message: msg, messageEn: msgEn };
+}
+
+function evolvePokemon(state, targetUid, targetSpeciesId) {
+  const found = findOwned(state, targetUid);
+  if (!found) return { ok: false, error: '未找到该宝可梦', errorEn: 'Pokémon not found' };
+  const poke = found.poke;
+  const opts = getEvoOptions(poke, state.bag);
+  const chosen = opts.find((o) => o.to === Number(targetSpeciesId) && o.ready) || opts.find((o) => o.ready);
+  if (!chosen) return { ok: false, error: '尚未满足进化等级或缺少进化石', errorEn: 'Evolution level or stone requirement not met' };
+
+  const oldSp = SPECIES_BY_ID.get(poke.speciesId);
+  const newSp = SPECIES_BY_ID.get(chosen.to);
+  if (chosen.useStone && chosen.stoneItemId) {
+    state.bag[chosen.stoneItemId] -= 1;
+  }
+  poke.speciesId = newSp.id;
+  state.stats.totalEvolved += 1;
+  markPokedex(state, newSp.id, { seen: true, caught: true, shiny: poke.shiny });
+
+  const msg = `✨ 恭喜！${oldSp.zh} 进化成了 ${newSp.zh}！`;
+  const msgEn = `✨ Congratulations! ${oldSp.en} evolved into ${newSp.en}!`;
+  pushLog(state, 'evolve', msg, msgEn);
+  return { ok: true, fromId: oldSp.id, toId: newSp.id, fromZh: oldSp.zh, toZh: newSp.zh, fromEn: oldSp.en, toEn: newSp.en, pokemon: poke, message: msg, messageEn: msgEn };
+}
+
+function useRareCandy(state, targetUid) {
+  const found = findOwned(state, targetUid);
+  if (!found) return { ok: false, error: '未找到该宝可梦', errorEn: 'Pokémon not found' };
+  if ((state.bag.rare_candy || 0) <= 0) return { ok: false, error: '神奇糖果不足', errorEn: 'Out of Rare Candies' };
+  if (found.poke.level >= 100) return { ok: false, error: '已满级 Lv.100', errorEn: 'Already max level (Lv.100)' };
+  state.bag.rare_candy -= 1;
+  found.poke.level += 1;
+  found.poke.exp = 0;
+  const sp = SPECIES_BY_ID.get(found.poke.speciesId);
+  const msg = `🍬 喂下神奇糖果！${found.poke.nickname || sp.zh} 升到了 Lv.${found.poke.level}！`;
+  const msgEn = `🍬 Used Rare Candy! ${found.poke.nickname || sp.en} leveled up to Lv.${found.poke.level}!`;
+  pushLog(state, 'item', msg, msgEn);
+  return { ok: true, pokemon: found.poke, message: msg, messageEn: msgEn };
+}
+
+function movePokemonContainer(state, targetUid, toContainer) {
+  const found = findOwned(state, targetUid);
+  if (!found) return { ok: false, error: '未找到该宝可梦', errorEn: 'Pokémon not found' };
+  if (found.container === toContainer) return { ok: true };
+  if (toContainer === 'party' && state.party.length >= 6) {
+    return { ok: false, error: '同行队伍已满 6 只，请先放一只回电脑箱', errorEn: 'Party is full (6/6) — move one to PC Box first' };
+  }
+  if (toContainer === 'box' && state.party.length <= 1) {
+    return { ok: false, error: '同行队伍至少需要保留 1 只宝可梦', errorEn: 'Party must have at least 1 Pokémon' };
+  }
+  state[found.container].splice(found.index, 1);
+  state[toContainer].push(found.poke);
+  return { ok: true };
+}
+
+function setLeadPokemon(state, targetUid) {
+  const idx = state.party.findIndex((p) => p.uid === targetUid);
+  if (idx <= 0) return { ok: true };
+  const [p] = state.party.splice(idx, 1);
+  state.party.unshift(p);
+  return { ok: true };
+}
+
+function setDaycareSlot(state, slotIdx, targetUid) {
+  if (slotIdx !== 0 && slotIdx !== 1) return { ok: false, error: '无效槽位', errorEn: 'Invalid Daycare slot' };
+  if (!targetUid) {
+    state.daycare.slots[slotIdx] = null;
+    state.daycare.breedProgress = 0;
+    return { ok: true };
+  }
+  const found = findOwned(state, targetUid);
+  if (!found) return { ok: false, error: '未找到该宝可梦', errorEn: 'Pokémon not found' };
+  // Avoid placing same pokemon in both slots
+  const other = 1 - slotIdx;
+  if (state.daycare.slots[other] === targetUid) {
+    state.daycare.slots[other] = null;
+  }
+  state.daycare.slots[slotIdx] = targetUid;
+  state.daycare.breedProgress = 0;
+  return { ok: true };
+}
+
+function buyItem(state, itemId) {
+  const item = BAG_ITEMS[itemId];
+  if (!item) return { ok: false, error: '未知商品', errorEn: 'Unknown item' };
+  if (itemId === 'shiny_charm' && (state.bag.shiny_charm || 0) > 0) {
+    return { ok: false, error: '已拥有闪耀护符（永久生效）', errorEn: 'Already own Shiny Charm (permanent)' };
+  }
+  if (state.coins < item.price) {
+    return { ok: false, error: `金币不足（需要 ${item.price}，当前 ${state.coins}）`, errorEn: `Not enough Coins (need ${item.price}, have ${state.coins})` };
+  }
+  state.coins -= item.price;
+  state.bag[itemId] = (state.bag[itemId] || 0) + 1;
+  const msg = `🛒 购买了 ${item.icon}${item.zh} (-${item.price} 金币)`;
+  const msgEn = `🛒 Bought ${item.icon}${item.en} (-${item.price} Coins)`;
+  pushLog(state, 'shop', msg, msgEn);
+  return { ok: true, message: msg, messageEn: msgEn };
+}
+
+function chooseStarter(state, speciesId) {
+  const id = Number(speciesId);
+  if (!STARTER_IDS.includes(id)) return { ok: false, error: '无效御三家', errorEn: 'Invalid starter Pokémon' };
+  if (state.starterPicked && state.stats.totalPrompts >= 3) {
+    return { ok: false, error: '已开始冒险，无法更换初始御三家', errorEn: 'Adventure already started — cannot change starter' };
+  }
+  const old = state.party[0];
+  const fresh = createPokemonInstance(id, { level: old ? old.level : 5, minIv: 18, metSource: 'starter' });
+  fresh.exp = old ? old.exp : 0;
+  state.party[0] = fresh;
+  state.starterPicked = true;
+  markPokedex(state, id, { seen: true, caught: true });
+  const sp = SPECIES_BY_ID.get(id);
+  pushLog(state, 'system', `🌟 选择了 ${sp.zh} 作为你的初始搭档！`, `🌟 Chose ${sp.en} as your starter partner!`);
+  return { ok: true };
+}
+
+function releasePokemon(state, targetUid) {
+  const found = findOwned(state, targetUid);
+  if (!found) return { ok: false, error: '未找到该宝可梦', errorEn: 'Pokémon not found' };
+  if (found.container === 'party' && state.party.length <= 1) {
+    return { ok: false, error: '至少保留 1 只同行宝可梦', errorEn: 'Must keep at least 1 Pokémon in party' };
+  }
+  // Remove from daycare if present
+  for (let i = 0; i < 2; i++) {
+    if (state.daycare.slots[i] === targetUid) state.daycare.slots[i] = null;
+  }
+  state[found.container].splice(found.index, 1);
+  state.coins += 30;
+  const sp = SPECIES_BY_ID.get(found.poke.speciesId);
+  pushLog(state, 'system', `🍃 放生了 ${sp.zh}，对方留下了 30 金币作纪念`, `🍃 Released ${sp.en} — it left 30 Coins behind`);
+  return { ok: true };
+}
+
+function enrichStateForClient(state) {
+  const enrichPoke = (p) => {
+    const sp = SPECIES_BY_ID.get(p.speciesId);
+    const nat = NATURES.find((n) => n.id === p.nature) || NATURES[0];
+    return {
+      ...p,
+      species: sp,
+      natureZh: nat.zh,
+      natureEn: nat.en,
+      natureShort: nat.short,
+      natureShortEn: nat.shortEn,
+      expNext: expToNext(p.level),
+      perfectIvs: countPerfectIvs(p.ivs),
+      ivTotal: ivTotal(p.ivs),
+      evos: getEvoOptions(p, state.bag),
+    };
+  };
+
+  const pA = state.daycare.slots[0] ? findOwned(state, state.daycare.slots[0])?.poke : null;
+  const pB = state.daycare.slots[1] ? findOwned(state, state.daycare.slots[1])?.poke : null;
+
+  return {
+    ...state,
+    party: state.party.map(enrichPoke),
+    box: state.box.map(enrichPoke),
+    wildQueue: state.wildQueue.map((w) => {
+      const sp = SPECIES_BY_ID.get(w.speciesId);
+      const nat = NATURES.find((n) => n.id === w.nature) || NATURES[0];
+      return {
+        ...w,
+        species: sp,
+        natureZh: nat.zh,
+        natureEn: nat.en,
+        perfectIvs: countPerfectIvs(w.ivs),
+        chances: {
+          poke_ball: Math.round(calcCatchChance(w, 'poke_ball') * 100),
+          great_ball: Math.round(calcCatchChance(w, 'great_ball') * 100),
+          ultra_ball: Math.round(calcCatchChance(w, 'ultra_ball') * 100),
+          master_ball: 100,
+        },
+      };
+    }),
+    daycareStatus: canBreedPair(pA, pB),
+    hasFlameBody: state.party.some((p) => SPECIES_BY_ID.get(p.speciesId)?.ability?.flameBody),
+    pokedexCount: Object.values(state.pokedex).filter((x) => x.caught > 0).length,
+    totalSpecies: SPECIES_BY_ID.size,
+  };
+}
+
+module.exports = {
+  SAVE_DIR,
+  SAVE_PATH,
+  expToNext,
+  createInitialSave,
+  loadSave,
+  saveState,
+  processPromptTick,
+  throwBall,
+  feedBerry,
+  fleeWild,
+  hatchEgg,
+  evolvePokemon,
+  useRareCandy,
+  movePokemonContainer,
+  setLeadPokemon,
+  setDaycareSlot,
+  buyItem,
+  chooseStarter,
+  releasePokemon,
+  canBreedPair,
+  enrichStateForClient,
+};

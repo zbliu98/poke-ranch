@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "ranch": {
+      "command": "sh",
+      "args": [
+        "-c",
+        "PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\" exec node \"${PLUGIN_ROOT}/server/mcp-server.js\" --data-dir=\"${PLUGIN_DATA}\""
+      ]
+    }
+  }
+}

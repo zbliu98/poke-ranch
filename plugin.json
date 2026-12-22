@@ -1,0 +1,12 @@
+{
+  "name": "poke-ranch",
+  "displayName": "宝可梦牧场",
+  "version": "1.0.0",
+  "description": "在等待 Codex / Gemini 思考时玩宝可梦养成：每次提问自动触发草丛遇怪抓捕、队伍升级进化、培育屋生蛋孵蛋（含5V遗传与异色闪光），并内置侧边栏牧场面板。",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "打开我的宝可梦牧场侧边栏",
+    "查看当前队伍、待抓野生宝可梦和孵蛋进度",
+    "检查 Codex 和 Gemini 提问触发状态"
+  ]
+}
