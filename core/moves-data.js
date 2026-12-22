@@ -4,13 +4,13 @@
   const MOVES = {
     // Normal
     tackle:        { id: 'tackle',        zh: '撞击',     en: 'Tackle',         type: 'normal',   cat: 'phys', power: 40,  icon: '💢', color: '#9ca3af', vfx: 'orb' },
-    quick_attack:  { id: 'quick_attack',  zh: '电光一闪', en: 'Quick Attack',   type: 'normal',   cat: 'phys', power: 45,  icon: '💨', color: '#cbd5e1', vfx: 'slash' },
+    quick_attack:  { id: 'quick_attack',  zh: '电光一闪', en: 'Quick Attack',   type: 'normal',   cat: 'phys', power: 45,  priority: 1, icon: '💨', color: '#cbd5e1', vfx: 'slash' },
     body_slam:     { id: 'body_slam',     zh: '泰山压顶', en: 'Body Slam',      type: 'normal',   cat: 'phys', power: 85,  icon: '💥', color: '#9ca3af', vfx: 'quake' },
     hyper_beam:    { id: 'hyper_beam',    zh: '破坏光线', en: 'Hyper Beam',     type: 'normal',   cat: 'spec', power: 120, icon: '🌟', color: '#f59e0b', vfx: 'beam' },
     false_swipe:   { id: 'false_swipe',   zh: '点到为止', en: 'False Swipe',    type: 'normal',   cat: 'phys', power: 60,  icon: '🗡️', color: '#e2e8f0', vfx: 'slash', falseSwipe: true },
     splash:        { id: 'splash',        zh: '跃起',     en: 'Splash',         type: 'normal',   cat: 'status', power: 10, icon: '💦', color: '#93c5fd', vfx: 'ring' },
     transform:     { id: 'transform',     zh: '变身',     en: 'Transform',      type: 'normal',   cat: 'spec', power: 55,  icon: '🟣', color: '#c084fc', vfx: 'ring' },
-    extreme_speed: { id: 'extreme_speed', zh: '神速',     en: 'Extreme Speed',  type: 'normal',   cat: 'phys', power: 80,  icon: '⚡', color: '#f8fafc', vfx: 'slash' },
+    extreme_speed: { id: 'extreme_speed', zh: '神速',     en: 'Extreme Speed',  type: 'normal',   cat: 'phys', power: 80,  priority: 2, icon: '⚡', color: '#f8fafc', vfx: 'slash' },
 
     // Fire
     ember:         { id: 'ember',         zh: '火花',     en: 'Ember',          type: 'fire',     cat: 'spec', power: 45,  icon: '🔥', color: '#fb923c', vfx: 'orb' },
@@ -22,7 +22,7 @@
     water_gun:     { id: 'water_gun',     zh: '水枪',     en: 'Water Gun',      type: 'water',    cat: 'spec', power: 45,  icon: '💧', color: '#60a5fa', vfx: 'beam' },
     surf:          { id: 'surf',          zh: '冲浪',     en: 'Surf',           type: 'water',    cat: 'spec', power: 90,  icon: '🌊', color: '#2563eb', vfx: 'beam' },
     waterfall:     { id: 'waterfall',     zh: '攀瀑',     en: 'Waterfall',      type: 'water',    cat: 'phys', power: 85,  icon: '🌊', color: '#3b82f6', vfx: 'orb' },
-    water_shuriken:{ id: 'water_shuriken',zh: '飞水手里剑', en: 'Water Shuriken', type: 'water',  cat: 'spec', power: 80,  icon: '💠', color: '#0284c7', vfx: 'slash' },
+    water_shuriken:{ id: 'water_shuriken',zh: '飞水手里剑', en: 'Water Shuriken', type: 'water',  cat: 'spec', power: 80,  priority: 1, icon: '💠', color: '#0284c7', vfx: 'slash' },
     hydro_pump:    { id: 'hydro_pump',    zh: '水炮',     en: 'Hydro Pump',     type: 'water',    cat: 'spec', power: 110, icon: '🌊', color: '#1d4ed8', vfx: 'beam' },
 
     // Grass
@@ -90,7 +90,7 @@
 
     // Steel
     iron_tail:     { id: 'iron_tail',     zh: '铁尾',     en: 'Iron Tail',      type: 'steel',    cat: 'phys', power: 85,  icon: '⚙️', color: '#64748b', vfx: 'slash' },
-    bullet_punch:  { id: 'bullet_punch',  zh: '子弹拳',   en: 'Bullet Punch',   type: 'steel',    cat: 'phys', power: 60,  icon: '🥊', color: '#94a3b8', vfx: 'slash' },
+    bullet_punch:  { id: 'bullet_punch',  zh: '子弹拳',   en: 'Bullet Punch',   type: 'steel',    cat: 'phys', power: 60,  priority: 1, icon: '🥊', color: '#94a3b8', vfx: 'slash' },
     meteor_mash:   { id: 'meteor_mash',   zh: '彗星拳',   en: 'Meteor Mash',    type: 'steel',    cat: 'phys', power: 95,  icon: '☄️', color: '#64748b', vfx: 'orb' },
     flash_cannon:  { id: 'flash_cannon',  zh: '加农光炮', en: 'Flash Cannon',   type: 'steel',    cat: 'spec', power: 85,  icon: '✨', color: '#94a3b8', vfx: 'beam' },
 

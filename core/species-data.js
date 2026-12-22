@@ -15,19 +15,49 @@
   }
 
   const NATURES = [
-    { id: 'adamant', zh: '固执', en: 'Adamant', short: '+攻 -特攻', shortEn: '+Atk -SpA' },
-    { id: 'jolly',   zh: '爽朗', en: 'Jolly',   short: '+速 -特攻', shortEn: '+Spe -SpA' },
-    { id: 'modest',  zh: '内敛', en: 'Modest',  short: '+特攻 -攻', shortEn: '+SpA -Atk' },
-    { id: 'timid',   zh: '胆小', en: 'Timid',   short: '+速 -攻',   shortEn: '+Spe -Atk' },
-    { id: 'impish',  zh: '淘气', en: 'Impish',  short: '+防 -特攻', shortEn: '+Def -SpA' },
-    { id: 'careful', zh: '慎重', en: 'Careful', short: '+特防 -特攻', shortEn: '+SpD -SpA' },
-    { id: 'bold',    zh: '大胆', en: 'Bold',    short: '+防 -攻',   shortEn: '+Def -Atk' },
-    { id: 'calm',    zh: '温和', en: 'Calm',    short: '+特防 -攻', shortEn: '+SpD -Atk' },
-    { id: 'brave',   zh: '勇敢', en: 'Brave',   short: '+攻 -速',   shortEn: '+Atk -Spe' },
-    { id: 'quiet',   zh: '冷静', en: 'Quiet',   short: '+特攻 -速', shortEn: '+SpA -Spe' },
-    { id: 'naive',   zh: '天真', en: 'Naive',   short: '+速 -特防', shortEn: '+Spe -SpD' },
-    { id: 'serious', zh: '认真', en: 'Serious', short: '平衡',      shortEn: 'Neutral' },
+    { id: 'adamant', zh: '固执', en: 'Adamant', up: 'atk', down: 'spa', short: '+攻 -特攻', shortEn: '+Atk -SpA' },
+    { id: 'jolly',   zh: '爽朗', en: 'Jolly',   up: 'spe', down: 'spa', short: '+速 -特攻', shortEn: '+Spe -SpA' },
+    { id: 'modest',  zh: '内敛', en: 'Modest',  up: 'spa', down: 'atk', short: '+特攻 -攻', shortEn: '+SpA -Atk' },
+    { id: 'timid',   zh: '胆小', en: 'Timid',   up: 'spe', down: 'atk', short: '+速 -攻',   shortEn: '+Spe -Atk' },
+    { id: 'impish',  zh: '淘气', en: 'Impish',  up: 'def', down: 'spa', short: '+防 -特攻', shortEn: '+Def -SpA' },
+    { id: 'careful', zh: '慎重', en: 'Careful', up: 'spd', down: 'spa', short: '+特防 -特攻', shortEn: '+SpD -SpA' },
+    { id: 'bold',    zh: '大胆', en: 'Bold',    up: 'def', down: 'atk', short: '+防 -攻',   shortEn: '+Def -Atk' },
+    { id: 'calm',    zh: '温和', en: 'Calm',    up: 'spd', down: 'atk', short: '+特防 -攻', shortEn: '+SpD -Atk' },
+    { id: 'brave',   zh: '勇敢', en: 'Brave',   up: 'atk', down: 'spe', short: '+攻 -速',   shortEn: '+Atk -Spe' },
+    { id: 'quiet',   zh: '冷静', en: 'Quiet',   up: 'spa', down: 'spe', short: '+特攻 -速', shortEn: '+SpA -Spe' },
+    { id: 'naive',   zh: '天真', en: 'Naive',   up: 'spe', down: 'spd', short: '+速 -特防', shortEn: '+Spe -SpD' },
+    { id: 'serious', zh: '认真', en: 'Serious', up: null,  down: null,  short: '平衡',      shortEn: 'Neutral' },
   ];
+
+  // Authentic official Base Stats [hp, atk, def, spa, spd, spe] for all 67 species
+  const BASE_STATS_RAW = {
+    1:[45,49,49,65,65,45], 2:[60,62,63,80,80,60], 3:[80,82,83,100,100,80],
+    4:[39,52,43,60,50,65], 5:[58,64,58,80,65,80], 6:[78,84,78,109,85,100],
+    7:[44,48,65,50,64,43], 8:[59,63,80,65,80,58], 9:[79,83,100,85,105,78],
+    172:[20,40,15,35,35,60], 25:[35,55,40,50,50,90], 26:[60,90,55,90,80,110],
+    37:[38,41,40,50,65,65], 38:[73,76,75,81,100,100],
+    92:[30,35,30,100,35,80], 93:[45,50,45,115,55,95], 94:[60,65,60,130,75,110],
+    123:[70,110,80,55,80,105], 212:[70,130,100,55,80,65],
+    129:[20,10,55,15,20,80], 130:[95,125,79,60,100,81],
+    132:[48,48,48,48,48,48],
+    133:[55,55,50,45,65,55], 134:[130,65,60,110,95,65], 135:[65,65,60,110,95,130],
+    136:[65,130,60,95,110,65], 197:[95,65,110,60,130,65], 700:[95,65,65,110,130,60],
+    446:[135,85,40,40,85,5], 143:[160,110,65,65,110,30],
+    147:[41,64,45,50,50,50], 148:[61,84,65,70,70,70], 149:[91,134,95,100,100,80],
+    183:[70,40,50,20,50,40], 184:[100,100,80,60,80,50],
+    246:[50,64,50,45,50,41], 247:[70,84,70,65,70,51], 248:[100,134,110,95,100,61],
+    255:[45,60,40,70,50,45], 256:[60,85,60,85,60,55], 257:[80,120,70,110,70,80],
+    258:[50,70,50,50,50,40], 259:[70,85,70,60,70,50], 260:[100,110,90,85,90,60],
+    280:[28,25,25,45,35,40], 281:[38,35,35,65,55,50], 282:[68,65,65,125,115,80],
+    374:[40,55,80,35,60,30], 375:[60,75,100,55,80,50], 376:[80,135,130,95,90,70],
+    443:[58,70,45,40,45,42], 444:[68,90,65,50,55,82], 445:[108,130,95,80,85,102],
+    447:[40,70,40,35,40,60], 448:[70,110,70,115,70,90],
+    636:[55,85,55,50,55,60], 637:[85,60,65,135,105,100],
+    656:[41,56,40,62,44,71], 657:[54,63,52,83,56,97], 658:[72,95,67,103,71,122],
+    778:[55,90,80,50,105,96],
+    885:[28,60,30,40,30,82], 886:[68,80,50,60,50,102], 887:[88,120,75,100,75,142],
+    145:[90,90,85,125,90,100], 150:[106,110,90,154,90,130], 384:[105,150,90,150,90,95],
+  };
 
   const EGG_GROUP_ZH = {
     monster: '怪兽', grass: '植物', dragon: '龙', water1: '水中1', water2: '水中2',
@@ -177,9 +207,11 @@
   ].map((s) => {
     const enName = s.slug.split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
     const abEn = s.ability.id.split('_').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+    const arr = BASE_STATS_RAW[s.id] || [60, 60, 60, 60, 60, 60];
     return {
       ...s,
       en: enName,
+      baseStats: { hp: arr[0], atk: arr[1], def: arr[2], spa: arr[3], spd: arr[4], spe: arr[5] },
       ability: { ...s.ability, en: s.ability.flameBody ? `${abEn} (2× Hatch)` : abEn },
       genderRate: s.genderRate || 'both',
       art: artUrl(s.id, false),

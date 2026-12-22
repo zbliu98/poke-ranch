@@ -822,7 +822,13 @@ body {
 .hp-head { display: flex; justify-content: space-between; font-size: 12px; font-weight: 800; color: var(--ink); }
 .hp-track { margin-top: 4px; height: 8px; border-radius: 99px; background: #d6ddd1; border: 1px solid #96a89c; overflow: hidden; }
 .hp-fill { height: 100%; background: linear-gradient(90deg, #22c55e, #4ade80); transition: width 0.52s cubic-bezier(0.22, 1, 0.36, 1), background 0.3s; }
+.hp-fill.hp-mid { background: linear-gradient(90deg, #eab308, #facc15); }
 .hp-fill.hp-low { background: linear-gradient(90deg, #ef4444, #f97316); }
+.hp-nums { display: flex; justify-content: space-between; align-items: center; margin-top: 3px; font-size: 10.5px; font-weight: 800; color: #365257; }
+.spe-tag { background: #e0f2fe; color: #0369a1; padding: 0 5px; border-radius: 99px; font-size: 10px; }
+.mv-tag.prio { background: #dbeafe; color: #1d4ed8; }
+.wild-hp-mini { display: flex; align-items: center; gap: 6px; margin: 3px 0 4px; font-size: 11px; font-weight: 800; color: #365257; }
+.wild-hp-mini .hp-track { flex: 1; max-width: 140px; margin-top: 0; height: 7px; }
 
 .arena-wild-wrap, .arena-lead-wrap { position: relative; width: 116px; height: 92px; display: grid; place-items: center; }
 .pad {

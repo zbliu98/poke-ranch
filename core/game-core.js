@@ -652,37 +652,112 @@ function awardPartyExp(state, leadExp, shareRatio = 0.5) {
   return { levelUps, evoAlerts };
 }
 
-function evaluateMoveScore(lead, wild, moveId) {
-  const leadSp = SPECIES_BY_ID.get(lead.speciesId);
-  const wildSp = SPECIES_BY_ID.get(wild.speciesId);
-  const mv = getMove(moveId);
-  const eff = getTypeEffectiveness(mv.type, wildSp.types);
-  const stab = leadSp.types.includes(mv.type) ? 1.2 : 1.0;
-  const powFactor = mv.falseSwipe ? 1.05 : Math.max(0.55, Math.min(1.42, (mv.power || 60) / 80));
-  const wildAtk = bestTypeMult(wildSp.types, leadSp.types);
-
-  const leadPower = eff === 0
-    ? 0
-    : (leadSp.bst * 0.45 + 145) * (lead.level + 8) * (1 + ivTotal(lead.ivs) / 600) * typeCombatFactor(eff) * stab * powFactor;
-  const wildPower = (wildSp.bst * 0.45 + 145) * (wild.level + 8) * (1 + ivTotal(wild.ivs) / 600) * typeCombatFactor(wildAtk.mult);
-  const ratio = Number((leadPower / Math.max(1, wildPower)).toFixed(2));
-  const triedKey = `${lead.uid}@${lead.level}:${mv.id}`;
-  const alreadyTried = Array.isArray(wild.triedLeads) && wild.triedLeads.includes(triedKey);
+function calcBattleStats(mon) {
+  const sp = SPECIES_BY_ID.get(mon.speciesId);
+  const bs = sp?.baseStats || { hp: 60, atk: 60, def: 60, spa: 60, spd: 60, spe: 60 };
+  const iv = mon.ivs || { hp: 15, atk: 15, def: 15, spa: 15, spd: 15, spe: 15 };
+  const lv = Math.max(1, Number(mon.level) || 5);
+  const nat = NATURES.find((n) => n.id === mon.nature) || NATURES[NATURES.length - 1];
+  const statVal = (k) => {
+    const raw = Math.floor(((2 * bs[k] + (iv[k] ?? 15)) * lv) / 100) + 5;
+    const mult = nat.up === k ? 1.1 : nat.down === k ? 0.9 : 1.0;
+    return Math.max(4, Math.floor(raw * mult));
+  };
+  const maxHp = Math.floor(((2 * bs.hp + (iv.hp ?? 15)) * lv) / 100) + lv + 10;
   return {
-    move: mv,
-    eff,
-    stab: stab > 1,
-    ratio,
-    favored: eff > 0 && ratio >= 0.96,
-    close: eff > 0 && ratio >= 0.84 && ratio < 0.96,
-    alreadyTried,
-    triedKey,
-    wildBestType: wildAtk.bestType,
-    wildTypeMult: wildAtk.mult,
+    maxHp,
+    atk: statVal('atk'),
+    def: statVal('def'),
+    spa: statVal('spa'),
+    spd: statVal('spd'),
+    spe: statVal('spe'),
   };
 }
 
-function battleWild(state, wildId, mode = 'weaken', moveId = null) {
+function ensureWildBattleState(wild) {
+  if (!wild) return null;
+  if (!Array.isArray(wild.moves) || wild.moves.length === 0) {
+    wild.moves = getDefaultMoves(wild.speciesId);
+  }
+  const stats = calcBattleStats(wild);
+  if (!wild.maxHp || wild.maxHp !== stats.maxHp) {
+    const prevRatio = wild.maxHp && wild.hp !== undefined ? wild.hp / wild.maxHp : 1;
+    wild.maxHp = stats.maxHp;
+    wild.hp = Math.max(1, Math.min(stats.maxHp, Math.round(stats.maxHp * prevRatio)));
+  }
+  if (wild.hp === undefined || wild.hp === null) {
+    wild.hp = wild.maxHp;
+  }
+  return stats;
+}
+
+function calcTurnDamage(attacker, atkStats, defender, defStats, move) {
+  const atkSp = SPECIES_BY_ID.get(attacker.speciesId);
+  const defSp = SPECIES_BY_ID.get(defender.speciesId);
+  const eff = getTypeEffectiveness(move.type, defSp.types);
+  if (eff === 0 || move.id === 'splash') {
+    return { damage: 0, eff, stab: false };
+  }
+  const isSpec = move.cat === 'spec';
+  const A = isSpec ? atkStats.spa : atkStats.atk;
+  const D = isSpec ? defStats.spd : defStats.def;
+  const stab = atkSp.types.includes(move.type) ? 1.5 : 1.0;
+  const rand = 0.88 + Math.random() * 0.12;
+  const base = ((((2 * attacker.level) / 5 + 2) * (move.power || 50) * (A / Math.max(1, D))) / 50 + 2);
+  const dmg = Math.max(1, Math.floor(base * stab * eff * rand));
+  return { damage: dmg, eff, stab: stab > 1 };
+}
+
+function pickWildMove(wild, wildStats, lead, leadStats) {
+  const moves = (wild.moves && wild.moves.length ? wild.moves : getDefaultMoves(wild.speciesId)).map(getMove);
+  let best = moves[0];
+  let bestScore = -1;
+  for (const mv of moves) {
+    const sim = calcTurnDamage(wild, wildStats, lead, leadStats, mv);
+    const jitter = 0.8 + Math.random() * 0.4;
+    const score = sim.damage * jitter + (mv.priority ? 4 : 0);
+    if (score > bestScore) {
+      bestScore = score;
+      best = mv;
+    }
+  }
+  return best;
+}
+
+function evaluateMoveScore(lead, wild, moveId) {
+  const leadSp = SPECIES_BY_ID.get(lead.speciesId);
+  const wildSp = SPECIES_BY_ID.get(wild.speciesId);
+  const leadStats = calcBattleStats(lead);
+  const wildStats = ensureWildBattleState(wild);
+  const mv = getMove(moveId);
+  const eff = getTypeEffectiveness(mv.type, wildSp.types);
+  const stab = leadSp.types.includes(mv.type);
+  const isSpec = mv.cat === 'spec';
+  const A = isSpec ? leadStats.spa : leadStats.atk;
+  const D = isSpec ? wildStats.spd : wildStats.def;
+  const estDmg = eff === 0 || mv.id === 'splash'
+    ? 0
+    : Math.max(1, Math.floor(((((2 * lead.level) / 5 + 2) * (mv.power || 50) * (A / Math.max(1, D))) / 50 + 2) * (stab ? 1.5 : 1) * eff * 0.94));
+  const pctOfWild = Number((estDmg / Math.max(1, wild.hp || wildStats.maxHp)).toFixed(2));
+  return {
+    move: mv,
+    eff,
+    stab,
+    estDmg,
+    pctOfWild,
+    priority: mv.priority || 0,
+    favored: eff > 0 && pctOfWild >= 0.45,
+    close: eff > 0 && pctOfWild >= 0.25 && pctOfWild < 0.45,
+    alreadyTried: false,
+  };
+}
+
+// TRUE TURN-BASED POKÉMON BATTLE ROUND:
+//   - Real Speed (Spe) + Move Priority (+1/+2) determines who strikes first
+//   - Both Pokémon take turns dealing real stat/Nature/IV/STAB/Type damage
+//   - Wild Pokémon keeps persistent HP across turns & catch attempts
+//   - False Swipe (点到为止) or holdBack caps wild HP at 1 HP for catching!
+function battleWild(state, wildId, mode = 'ko', moveId = null) {
   const wildIdx = state.wildQueue.findIndex((w) => w.id === wildId);
   if (wildIdx < 0) return { ok: false, error: '该野生宝可梦已经离开', errorEn: 'That wild Pokémon already left' };
   const wild = state.wildQueue[wildIdx];
@@ -692,133 +767,222 @@ function battleWild(state, wildId, mode = 'weaken', moveId = null) {
   const leadMoves = ensurePokemonMoves(lead);
   const leadSp = SPECIES_BY_ID.get(lead.speciesId);
   const wildSp = SPECIES_BY_ID.get(wild.speciesId);
+  const leadStats = calcBattleStats(lead);
+  const wildStats = ensureWildBattleState(wild);
 
-  // Pick player-chosen move (validated against lead's 4 moves), or auto-pick best move if omitted
+  // Resume or initialize active battle HP for this lead
+  if (!wild.activeBattle || wild.activeBattle.leadUid !== lead.uid || wild.activeBattle.leadHp <= 0) {
+    wild.activeBattle = {
+      leadUid: lead.uid,
+      leadHp: leadStats.maxHp,
+      leadMaxHp: leadStats.maxHp,
+      turn: 0,
+    };
+  }
+  wild.activeBattle.leadMaxHp = leadStats.maxHp;
+  wild.activeBattle.leadHp = Math.min(wild.activeBattle.leadHp, leadStats.maxHp);
+  wild.activeBattle.turn += 1;
+
+  // Pick player move (validated against lead's 4 moves)
   let chosenMoveId = moveId && leadMoves.includes(moveId) ? moveId : null;
   if (!chosenMoveId) {
     let best = null;
     for (const mid of leadMoves) {
       const sc = evaluateMoveScore(lead, wild, mid);
-      if (!best || sc.ratio > best.ratio) best = sc;
+      if (!best || sc.estDmg > best.estDmg) best = sc;
     }
     chosenMoveId = best ? best.move.id : leadMoves[0];
   }
+  const playerMove = getMove(chosenMoveId);
+  const holdBack = Boolean(playerMove.falseSwipe || mode === 'weaken');
+  const wildMove = pickWildMove(wild, wildStats, lead, leadStats);
 
-  const moveEval = evaluateMoveScore(lead, wild, chosenMoveId);
-  const chosenMove = moveEval.move;
-  // False Swipe (点到为止) ALWAYS weakens and NEVER KOs, faithfully matching Pokémon games!
-  const isKo = chosenMove.falseSwipe ? false : mode === 'ko';
-
-  if (!isKo && wild.weakened) {
-    return { ok: false, error: '该野生宝可梦已经进入残血虚弱状态了', errorEn: 'This wild Pokémon is already weakened' };
+  // Authentic Speed + Priority turn order!
+  const pPrio = playerMove.priority || 0;
+  const wPrio = wildMove.priority || 0;
+  let playerFirst;
+  let speedReasonZh;
+  let speedReasonEn;
+  if (pPrio !== wPrio) {
+    playerFirst = pPrio > wPrio;
+    speedReasonZh = playerFirst ? `先制 +${pPrio}` : `对方先制 +${wPrio}`;
+    speedReasonEn = playerFirst ? `Priority +${pPrio}` : `Foe Priority +${wPrio}`;
+  } else if (leadStats.spe !== wildStats.spe) {
+    playerFirst = leadStats.spe > wildStats.spe;
+    speedReasonZh = playerFirst ? `速度先手 (${leadStats.spe} > ${wildStats.spe})` : `对方速度更快 (${wildStats.spe} > ${leadStats.spe})`;
+    speedReasonEn = playerFirst ? `Faster (${leadStats.spe} > ${wildStats.spe} Spe)` : `Foe faster (${wildStats.spe} > ${leadStats.spe} Spe)`;
+  } else {
+    playerFirst = Math.random() < 0.5;
+    speedReasonZh = `同速拼先手 (${leadStats.spe})`;
+    speedReasonEn = `Speed tie (${leadStats.spe} Spe)`;
   }
 
-  // If already weakened and user chooses KO, finishing off a 1-HP wild always succeeds (unless 0x immune!)
-  if (moveEval.eff === 0) {
-    const msg = `🛡️ ${lead.nickname || leadSp.zh} 的 ${chosenMove.icon}${chosenMove.zh} 对 ${wildSp.zh} 完全无效 (0×)！请换一个其他属性的招式！`;
-    const msgEn = `🛡️ ${lead.nickname || leadSp.en}'s ${chosenMove.icon}${chosenMove.en} has NO EFFECT (0×) on ${wildSp.en}! Pick another move!`;
-    return { ok: false, error: msg, errorEn: msgEn };
-  }
+  const leadStartHp = wild.activeBattle.leadHp;
+  const wildStartHp = wild.hp;
+  const actions = [];
 
-  if (!(isKo && wild.weakened) && moveEval.alreadyTried) {
-    return {
-      ok: false,
-      error: `${lead.nickname || leadSp.zh} 刚用过 ${chosenMove.zh} 没打过，试试切换其他招式、换克制首位或升级后再战！`,
-      errorEn: `${lead.nickname || leadSp.en} already tried ${chosenMove.en}! Pick another move, switch lead, or level up.`,
-    };
+  const runLeadAttack = () => {
+    const res = calcTurnDamage(lead, leadStats, wild, wildStats, playerMove);
+    const hpBefore = wild.hp;
+    let rawAfter = Math.max(0, hpBefore - res.damage);
+    let heldAt1 = false;
+    if (holdBack && rawAfter === 0 && hpBefore >= 1 && res.damage > 0) {
+      rawAfter = 1;
+      heldAt1 = true;
+    }
+    const actualDmg = hpBefore - rawAfter;
+    wild.hp = rawAfter;
+    actions.push({
+      side: 'lead',
+      move: playerMove,
+      damage: actualDmg,
+      eff: res.eff,
+      stab: res.stab,
+      hpBefore,
+      hpAfter: wild.hp,
+      maxHp: wild.maxHp,
+      heldAt1,
+      priority: pPrio,
+    });
+  };
+
+  const runWildAttack = () => {
+    const res = calcTurnDamage(wild, wildStats, lead, leadStats, wildMove);
+    const hpBefore = wild.activeBattle.leadHp;
+    const hpAfter = Math.max(0, hpBefore - res.damage);
+    wild.activeBattle.leadHp = hpAfter;
+    actions.push({
+      side: 'wild',
+      move: wildMove,
+      damage: hpBefore - hpAfter,
+      eff: res.eff,
+      stab: res.stab,
+      hpBefore,
+      hpAfter,
+      maxHp: wild.activeBattle.leadMaxHp,
+      heldAt1: false,
+      priority: wPrio,
+    });
+  };
+
+  if (playerFirst) {
+    runLeadAttack();
+    if (wild.hp > 0) runWildAttack();
+  } else {
+    runWildAttack();
+    if (wild.activeBattle.leadHp > 0) runLeadAttack();
   }
 
   const zone = ZONES.find((z) => z.id === (wild.zoneId || state.zoneId)) || ZONES[0];
-  const variance = 0.96 + Math.random() * 0.08;
-  const effectiveScore = moveEval.ratio * variance;
-  const won = (isKo && wild.weakened) || effectiveScore >= 0.95;
-  const wildMove = getTypeMove(moveEval.wildBestType);
+  const baseBattleExp = calcBaseBattleExp(wild, wildSp, zone);
+  const baseCoin = Math.round((16 + wild.level * 1.8) * (zone.coinMult || 1.0));
   const leadZh = lead.nickname || leadSp.zh;
   const leadEn = lead.nickname || leadSp.en;
-  const baseAnim = {
-    leadId: leadSp.id,
-    leadShiny: Boolean(lead.shiny),
-    leadZh,
-    leadEn,
-    leadLevel: lead.level,
-    wildId: wildSp.id,
-    wildShiny: Boolean(wild.shiny),
-    wildZh: wildSp.zh,
-    wildEn: wildSp.en,
-    wildLevel: wild.level,
-    move: chosenMove,
-    counterMove: wildMove,
-    leadEff: moveEval.eff,
-    wildEff: moveEval.wildTypeMult,
-    mode: isKo ? 'ko' : 'weaken',
-  };
 
-  if (won) {
-    const baseBattleExp = calcBaseBattleExp(wild, wildSp, zone);
-    const baseCoin = Math.round((16 + wild.level * 1.8) * (zone.coinMult || 1.0));
+  let outcome = 'ongoing'; // 'ko' | 'fainted' | 'ongoing'
+  let expGain = 0;
+  let coinBonus = 0;
+  let levelUps = [];
+  let evoAlerts = [];
+  let msg = '';
+  let msgEn = '';
 
-    if (isKo) {
-      const wasWeakened = Boolean(wild.weakened);
-      state.wildQueue.splice(wildIdx, 1);
-      state.stats.totalDefeated = (state.stats.totalDefeated || 0) + 1;
-      const winExp = Math.round(baseBattleExp * (wasWeakened ? 1.2 : 2.2));
-      const coinBonus = Math.round(baseCoin * (wasWeakened ? 0.8 : 1.8));
-      state.coins += coinBonus;
-      const { levelUps, evoAlerts } = awardPartyExp(state, winExp, 0.6);
+  const newlyWeakened = wild.hp > 0 && wild.hp / wild.maxHp <= 0.35;
+  if (newlyWeakened) wild.weakened = true;
 
-      const effTagZh = moveEval.eff >= 2 ? ` (${moveEval.eff}×克制!)` : '';
-      const effTagEn = moveEval.eff >= 2 ? ` (${moveEval.eff}× Super Effective!)` : '';
-      const lvNoteZh = levelUps.length ? ` · 🎉 ${levelUps.map((x) => `${x.zh}→Lv.${x.level}`).join('、')}` : '';
-      const lvNoteEn = levelUps.length ? ` · 🎉 ${levelUps.map((x) => `${x.en}→Lv.${x.level}`).join(', ')}` : '';
-      const msg = `💥 ${leadZh}${effTagZh} 使出${chosenMove.zh}击倒了 野生 ${wildSp.zh} Lv.${wild.level}！获 +${winExp} EXP · +${coinBonus} 金币${lvNoteZh}`;
-      const msgEn = `💥 ${leadEn}${effTagEn} used ${chosenMove.en} & defeated Wild ${wildSp.en} Lv.${wild.level}! +${winExp} EXP · +${coinBonus} Coins${lvNoteEn}`;
-      pushLog(state, 'battle', msg, msgEn);
-      return {
-        ok: true, mode: 'ko', won: true, defeated: true, expGain: winExp, coinBonus, levelUps, evoAlerts,
-        anim: { ...baseAnim, won: true, defeated: true, expGain: winExp, coinBonus, levelUps },
-        message: msg, messageEn: msgEn,
-      };
-    }
-
-    wild.weakened = true;
-    const winExp = baseBattleExp;
-    const coinBonus = baseCoin;
+  if (wild.hp <= 0) {
+    // WILD FAINTED -> KO VICTORY!
+    outcome = 'ko';
+    const alreadyGotChipExp = Boolean(wild.weakenRewarded);
+    state.wildQueue.splice(wildIdx, 1);
+    state.stats.totalDefeated = (state.stats.totalDefeated || 0) + 1;
+    expGain = Math.round(baseBattleExp * (alreadyGotChipExp ? 1.5 : 2.2));
+    coinBonus = Math.round(baseCoin * (alreadyGotChipExp ? 1.2 : 1.8));
     state.coins += coinBonus;
-    const { levelUps, evoAlerts } = awardPartyExp(state, winExp, 0.5);
-
-    const effTagZh = moveEval.eff >= 2 ? ` (${moveEval.eff}×克制!)` : '';
-    const effTagEn = moveEval.eff >= 2 ? ` (${moveEval.eff}× Super Effective!)` : '';
+    const lvRes = awardPartyExp(state, expGain, 0.6);
+    levelUps = lvRes.levelUps;
+    evoAlerts = lvRes.evoAlerts;
     const lvNoteZh = levelUps.length ? ` · 🎉 ${levelUps.map((x) => `${x.zh}→Lv.${x.level}`).join('、')}` : '';
     const lvNoteEn = levelUps.length ? ` · 🎉 ${levelUps.map((x) => `${x.en}→Lv.${x.level}`).join(', ')}` : '';
-    const msg = `⚔️ ${leadZh}${effTagZh} 使出${chosenMove.zh}削弱了 野生 ${wildSp.zh} Lv.${wild.level}！捕捉率 +35%，获 +${winExp} EXP · +${coinBonus} 金币${lvNoteZh}`;
-    const msgEn = `⚔️ ${leadEn}${effTagEn} used ${chosenMove.en} & weakened Wild ${wildSp.en} Lv.${wild.level}! Catch rate +35%, +${winExp} EXP · +${coinBonus} Coins${lvNoteEn}`;
+    msg = `💥 第${wild.activeBattle.turn}回合：${leadZh} 使出${playerMove.zh}击倒了 野生 ${wildSp.zh} Lv.${wild.level}！获 +${expGain} EXP · +${coinBonus} 金币${lvNoteZh}`;
+    msgEn = `💥 Turn ${wild.activeBattle.turn}: ${leadEn} KO'd Wild ${wildSp.en} Lv.${wild.level} with ${playerMove.en}! +${expGain} EXP · +${coinBonus} Coins${lvNoteEn}`;
     pushLog(state, 'battle', msg, msgEn);
-    return {
-      ok: true, mode: 'weaken', won: true, defeated: false, expGain: winExp, coinBonus, levelUps, evoAlerts,
-      anim: { ...baseAnim, won: true, defeated: false, expGain: winExp, coinBonus, levelUps },
-      message: msg, messageEn: msgEn,
-    };
+  } else if (wild.activeBattle.leadHp <= 0) {
+    // LEAD FAINTED -> Returns safely to Ranch; wild keeps chipped HP in grass!
+    outcome = 'fainted';
+    const turnNum = wild.activeBattle.turn;
+    wild.activeBattle = null;
+    expGain = 14;
+    if (lead.level < 100) {
+      lead.exp += expGain;
+      while (lead.level < 100 && lead.exp >= expToNext(lead.level)) {
+        lead.exp -= expToNext(lead.level);
+        lead.level += 1;
+      }
+    }
+    msg = `🛡️ 第${turnNum}回合：${leadZh} 体力耗尽撤回牧场休养（+${expGain} 实战经验）！野生 ${wildSp.zh} 剩余 HP ${wild.hp}/${wild.maxHp}，可换其他宝可梦首位续战或丢球！`;
+    msgEn = `🛡️ Turn ${turnNum}: ${leadEn} fainted & retreated to heal (+${expGain} EXP)! Wild ${wildSp.en} has ${wild.hp}/${wild.maxHp} HP left — switch lead or throw a ball!`;
+    pushLog(state, 'battle', msg, msgEn);
+  } else {
+    // ONGOING TURN -> Both survived! Award one-time chip bonus if freshly weakened!
+    if (wild.weakened && !wild.weakenRewarded) {
+      wild.weakenRewarded = true;
+      expGain = Math.round(baseBattleExp * 0.7);
+      coinBonus = Math.round(baseCoin * 0.6);
+      state.coins += coinBonus;
+      const lvRes = awardPartyExp(state, expGain, 0.5);
+      levelUps = lvRes.levelUps;
+      evoAlerts = lvRes.evoAlerts;
+    }
+    const leadAct = actions.find((a) => a.side === 'lead');
+    const wildAct = actions.find((a) => a.side === 'wild');
+    msg = `⚔️ 第${wild.activeBattle.turn}回合（${speedReasonZh}）：${leadZh} ${playerMove.zh} -${leadAct?.damage || 0}HP ｜ ${wildSp.zh} ${wildMove.zh} -${wildAct?.damage || 0}HP${wild.weakened ? ' · 💥已红血虚弱!' : ''}`;
+    msgEn = `⚔️ Turn ${wild.activeBattle.turn} (${speedReasonEn}): ${leadEn} ${playerMove.en} -${leadAct?.damage || 0}HP | ${wildSp.en} ${wildMove.en} -${wildAct?.damage || 0}HP${wild.weakened ? ' · 💥Low HP!' : ''}`;
   }
 
-  // Defeat: no Pokémon lost! Give small consolation EXP and mark lead@level:move tried
-  if (!Array.isArray(wild.triedLeads)) wild.triedLeads = [];
-  wild.triedLeads.push(moveEval.triedKey);
-  const consolationExp = 12;
-  if (lead.level < 100) {
-    lead.exp += consolationExp;
-    while (lead.level < 100 && lead.exp >= expToNext(lead.level)) {
-      lead.exp -= expToNext(lead.level);
-      lead.level += 1;
-    }
-  }
-  const gap = Math.max(1.1, Number((1 / Math.max(0.1, moveEval.ratio)).toFixed(1)));
-  const msg = `🛡️ ${leadZh} 使出${chosenMove.zh}暂未打过 ${wildSp.zh} Lv.${wild.level}（对方反击 ${wildMove.zh}，战力约 ${gap}×）！获 +${consolationExp} 实战经验；可换克制技能/首位再战`;
-  const msgEn = `🛡️ ${leadEn}'s ${chosenMove.en} couldn't beat ${wildSp.en} Lv.${wild.level} (countered w/ ${wildMove.en}, ~${gap}× stronger)! +${consolationExp} EXP; try a stronger move or switch lead`;
-  pushLog(state, 'battle', msg, msgEn);
   return {
-    ok: true, mode: isKo ? 'ko' : 'weaken', won: false, defeated: false, expGain: consolationExp,
-    anim: { ...baseAnim, won: false, defeated: false, expGain: consolationExp, coinBonus: 0, gap },
-    message: msg, messageEn: msgEn,
+    ok: true,
+    mode: holdBack ? 'weaken' : 'ko',
+    outcome,
+    won: outcome === 'ko' || (outcome === 'ongoing' && wild.weakened),
+    defeated: outcome === 'ko',
+    expGain,
+    coinBonus,
+    levelUps,
+    evoAlerts,
+    turnAnim: {
+      wildId: wild.id,
+      turn: wild.activeBattle ? wild.activeBattle.turn : 1,
+      playerFirst,
+      speedReasonZh,
+      speedReasonEn,
+      leadSpe: leadStats.spe,
+      wildSpe: wildStats.spe,
+      leadId: leadSp.id,
+      leadShiny: Boolean(lead.shiny),
+      leadZh,
+      leadEn,
+      leadLevel: lead.level,
+      leadStartHp,
+      leadEndHp: wild.activeBattle ? wild.activeBattle.leadHp : 0,
+      leadMaxHp: leadStats.maxHp,
+      wildSpeciesId: wildSp.id,
+      wildShiny: Boolean(wild.shiny),
+      wildZh: wildSp.zh,
+      wildEn: wildSp.en,
+      wildLevel: wild.level,
+      wildStartHp,
+      wildEndHp: wild.hp,
+      wildMaxHp: wild.maxHp,
+      weakened: Boolean(wild.weakened),
+      actions,
+      outcome,
+      expGain,
+      coinBonus,
+      levelUps,
+    },
+    message: msg,
+    messageEn: msgEn,
   };
 }
 
@@ -829,9 +993,16 @@ function calcCatchChance(wild, ballId, lead = null) {
   if (ballId === 'master_ball') return 1;
   const lvPenalty = Math.max(0.65, 1 - wild.level * 0.005);
   const berryBonus = wild.fedBerry ? 1.28 : 1;
-  const weakBonus = wild.weakened ? 1.35 : 1;
+  // Authentic Pokémon HP-scaled catch multiplier: full HP = 1.0x -> red/1 HP = up to 1.45x!
+  let hpBonus = 1;
+  if (wild.maxHp && wild.hp !== undefined) {
+    const missingRatio = Math.max(0, Math.min(1, 1 - wild.hp / wild.maxHp));
+    hpBonus = 1 + missingRatio * 0.45;
+  } else if (wild.weakened) {
+    hpBonus = 1.35;
+  }
   const leadBonus = lead && lead.level >= wild.level ? 1.15 : 1;
-  const raw = sp.catchRate * ball.mult * berryBonus * weakBonus * leadBonus * lvPenalty;
+  const raw = sp.catchRate * ball.mult * berryBonus * hpBonus * leadBonus * lvPenalty;
   return Math.max(0.08, Math.min(0.98, raw));
 }
 
@@ -1189,7 +1360,12 @@ function enrichStateForClient(state) {
       const lead = state.party[0] || null;
       const zone = ZONES.find((z) => z.id === (w.zoneId || state.zoneId)) || ZONES[0];
       const baseBattleExp = calcBaseBattleExp(w, sp, zone);
+      const wildStats = ensureWildBattleState(w);
+      const leadStats = lead ? calcBattleStats(lead) : null;
       const leadMoves = lead ? ensurePokemonMoves(lead) : [];
+      const activeLeadHp = w.activeBattle && lead && w.activeBattle.leadUid === lead.uid && w.activeBattle.leadHp > 0
+        ? Math.min(w.activeBattle.leadHp, leadStats.maxHp)
+        : (leadStats ? leadStats.maxHp : 0);
       const moveMatchups = lead
         ? leadMoves.map((mid) => {
             const ev = evaluateMoveScore(lead, w, mid);
@@ -1199,14 +1375,16 @@ function enrichStateForClient(state) {
               en: ev.move.en,
               type: ev.move.type,
               power: ev.move.power,
+              priority: ev.priority,
               icon: ev.move.icon,
               color: ev.move.color,
               falseSwipe: Boolean(ev.move.falseSwipe),
               eff: ev.eff,
               stab: ev.stab,
+              estDmg: ev.estDmg,
               favored: ev.favored,
               close: ev.close,
-              alreadyTried: ev.alreadyTried,
+              alreadyTried: false,
             };
           })
         : [];
@@ -1216,10 +1394,17 @@ function enrichStateForClient(state) {
         natureZh: nat.zh,
         natureEn: nat.en,
         perfectIvs: countPerfectIvs(w.ivs),
+        hp: w.hp,
+        maxHp: w.maxHp,
+        wildSpe: wildStats.spe,
+        leadSpe: leadStats ? leadStats.spe : 0,
+        leadHp: activeLeadHp,
+        leadMaxHp: leadStats ? leadStats.maxHp : 0,
+        battleTurn: w.activeBattle && lead && w.activeBattle.leadUid === lead.uid ? w.activeBattle.turn : 0,
         leadLvBonus: Boolean(lead && lead.level >= w.level),
         battlePreview: evaluateBattleMatchup(lead, w),
         moveMatchups,
-        koExpPreview: Math.round(baseBattleExp * (w.weakened ? 1.2 : 2.2)),
+        koExpPreview: Math.round(baseBattleExp * (w.weakenRewarded ? 1.5 : 2.2)),
         chances: {
           poke_ball: Math.round(calcCatchChance(w, 'poke_ball', lead) * 100),
           great_ball: Math.round(calcCatchChance(w, 'great_ball', lead) * 100),
@@ -1239,6 +1424,7 @@ module.exports = {
   SAVE_DIR,
   SAVE_PATH,
   expToNext,
+  createPokemonInstance,
   createInitialSave,
   loadSave,
   saveState,
@@ -1247,6 +1433,7 @@ module.exports = {
   feedBerry,
   fleeWild,
   battleWild,
+  calcBattleStats,
   evaluateBattleMatchup,
   hatchEgg,
   evolvePokemon,

@@ -112,82 +112,167 @@
     return { el, after, close };
   }
 
-  // 0. INTERACTIVE 4-MOVE BATTLE COMMAND PICKER
-  function openBattlePicker(wild, lead, { catalog, isZh, defaultMode = 'weaken', onSelectMove }) {
-    const leadSp = lead.species || findSpecies(catalog, lead.speciesId);
-    const wildSp = wild.species || findSpecies(catalog, wild.speciesId);
-    const leadName = lead.nickname || (isZh ? leadSp.zh : leadSp.en);
-    const wildName = isZh ? wildSp.zh : wildSp.en;
-    const isRare = Boolean(wild.shiny || wildSp.rarity === 'legendary');
-    let curMode = wild.weakened ? 'ko' : defaultMode;
-    let rareKoArmed = false;
+  function hpBarColorClass(hp, maxHp) {
+    const r = hp / Math.max(1, maxHp);
+    if (r <= 0.25) return 'hp-low';
+    if (r <= 0.55) return 'hp-mid';
+    return '';
+  }
 
-    const moves = wild.moveMatchups || [];
-    const renderMoveBtns = () => moves.map((m) => {
+  // 0. LIVE INTERACTIVE TURN-BASED POKÉMON BATTLE ARENA (Speed Order + Dual Attacks + Multi-Turn!)
+  function openTurnBattle(initialWild, initialLead, { catalog, isZh, defaultMode = 'ko', onTurn }) {
+    let wild = initialWild;
+    let lead = initialLead;
+    let leadSp = lead.species || findSpecies(catalog, lead.speciesId);
+    let wildSp = wild.species || findSpecies(catalog, wild.speciesId);
+    let leadName = lead.nickname || (isZh ? leadSp.zh : leadSp.en);
+    let wildName = isZh ? wildSp.zh : wildSp.en;
+    const isRare = Boolean(wild.shiny || wildSp.rarity === 'legendary');
+    let curMode = defaultMode;
+    let rareKoArmed = false;
+    let animating = false;
+    let ended = false;
+
+    const leadInitHp = wild.leadHp ?? wild.leadMaxHp ?? 50;
+    const leadMaxHp = wild.leadMaxHp || 50;
+    const wildInitHp = wild.hp ?? wild.maxHp ?? 50;
+    const wildMaxHp = wild.maxHp || 50;
+    const leadSpe = wild.leadSpe || 20;
+    const wildSpe = wild.wildSpe || 20;
+
+    const renderMoveBtns = () => (wild.moveMatchups || []).map((m) => {
       const mName = isZh ? m.zh : m.en;
       const effBadge = m.eff === 0
-        ? (isZh ? '❌ 无效 0×' : '❌ Immune 0×')
+        ? (isZh ? '❌ 无效 0×' : '❌ 0×')
         : m.eff >= 4 ? (isZh ? '🔥 4×克制!' : '🔥 4×!')
         : m.eff >= 2 ? (isZh ? '⚡ 2×克制!' : '⚡ 2×!')
         : m.eff < 1 ? (isZh ? `🛡️ ${m.eff}×抵抗` : `🛡️ ${m.eff}×`)
         : '';
       const effCls = m.eff === 0 ? 'mv-immune' : m.eff >= 2 ? 'mv-super' : m.eff < 1 ? 'mv-resist' : '';
-      const disabled = m.eff === 0 || (!wild.weakened && m.alreadyTried);
-      return `<button class="move-cmd-btn ${effCls}" style="--mv-c:${m.color}" data-pick-move="${m.id}" ${disabled ? 'disabled' : ''}>
+      return `<button class="move-cmd-btn ${effCls}" style="--mv-c:${m.color}" data-pick-move="${m.id}" ${animating || ended ? 'disabled' : ''}>
         <div class="mv-top"><span>${m.icon} <b>${esc(mName)}</b></span><span class="mv-pow">${isZh ? '威力' : 'BP'} ${m.power}</span></div>
         <div class="mv-meta">
+          ${m.priority ? `<span class="mv-tag prio">⚡${isZh ? `先制+${m.priority}` : `Prio+${m.priority}`}</span>` : ''}
           ${m.stab ? `<span class="mv-tag stab">${isZh ? '本系' : 'STAB'}</span>` : ''}
           ${m.falseSwipe ? `<span class="mv-tag fs">${isZh ? '必留1HP' : 'Leaves 1HP'}</span>` : ''}
           ${effBadge ? `<span class="mv-tag ${effCls}">${effBadge}</span>` : ''}
-          ${!wild.weakened && m.alreadyTried ? `<span class="mv-tag">${isZh ? '已试过' : 'Tried'}</span>` : ''}
         </div>
       </button>`;
     }).join('');
 
-    const { el, close } = mountStage(`
-      <div class="battle-arena" style="min-height:205px">
+    const { el, after, close } = mountStage(`
+      <div class="battle-arena" id="tb-arena">
         <div class="arena-top-hud">
           <div class="hp-box">
             <div class="hp-head"><span>${wild.shiny ? '✨' : ''}${esc(wildName)}</span><b>Lv.${wild.level}</b></div>
-            <div class="hp-track"><div class="hp-fill ${wild.weakened ? 'hp-low' : ''}" style="width:${wild.weakened ? 14 : 100}%"></div></div>
+            <div class="hp-track"><div class="hp-fill ${hpBarColorClass(wildInitHp, wildMaxHp)}" id="tb-wild-hp" style="width:${Math.round((wildInitHp / wildMaxHp) * 100)}%"></div></div>
+            <div class="hp-nums"><span id="tb-wild-hp-txt">HP ${wildInitHp}/${wildMaxHp}</span><span class="spe-tag">⚡${isZh ? '速' : 'Spe'} ${wildSpe}</span></div>
           </div>
           <div class="arena-wild-wrap">
             <div class="pad"></div>
-            <img class="arena-sprite wild-sp ${wild.shiny ? 'shiny-glow' : ''}"
+            <img id="tb-wild-img" class="arena-sprite wild-sp ${wild.shiny ? 'shiny-glow' : ''}"
                  src="${spriteUrl(wildSp, wild.shiny, true)}"
                  onerror="this.onerror=null;this.src='${artUrl(wildSp, wild.shiny)}'" alt="" />
           </div>
         </div>
-        <div class="arena-bot-hud" style="margin-top:8px">
+        <div id="tb-vfx-slot"></div>
+        <div id="tb-pop-slot" class="arena-pop-slot"></div>
+        <div class="arena-bot-hud" style="margin-top:10px">
           <div class="arena-lead-wrap">
             <div class="pad"></div>
-            <img class="arena-sprite lead-sp ${lead.shiny ? 'shiny-glow' : ''}"
+            <img id="tb-lead-img" class="arena-sprite lead-sp ${lead.shiny ? 'shiny-glow' : ''}"
                  src="${spriteUrl(leadSp, lead.shiny, true)}"
                  onerror="this.onerror=null;this.src='${artUrl(leadSp, lead.shiny)}'" alt="" />
           </div>
           <div class="hp-box">
             <div class="hp-head"><span>${lead.shiny ? '✨' : ''}${esc(leadName)}</span><b>Lv.${lead.level}</b></div>
-            <div class="hp-track"><div class="hp-fill" style="width:100%"></div></div>
+            <div class="hp-track"><div class="hp-fill ${hpBarColorClass(leadInitHp, leadMaxHp)}" id="tb-lead-hp" style="width:${Math.round((leadInitHp / leadMaxHp) * 100)}%"></div></div>
+            <div class="hp-nums"><span id="tb-lead-hp-txt">HP ${leadInitHp}/${leadMaxHp}</span><span class="spe-tag">⚡${isZh ? '速' : 'Spe'} ${leadSpe}</span></div>
           </div>
         </div>
       </div>
-      <div class="mode-switch-row" id="battle-mode-row">
-        ${!wild.weakened ? `<button class="mode-pill" data-set-mode="weaken" aria-pressed="${curMode === 'weaken'}">⚔️ ${isZh ? '手下留情削弱 (+35%捕捉)' : 'Weaken (+35% Catch)'}</button>` : ''}
-        <button class="mode-pill ko" data-set-mode="ko" aria-pressed="${curMode === 'ko'}">💥 ${isZh ? `击倒练级 (+${wild.koExpPreview || 100} EXP)` : `KO Grind (+${wild.koExpPreview || 100} EXP)`}</button>
+      <div class="anim-caption" id="tb-caption">
+        ⚔️ ${isZh
+          ? `第 ${(wild.battleTurn || 0) + 1} 回合 · ${leadSpe >= wildSpe ? `我方速度更快 (${leadSpe} ≥ ${wildSpe}) 先手出招！` : `对方速度更快 (${wildSpe} > ${leadSpe})，或使用先制技抢攻！`}`
+          : `Turn ${(wild.battleTurn || 0) + 1} · ${leadSpe >= wildSpe ? `You're faster (${leadSpe} ≥ ${wildSpe} Spe)!` : `Foe is faster (${wildSpe} > ${leadSpe} Spe) — or use a Priority move!`}`}
       </div>
-      <div id="rare-ko-warn" style="display:${isRare && curMode === 'ko' ? 'block' : 'none'};font-size:11.5px;color:#b91c1c;font-weight:800;margin-bottom:6px">
-        ⚠️ ${isZh ? '注意：这是闪光/传说宝可梦！击倒后将无法捕捉，请确认是否继续！' : 'Warning: Shiny/Legendary! KO removes it permanently — confirm before striking!'}
+      <div class="mode-switch-row" id="tb-mode-row">
+        <button class="mode-pill" data-set-mode="weaken" aria-pressed="${curMode === 'weaken'}">⚔️ ${isZh ? '手下留情 (留1HP抓怪)' : 'Hold Back (Leave 1HP)'}</button>
+        <button class="mode-pill ko" data-set-mode="ko" aria-pressed="${curMode === 'ko'}">💥 ${isZh ? `全力击倒 (+${wild.koExpPreview || 100} EXP)` : `KO Grind (+${wild.koExpPreview || 100} EXP)`}</button>
       </div>
-      <div class="move-cmd-grid" id="move-cmd-grid">${renderMoveBtns()}</div>
-      <div class="anim-footer" style="margin-top:8px">
-        <button class="act-btn ghost" style="width:100%" data-anim-close="1">${isZh ? '取消撤退' : 'Cancel'}</button>
+      <div id="tb-rare-warn" style="display:${isRare && curMode === 'ko' ? 'block' : 'none'};font-size:11.5px;color:#b91c1c;font-weight:800;margin-bottom:6px">
+        ⚠️ ${isZh ? '注意：这是闪光/传说宝可梦！击倒将无法捕捉，建议切换「手下留情」留 1 HP 再丢球！' : 'Warning: Shiny/Legendary! Switch to Hold Back to leave 1 HP for catching!'}
+      </div>
+      <div class="move-cmd-grid" id="tb-moves">${renderMoveBtns()}</div>
+      <div class="anim-footer" style="margin-top:8px;display:flex;gap:6px">
+        <button class="act-btn ghost" style="flex:1" data-anim-close="1" id="tb-exit-btn">${isZh ? '🔴 退出战斗去丢球' : '🔴 Back to Throw Ball'}</button>
       </div>
     `);
 
-    const warnEl = el.querySelector('#rare-ko-warn');
-    el.addEventListener('click', (e) => {
+    const arena = el.querySelector('#tb-arena');
+    const leadImg = el.querySelector('#tb-lead-img');
+    const wildImg = el.querySelector('#tb-wild-img');
+    const leadHpBar = el.querySelector('#tb-lead-hp');
+    const wildHpBar = el.querySelector('#tb-wild-hp');
+    const leadHpTxt = el.querySelector('#tb-lead-hp-txt');
+    const wildHpTxt = el.querySelector('#tb-wild-hp-txt');
+    const vfxSlot = el.querySelector('#tb-vfx-slot');
+    const popSlot = el.querySelector('#tb-pop-slot');
+    const caption = el.querySelector('#tb-caption');
+    const movesEl = el.querySelector('#tb-moves');
+    const modeRow = el.querySelector('#tb-mode-row');
+    const warnEl = el.querySelector('#tb-rare-warn');
+    const exitBtn = el.querySelector('#tb-exit-btn');
+
+    function setHpUi(side, hp, maxHp) {
+      const pct = Math.max(0, Math.min(100, Math.round((hp / Math.max(1, maxHp)) * 100)));
+      const bar = side === 'wild' ? wildHpBar : leadHpBar;
+      const txt = side === 'wild' ? wildHpTxt : leadHpTxt;
+      bar.style.width = `${pct}%`;
+      bar.classList.remove('hp-low', 'hp-mid');
+      const cls = hpBarColorClass(hp, maxHp);
+      if (cls) bar.classList.add(cls);
+      txt.textContent = `HP ${hp}/${maxHp}`;
+    }
+
+    function playSingleAction(act, onFinish) {
+      const isLeadAtk = act.side === 'lead';
+      const atkImg = isLeadAtk ? leadImg : wildImg;
+      const defImg = isLeadAtk ? wildImg : leadImg;
+      const atkName = isLeadAtk ? leadName : wildName;
+      const mvName = isZh ? act.move.zh : act.move.en;
+      const prioStr = act.priority ? (isZh ? ` [先制+${act.priority}]` : ` [Prio+${act.priority}]`) : '';
+
+      caption.innerHTML = `${isLeadAtk ? '⚔️' : '⚠️'} <b>${esc(atkName)}</b>${prioStr} ${isZh ? '使出了' : 'used'} <b>${act.move.icon} ${esc(mvName)}</b>!`;
+      atkImg.classList.add(isLeadAtk ? 'anim-lunge-r' : 'anim-lunge-l');
+      vfxSlot.innerHTML = renderVfxHtml(act.move, !isLeadAtk);
+      if (act.move.vfx === 'quake') arena.classList.add('anim-shake');
+
+      after(440, () => {
+        if (act.eff === 0 || act.damage === 0) {
+          popSlot.innerHTML = `<div class="eff-pop resist">${act.move.id === 'splash' ? (isZh ? '💦 什么也没发生…' : '💦 Nothing happened…') : (isZh ? '🛡️ 属性无效 0×!' : '🛡️ No Effect!')}</div>`;
+        } else {
+          defImg.classList.add('anim-hit');
+          arena.classList.add('anim-shake');
+          setHpUi(isLeadAtk ? 'wild' : 'lead', act.hpAfter, act.maxHp);
+          const effStr = act.eff >= 4 ? (isZh ? ' 4×四倍!' : ' 4×!') : act.eff >= 2 ? (isZh ? ' 2×拔群!' : ' 2×!') : act.eff < 1 ? (isZh ? ' 抵抗' : ' Resisted') : '';
+          const heldStr = act.heldAt1 ? (isZh ? ' · 🗡️留1HP!' : ' · 🗡️Held at 1HP!') : '';
+          popSlot.innerHTML = `<div class="eff-pop ${act.eff >= 2 ? 'super' : 'resist'}">-${act.damage} HP${effStr}${heldStr}</div>`;
+        }
+      });
+
+      after(920, () => {
+        arena.classList.remove('anim-shake');
+        atkImg.classList.remove('anim-lunge-r', 'anim-lunge-l');
+        defImg.classList.remove('anim-hit');
+        vfxSlot.innerHTML = '';
+        onFinish();
+      });
+    }
+
+    el.addEventListener('click', async (e) => {
       const modeBtn = e.target.closest('[data-set-mode]');
-      if (modeBtn) {
+      if (modeBtn && !animating && !ended) {
         curMode = modeBtn.dataset.setMode;
         rareKoArmed = false;
         el.querySelectorAll('[data-set-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.setMode === curMode)));
@@ -195,20 +280,101 @@
         return;
       }
       const mvBtn = e.target.closest('[data-pick-move]');
-      if (!mvBtn || mvBtn.disabled) return;
+      if (!mvBtn || mvBtn.disabled || animating || ended) return;
       const pickedId = mvBtn.dataset.pickMove;
-      const pickedObj = moves.find((x) => x.id === pickedId);
+      const pickedObj = (wild.moveMatchups || []).find((x) => x.id === pickedId);
       const effectiveMode = pickedObj?.falseSwipe ? 'weaken' : curMode;
+
       if (isRare && effectiveMode === 'ko' && !rareKoArmed) {
         rareKoArmed = true;
         if (warnEl) {
-          warnEl.textContent = isZh ? '⚠️ 再次点击该技能确认击倒这只闪光/传说宝可梦！' : '⚠️ Click that move again to confirm KO on this Shiny/Legendary!';
+          warnEl.textContent = isZh ? '⚠️ 再次点击该技能确认全力击倒闪光/传说！' : '⚠️ Click again to confirm KO on this Shiny/Legendary!';
           warnEl.style.display = 'block';
         }
         return;
       }
-      close();
-      if (onSelectMove) onSelectMove(pickedId, effectiveMode);
+
+      animating = true;
+      movesEl.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+      if (warnEl) warnEl.style.display = 'none';
+
+      try {
+        const res = await onTurn(pickedId, effectiveMode);
+        if (!res || !res.ok || !res.turnAnim) {
+          animating = false;
+          movesEl.innerHTML = renderMoveBtns();
+          return;
+        }
+        const ta = res.turnAnim;
+        caption.innerHTML = `⚡ <b>${esc(isZh ? ta.speedReasonZh : ta.speedReasonEn)}</b>`;
+
+        const finishTurn = () => {
+          // Refresh latest wild & lead state if still in grass
+          const nextWild = res.state?.wildQueue?.find((w) => w.id === wild.id);
+          const nextLead = res.state?.party?.[0];
+          if (nextWild) wild = nextWild;
+          if (nextLead) lead = nextLead;
+
+          if (ta.outcome === 'ko') {
+            ended = true;
+            wildImg.classList.add('anim-faint');
+            popSlot.innerHTML = `<div class="reward-pop">💥 +${ta.expGain} EXP · +${ta.coinBonus} 🪙</div>`;
+            const lvStr = (ta.levelUps || []).length
+              ? (isZh ? ` · 🎉 ${ta.levelUps.map((x) => `${x.zh}→Lv.${x.level}`).join('、')}` : ` · 🎉 ${ta.levelUps.map((x) => `${x.en}→Lv.${x.level}`).join(', ')}`)
+              : '';
+            caption.innerHTML = isZh
+              ? `💥 <b>第 ${ta.turn} 回合击倒胜利！</b>获得海量经验 <b>+${ta.expGain} EXP</b> · <b>+${ta.coinBonus} 金币</b>${esc(lvStr)}`
+              : `💥 <b>Turn ${ta.turn} KO Victory!</b> Massive <b>+${ta.expGain} EXP</b> · <b>+${ta.coinBonus} Coins</b>${esc(lvStr)}`;
+            modeRow.style.display = 'none';
+            movesEl.style.display = 'none';
+            exitBtn.className = 'act-btn gold';
+            exitBtn.textContent = isZh ? '太棒了！继续' : 'Awesome! Continue';
+          } else if (ta.outcome === 'fainted') {
+            ended = true;
+            leadImg.classList.add('anim-faint');
+            popSlot.innerHTML = `<div class="eff-pop resist">+${ta.expGain} EXP</div>`;
+            caption.innerHTML = isZh
+              ? `🛡️ <b>${esc(leadName)} 体力耗尽！</b>已安全撤回牧场恢复满血（+${ta.expGain} 实战经验）。野生 ${esc(wildName)} 剩余 HP <b>${ta.wildEndHp}/${ta.wildMaxHp}</b>，可换首位续战或丢球！`
+              : `🛡️ <b>${esc(leadName)} fainted!</b> Safely healed at Ranch (+${ta.expGain} EXP). Wild ${esc(wildName)} has <b>${ta.wildEndHp}/${ta.wildMaxHp} HP</b> left — switch lead or throw a ball!`;
+            modeRow.style.display = 'none';
+            movesEl.style.display = 'none';
+            exitBtn.className = 'act-btn gold';
+            exitBtn.textContent = isZh ? '返回牧场换人' : 'Return to Ranch';
+          } else {
+            // Both survived -> immediately ready for next turn!
+            animating = false;
+            rareKoArmed = false;
+            if (ta.weakened) wildImg.classList.add('anim-weakened-pulse');
+            const weakHint = ta.weakened
+              ? (isZh ? ` · <b style="color:#b45309">💥已残血虚弱，现在丢球捕捉率大涨！</b>` : ` · <b style="color:#b45309">💥Low HP — great time to throw a Poké Ball!</b>`)
+              : '';
+            const bonusHint = ta.expGain > 0 ? ` (+${ta.expGain} EXP)` : '';
+            caption.innerHTML = isZh
+              ? `⚔️ 第 ${ta.turn + 1} 回合：请选择下一招${bonusHint}${weakHint}`
+              : `⚔️ Turn ${ta.turn + 1}: Choose your next move${bonusHint}${weakHint}`;
+            movesEl.innerHTML = renderMoveBtns();
+            if (ta.weakened) {
+              exitBtn.className = 'act-btn gold';
+              exitBtn.textContent = isZh ? '🔴 野生怪已残血！立刻去丢球' : '🔴 Low HP! Go Throw Poké Ball';
+            }
+          }
+        };
+
+        after(260, () => {
+          const acts = ta.actions || [];
+          if (acts.length === 0) { finishTurn(); return; }
+          playSingleAction(acts[0], () => {
+            if (acts.length >= 2) {
+              after(160, () => playSingleAction(acts[1], finishTurn));
+            } else {
+              finishTurn();
+            }
+          });
+        });
+      } catch {
+        animating = false;
+        movesEl.innerHTML = renderMoveBtns();
+      }
     });
 
     return close;
@@ -548,7 +714,7 @@
     return close;
   }
 
-  const api = { openBattlePicker, playBattle, playCatch, playBerry, playEvolve, playHatch };
+  const api = { openTurnBattle, playBattle, playCatch, playBerry, playEvolve, playHatch };
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;
   }

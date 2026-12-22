@@ -172,7 +172,7 @@ function rpc(method, params = {}) {
     const openEn = await rpc('tools/call', { name: 'open_ranch', arguments: {} });
     assert(openEn.result?.content?.[0]?.text?.includes('PokéRanch opened'), 'open_ranch must summarize in English when lang=en');
 
-    // 4. Test Zone EXP Multiplier + Battle-to-Weaken (Type Effectiveness & Level Suppression)
+    // 4. Test Zone EXP Multiplier + TRUE Turn-Based Speed & Priority Battle Engine
     const core = require('./core/game-core.js');
     const simState = core.createInitialSave(7); // Squirtle (Water) Lv.5
     simState.zoneId = 'viridian_forest';
@@ -182,41 +182,33 @@ function rpc(method, params = {}) {
     assert(t2.leadSummary.gain > t1.leadSummary.gain * 2, `Higher zone must scale EXP (${t2.leadSummary.gain} vs ${t1.leadSummary.gain})`);
     assert(t2.coinGain > t1.coinGain * 2, `Higher zone must scale Coins (${t2.coinGain} vs ${t1.coinGain})`);
 
-    // Squirtle Lv.14 vs Wild Charmander Lv.10 (Water 2x Super Effective + Level Advantage) -> should win & weaken (+35% catch!)
-    simState.party[0].level = 14;
-    simState.wildQueue = [{ id: 'w_fire', speciesId: 4, level: 10, gender: 'M', nature: 'hardy', ivs: { hp: 15, atk: 15, def: 15, spa: 15, spd: 15, spe: 15 }, shiny: false, fedBerry: false, weakened: false, triedLeads: [], throws: 0, zoneId: 'viridian_forest' }];
-    const beforeChance = core.enrichStateForClient(simState).wildQueue[0].chances.poke_ball;
-    const winRes = core.battleWild(simState, 'w_fire');
-    assert.strictEqual(winRes.ok, true);
-    assert.strictEqual(winRes.won, true, 'Lv.14 Water Squirtle must weaken Lv.10 Fire Charmander');
-    assert.strictEqual(simState.wildQueue[0].weakened, true);
-    const afterChance = core.enrichStateForClient(simState).wildQueue[0].chances.poke_ball;
-    assert(afterChance > beforeChance, `Weakened catch chance must rise (${afterChance}% vs ${beforeChance}%)`);
+    // 4a. Turn-based duel: Lv.12 Squirtle vs Lv.12 Bulbasaur -> both survive Turn 1, BOTH attack (2 actions in turnAnim)!
+    simState.party[0].level = 12;
+    simState.wildQueue = [{ id: 'w_duel', speciesId: 1, level: 12, gender: 'M', nature: 'serious', ivs: { hp: 20, atk: 20, def: 20, spa: 20, spd: 20, spe: 20 }, shiny: false, fedBerry: false, weakened: false, throws: 0, zoneId: 'viridian_forest' }];
+    const duelRes = core.battleWild(simState, 'w_duel', 'ko', 'tackle');
+    assert.strictEqual(duelRes.ok, true);
+    assert.strictEqual(duelRes.outcome, 'ongoing', 'Equal-level Tackle duel should continue to Turn 2');
+    assert.strictEqual(duelRes.turnAnim.actions.length, 2, 'Both Pokémon must attack in a turn when both survive!');
+    assert(duelRes.turnAnim.wildEndHp < duelRes.turnAnim.wildStartHp && duelRes.turnAnim.leadEndHp < duelRes.turnAnim.leadStartHp, 'Both sides must take real HP damage');
 
-    // Finish KO on weakened wild -> removes from wildQueue and grants remaining 1.2x EXP; direct KO grants full 2.2x EXP (> catch EXP!)
-    const finishRes = core.battleWild(simState, 'w_fire', 'ko');
-    assert.strictEqual(finishRes.ok, true);
-    assert.strictEqual(finishRes.defeated, true);
-    assert.strictEqual(simState.wildQueue.length, 0, 'KO must remove defeated wild Pokémon from tall grass');
+    // 4b. Priority move (+1 Quick Attack) MUST strike before a faster opponent (Lv.20 Mewtwo)!
+    const pika = core.createPokemonInstance(25, { level: 12, nature: 'serious' });
+    simState.party[0] = pika;
+    simState.wildQueue = [{ id: 'w_prio', speciesId: 150, level: 20, gender: 'none', nature: 'timid', ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 }, shiny: false, fedBerry: false, weakened: false, throws: 0, zoneId: 'cerulean_cave' }];
+    const prioRes = core.battleWild(simState, 'w_prio', 'ko', 'quick_attack');
+    assert.strictEqual(prioRes.turnAnim.playerFirst, true, 'Priority +1 Quick Attack must outspeed faster Mewtwo');
+    assert.strictEqual(prioRes.turnAnim.actions[0].side, 'lead', 'Lead must execute action 0 with priority move');
 
-    simState.wildQueue = [{ id: 'w_ko', speciesId: 4, level: 10, gender: 'M', nature: 'hardy', ivs: { hp: 15, atk: 15, def: 15, spa: 15, spd: 15, spe: 15 }, shiny: false, fedBerry: false, weakened: false, triedLeads: [], throws: 0, zoneId: 'viridian_forest' }];
-    const directKoRes = core.battleWild(simState, 'w_ko', 'ko');
-    assert.strictEqual(directKoRes.ok, true);
-    assert.strictEqual(directKoRes.defeated, true);
-    assert(directKoRes.expGain > winRes.expGain * 2, `Direct KO EXP (${directKoRes.expGain}) must exceed 2x weaken EXP (${winRes.expGain})`);
-    assert(directKoRes.anim?.move?.zh && directKoRes.anim?.move?.vfx, 'Battle must return signature move VFX animation payload');
-
-    // Lv.5 Squirtle vs Lv.40 Mewtwo -> should lose gracefully, give consolation EXP, and block repeat spam at same level
-    simState.party[0].level = 5;
-    simState.wildQueue = [{ id: 'w_mew', speciesId: 150, level: 40, gender: 'none', nature: 'timid', ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 }, shiny: false, fedBerry: false, weakened: false, triedLeads: [], throws: 0, zoneId: 'cerulean_cave' }];
-    const loseRes = core.battleWild(simState, 'w_mew');
+    // 4c. Lv.5 Squirtle vs Lv.40 Mewtwo -> Mewtwo outspeeds and faints Lead cleanly (outcome === 'fainted')
+    simState.party[0] = core.createPokemonInstance(7, { level: 5, nature: 'serious' });
+    simState.wildQueue = [{ id: 'w_mew', speciesId: 150, level: 40, gender: 'none', nature: 'timid', ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 }, shiny: false, fedBerry: false, weakened: false, throws: 0, zoneId: 'cerulean_cave' }];
+    const loseRes = core.battleWild(simState, 'w_mew', 'ko', 'water_gun');
     assert.strictEqual(loseRes.ok, true);
-    assert.strictEqual(loseRes.won, false, 'Lv.5 Squirtle should not weaken Lv.40 Mewtwo');
-    assert(loseRes.message.includes('暂未打过') && loseRes.messageEn.includes("couldn't beat"));
-    const retryBlocked = core.battleWild(simState, 'w_mew');
-    assert.strictEqual(retryBlocked.ok, false, 'Immediate retry with same lead & level must be blocked');
+    assert.strictEqual(loseRes.turnAnim.playerFirst, false, 'Lv.40 Mewtwo must outspeed Lv.5 Squirtle');
+    assert.strictEqual(loseRes.outcome, 'fainted', 'Lv.5 Squirtle must faint to Lv.40 Mewtwo');
+    assert(loseRes.message.includes('体力耗尽') && loseRes.messageEn.includes('fainted'));
 
-    // 4b. Test Candy -> TM Exchange + Authentic Species Compatibility + False Swipe + 4-Move Selection
+    // 4d. Candy -> TM Exchange + Authentic Compatibility + False Swipe holds at 1 HP & raises catch rate!
     simState.bag.rare_candy = 5;
     const exFs = core.exchangeTm(simState, 'tm_false_swipe');
     assert.strictEqual(exFs.ok, true, 'Exchanging Rare Candy for TM54 False Swipe must succeed');
@@ -234,13 +226,24 @@ function rpc(method, params = {}) {
     assert.strictEqual(goodTeach.ok, true, 'Squirtle must be able to learn TM54 False Swipe');
     assert.strictEqual(simState.party[0].moves[0], 'false_swipe');
 
-    // Using False Swipe in KO mode MUST still weaken (never KO!)
-    simState.party[0].level = 20;
-    simState.wildQueue = [{ id: 'w_fs', speciesId: 25, level: 8, gender: 'M', nature: 'jolly', ivs: { hp: 15, atk: 15, def: 15, spa: 15, spd: 15, spe: 15 }, shiny: false, fedBerry: false, weakened: false, triedLeads: [], throws: 0, zoneId: 'viridian_forest' }];
+    // Over-leveled Squirtle using False Swipe in KO mode MUST cap wild HP at 1 HP (never KO) and boost catch rate!
+    simState.party[0].level = 30;
+    simState.wildQueue = [{ id: 'w_fs', speciesId: 25, level: 8, gender: 'M', nature: 'jolly', ivs: { hp: 15, atk: 15, def: 15, spa: 15, spd: 15, spe: 15 }, shiny: false, fedBerry: false, weakened: false, throws: 0, zoneId: 'viridian_forest' }];
+    const beforeChance = core.enrichStateForClient(simState).wildQueue[0].chances.poke_ball;
     const fsRes = core.battleWild(simState, 'w_fs', 'ko', 'false_swipe');
     assert.strictEqual(fsRes.ok, true);
     assert.strictEqual(fsRes.defeated, false, 'False Swipe must NEVER KO wild Pokémon');
-    assert.strictEqual(simState.wildQueue[0].weakened, true, 'False Swipe must leave wild Pokémon weakened');
+    assert.strictEqual(simState.wildQueue[0].hp, 1, 'False Swipe must leave wild Pokémon at exactly 1 HP');
+    assert.strictEqual(simState.wildQueue[0].weakened, true);
+    const afterChance = core.enrichStateForClient(simState).wildQueue[0].chances.poke_ball;
+    assert(afterChance > beforeChance, `1-HP catch chance (${afterChance}%) must beat full-HP (${beforeChance}%)`);
+
+    // Finishing KO removes wild Pokémon & grants massive KO EXP!
+    const koRes = core.battleWild(simState, 'w_fs', 'ko', 'surf');
+    assert.strictEqual(koRes.ok, true);
+    assert.strictEqual(koRes.outcome, 'ko');
+    assert.strictEqual(simState.wildQueue.length, 0, 'KO must remove defeated wild Pokémon');
+    assert(koRes.expGain > 50, `KO must award high battle EXP, got ${koRes.expGain}`);
 
     // 5. Test cross-process Codex watcher atomic dedupe (2 concurrent watchers -> EXACTLY 1 tick!)
     const { createCodexWatcher } = require('./core/codex-watcher.js');

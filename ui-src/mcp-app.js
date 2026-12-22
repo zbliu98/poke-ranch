@@ -107,9 +107,10 @@ async function callAction(args) {
 
     if (!data.ok && (data.error || data.errorEn)) { triggerTicker(`⚠️ ${pickErr(data)}`); return; }
 
-    if (args.type === 'battle_wild' && data.anim) {
-      animStage.playBattle(data.anim, { catalog, isZh: isZh() });
+    if (args.type === 'battle_wild') {
       triggerTicker(pickMsg(data) || logText(state.logs?.[0]));
+      render();
+      return data;
     } else if (args.type === 'throw_ball') {
       if (data.anim) {
         animStage.playCatch(data.anim, { catalog, isZh: isZh() });
@@ -224,10 +225,13 @@ function renderWildTab() {
         const koLabel = L(w.weakened ? 'koFinishBtn' : 'koBtn', { exp: w.koExpPreview || 100 });
         koBtn = `<button class="act-btn coral" data-battle="${w.id}" data-mode="ko">${koLabel}</button>`;
       }
+      const wHpPct = w.maxHp ? Math.round(((w.hp ?? w.maxHp) / w.maxHp) * 100) : 100;
+      const wHpCls = wHpPct <= 25 ? 'hp-low' : wHpPct <= 55 ? 'hp-mid' : '';
       return `<div class="wild-card ${cls}">
         <div class="wild-art"><img src="${w.shiny ? sp.artShiny : sp.art}" alt="${esc(spName(sp))}" /></div>
         <div class="wild-info">
           <h3>${w.shiny ? `<span class="rarity-tag shiny">${L('shinyTag')}</span>` : ''}${isLeg ? `<span class="rarity-tag legendary">${L('legendTag')}</span>` : ''}<span>${esc(spName(sp))}</span>${genderBadge(w.gender)}<span class="rarity-tag">Lv.${w.level}</span>${sp.types.map(typePill).join('')}</h3>
+          <div class="wild-hp-mini"><span>HP ${w.hp ?? w.maxHp}/${w.maxHp}</span><div class="hp-track"><div class="hp-fill ${wHpCls}" style="width:${wHpPct}%"></div></div><span class="spe-tag">⚡${isZh() ? '速' : 'Spe'} ${w.wildSpe || 20}</span></div>
           <div style="font-size:11.5px;opacity:.85">${L('natureLabel')}: <b>${esc(isZh() ? w.natureZh : (w.natureEn || w.natureZh))}</b> · <b>${w.perfectIvs}V</b> ${w.weakened ? `· <b style="color:#b45309">${L('weakenedTag')}</b>` : ''} ${w.leadLvBonus ? `· <b style="color:#0f766e">${L('lvBonusTag')}</b>` : ''} ${w.fedBerry ? `· ${L('fedBerry')}` : ''}</div>
           <div class="ball-row">
             ${battleBtn}
@@ -467,15 +471,15 @@ appEl.addEventListener('click', (e) => {
     const wild = state.wildQueue.find((w) => w.id === d.battle);
     const lead = state.party[0];
     if (wild && lead) {
-      animStage.openBattlePicker(wild, lead, {
+      animStage.openTurnBattle(wild, lead, {
         catalog,
         isZh: isZh(),
-        defaultMode: d.mode || 'weaken',
-        onSelectMove: (moveId, mode) => callAction({ type: 'battle_wild', wildId: wild.id, mode, moveId }),
+        defaultMode: d.mode || 'ko',
+        onTurn: (moveId, mode) => callAction({ type: 'battle_wild', wildId: wild.id, mode, moveId }),
       });
       return;
     }
-    return callAction({ type: 'battle_wild', wildId: d.battle, mode: d.mode || 'weaken' });
+    return callAction({ type: 'battle_wild', wildId: d.battle, mode: d.mode || 'ko' });
   }
   if (d.openTm) { modal = { kind: 'teach_tm', uid: d.openTm, slotIndex: 0 }; render(); return; }
   if (d.tmSlot !== undefined) { if (modal && modal.kind === 'teach_tm') { modal.slotIndex = Number(d.tmSlot); render(); } return; }
