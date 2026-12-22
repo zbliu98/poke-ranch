@@ -17,6 +17,7 @@
   let lastToast = '';
   let flashTicker = false;
   let modal = null;
+  let confirmKoId = null;
 
   const urlParams = new URLSearchParams(window.location.search);
   const urlLang = urlParams.get('lang');
@@ -197,12 +198,21 @@
           }).join('');
         const bp = w.battlePreview;
         let battleBtn = '';
-        if (!w.weakened && bp) {
+        let koBtn = '';
+        if (bp) {
           const leadNm = isZh() ? bp.leadZh : (bp.leadEn || bp.leadZh);
           const hint = bp.alreadyTried
             ? L('battleTried')
             : [bp.leadTypeMult >= 2 ? L('battleEff', { m: bp.leadTypeMult }) : '', bp.favored ? L('battleFavored') : bp.close ? L('battleClose') : L('battleRisky')].filter(Boolean).join('·');
-          battleBtn = `<button class="act-btn ${bp.favored ? 'gold' : 'ghost'}" data-battle="${w.id}" ${bp.alreadyTried ? 'disabled' : ''}>${L('battleBtn', { lead: esc(leadNm) })} (${hint})</button>`;
+          if (!w.weakened) {
+            battleBtn = `<button class="act-btn ${bp.favored ? 'gold' : 'ghost'}" data-battle="${w.id}" data-mode="weaken" ${bp.alreadyTried ? 'disabled' : ''}>${L('battleBtn', { lead: esc(leadNm) })} (${hint})</button>`;
+          }
+          const koDisabled = !w.weakened && bp.alreadyTried;
+          const isRareGuard = (w.shiny || isLeg) && confirmKoId === w.id;
+          const koLabel = isRareGuard
+            ? L('koConfirmRare')
+            : L(w.weakened ? 'koFinishBtn' : 'koBtn', { exp: w.koExpPreview || 100 });
+          koBtn = `<button class="act-btn ${isRareGuard ? 'danger' : 'coral'}" data-battle="${w.id}" data-mode="ko" data-rare="${w.shiny || isLeg ? '1' : '0'}" ${koDisabled ? 'disabled' : ''}>${koLabel}</button>`;
         }
         return `<div class="wild-card ${cls}">
           <div class="wild-art"><img src="${w.shiny ? sp.artShiny : sp.art}" alt="${esc(spName(sp))}" /></div>
@@ -211,6 +221,7 @@
             <div style="font-size:12px;color:#435c60">${L('natureLabel')}: <b>${esc(isZh() ? w.natureZh : (w.natureEn || w.natureZh))}</b> · ${L('ivLabel')}: <b>${w.perfectIvs}V</b> ${w.weakened ? `· <b style="color:#b45309">${L('weakenedTag')}</b>` : ''} ${w.leadLvBonus ? `· <b style="color:#0f766e">${L('lvBonusTag')}</b>` : ''} ${w.fedBerry ? `· ${L('fedBerry')}` : ''}</div>
             <div class="ball-row">
               ${battleBtn}
+              ${koBtn}
               ${!w.fedBerry && (state.bag.razz_berry || 0) > 0 ? `<button class="act-btn coral" data-berry="${w.id}">${L('feedBerryBtn')}(${state.bag.razz_berry})</button>` : ''}
               ${ballBtns || `<span style="font-size:12px;color:#a3321e">${L('noBalls')}</span>`}
               <button class="act-btn ghost" data-flee="${w.id}">${L('flee')}</button>
@@ -397,7 +408,15 @@
     if (d.starter) return sendAction({ type: 'choose_starter', speciesId: Number(d.starter) });
     if (d.zone) return sendAction({ type: 'set_zone', zoneId: d.zone });
     if (d.catch) return sendAction({ type: 'throw_ball', wildId: d.catch, ballId: d.ball });
-    if (d.battle) return sendAction({ type: 'battle_wild', wildId: d.battle });
+    if (d.battle) {
+      if (d.mode === 'ko' && d.rare === '1' && confirmKoId !== d.battle) {
+        confirmKoId = d.battle;
+        render();
+        return;
+      }
+      confirmKoId = null;
+      return sendAction({ type: 'battle_wild', wildId: d.battle, mode: d.mode || 'weaken' });
+    }
     if (d.berry) return sendAction({ type: 'feed_berry', wildId: d.berry });
     if (d.flee) return sendAction({ type: 'flee_wild', wildId: d.flee });
     if (d.hatch) return sendAction({ type: 'hatch_egg', eggId: d.hatch });

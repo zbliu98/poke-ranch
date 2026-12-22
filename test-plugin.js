@@ -193,6 +193,18 @@ function rpc(method, params = {}) {
     const afterChance = core.enrichStateForClient(simState).wildQueue[0].chances.poke_ball;
     assert(afterChance > beforeChance, `Weakened catch chance must rise (${afterChance}% vs ${beforeChance}%)`);
 
+    // Finish KO on weakened wild -> removes from wildQueue and grants remaining 1.2x EXP; direct KO grants full 2.2x EXP (> catch EXP!)
+    const finishRes = core.battleWild(simState, 'w_fire', 'ko');
+    assert.strictEqual(finishRes.ok, true);
+    assert.strictEqual(finishRes.defeated, true);
+    assert.strictEqual(simState.wildQueue.length, 0, 'KO must remove defeated wild Pokémon from tall grass');
+
+    simState.wildQueue = [{ id: 'w_ko', speciesId: 4, level: 10, gender: 'M', nature: 'hardy', ivs: { hp: 15, atk: 15, def: 15, spa: 15, spd: 15, spe: 15 }, shiny: false, fedBerry: false, weakened: false, triedLeads: [], throws: 0, zoneId: 'viridian_forest' }];
+    const directKoRes = core.battleWild(simState, 'w_ko', 'ko');
+    assert.strictEqual(directKoRes.ok, true);
+    assert.strictEqual(directKoRes.defeated, true);
+    assert(directKoRes.expGain > winRes.expGain * 2, `Direct KO EXP (${directKoRes.expGain}) must exceed 2x weaken EXP (${winRes.expGain})`);
+
     // Lv.5 Squirtle vs Lv.40 Mewtwo -> should lose gracefully, give consolation EXP, and block repeat spam at same level
     simState.party[0].level = 5;
     simState.wildQueue = [{ id: 'w_mew', speciesId: 150, level: 40, gender: 'none', nature: 'timid', ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 }, shiny: false, fedBerry: false, weakened: false, triedLeads: [], throws: 0, zoneId: 'cerulean_cave' }];

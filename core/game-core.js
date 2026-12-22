@@ -580,15 +580,51 @@ function evaluateBattleMatchup(lead, wild) {
   };
 }
 
-function battleWild(state, wildId) {
-  const wild = state.wildQueue.find((w) => w.id === wildId);
-  if (!wild) return { ok: false, error: '该野生宝可梦已经离开', errorEn: 'That wild Pokémon already left' };
-  if (wild.weakened) return { ok: false, error: '该野生宝可梦已经进入残血虚弱状态了', errorEn: 'This wild Pokémon is already weakened' };
+function calcBaseBattleExp(wild, wildSp, zone) {
+  const rarityMult = wildSp.rarity === 'legendary' ? 2.2 : wildSp.rarity === 'epic' ? 1.5 : wildSp.rarity === 'rare' ? 1.25 : 1.0;
+  return Math.round((34 + wild.level * 4.5) * rarityMult * (zone.expMult || 1.0));
+}
+
+function awardPartyExp(state, leadExp, shareRatio = 0.5) {
+  const levelUps = [];
+  const evoAlerts = [];
+  state.party.forEach((poke, idx) => {
+    const gain = idx === 0 ? leadExp : Math.max(10, Math.round(leadExp * shareRatio));
+    const sp = SPECIES_BY_ID.get(poke.speciesId);
+    if (poke.level < 100) {
+      poke.exp += gain;
+      let leveled = false;
+      while (poke.level < 100 && poke.exp >= expToNext(poke.level)) {
+        poke.exp -= expToNext(poke.level);
+        poke.level += 1;
+        leveled = true;
+      }
+      if (leveled) {
+        levelUps.push({ uid: poke.uid, zh: poke.nickname || sp.zh, en: poke.nickname || sp.en, level: poke.level });
+        const evos = getEvoOptions(poke, state.bag).filter((e) => e.ready);
+        if (evos.length > 0) {
+          evoAlerts.push({ uid: poke.uid, zh: poke.nickname || sp.zh, en: poke.nickname || sp.en, toZh: evos[0].toZh, toEn: evos[0].toEn });
+        }
+      }
+    }
+  });
+  return { levelUps, evoAlerts };
+}
+
+function battleWild(state, wildId, mode = 'weaken') {
+  const isKo = mode === 'ko';
+  const wildIdx = state.wildQueue.findIndex((w) => w.id === wildId);
+  if (wildIdx < 0) return { ok: false, error: '该野生宝可梦已经离开', errorEn: 'That wild Pokémon already left' };
+  const wild = state.wildQueue[wildIdx];
+  if (!isKo && wild.weakened) {
+    return { ok: false, error: '该野生宝可梦已经进入残血虚弱状态了', errorEn: 'This wild Pokémon is already weakened' };
+  }
   const lead = state.party[0];
   if (!lead) return { ok: false, error: '队伍里没有可出战的宝可梦', errorEn: 'No lead Pokémon available' };
 
   const matchup = evaluateBattleMatchup(lead, wild);
-  if (matchup.alreadyTried) {
+  // If already weakened and user chooses KO, finishing off a 1-HP wild always succeeds!
+  if (!(isKo && wild.weakened) && matchup.alreadyTried) {
     return {
       ok: false,
       error: `${matchup.leadZh} (Lv.${lead.level}) 刚挑战过它，升级或切换克制属性首位可再次挑战！`,
@@ -600,37 +636,37 @@ function battleWild(state, wildId) {
   const zone = ZONES.find((z) => z.id === (wild.zoneId || state.zoneId)) || ZONES[0];
   const variance = 0.96 + Math.random() * 0.08;
   const effectiveScore = matchup.ratio * variance;
-  const won = effectiveScore >= 0.96;
+  const won = (isKo && wild.weakened) || effectiveScore >= 0.96;
 
   if (won) {
-    wild.weakened = true;
-    const rarityMult = wildSp.rarity === 'legendary' ? 2.2 : wildSp.rarity === 'epic' ? 1.5 : wildSp.rarity === 'rare' ? 1.25 : 1.0;
-    const winExp = Math.round((34 + wild.level * 4.5) * rarityMult * (zone.expMult || 1.0));
-    const coinBonus = Math.round((16 + wild.level * 1.8) * (zone.coinMult || 1.0));
-    state.coins += coinBonus;
+    const baseBattleExp = calcBaseBattleExp(wild, wildSp, zone);
+    const baseCoin = Math.round((16 + wild.level * 1.8) * (zone.coinMult || 1.0));
 
-    const levelUps = [];
-    const evoAlerts = [];
-    state.party.forEach((poke, idx) => {
-      const gain = idx === 0 ? winExp : Math.max(12, Math.round(winExp * 0.5));
-      const sp = SPECIES_BY_ID.get(poke.speciesId);
-      if (poke.level < 100) {
-        poke.exp += gain;
-        let leveled = false;
-        while (poke.level < 100 && poke.exp >= expToNext(poke.level)) {
-          poke.exp -= expToNext(poke.level);
-          poke.level += 1;
-          leveled = true;
-        }
-        if (leveled) {
-          levelUps.push({ uid: poke.uid, zh: poke.nickname || sp.zh, en: poke.nickname || sp.en, level: poke.level });
-          const evos = getEvoOptions(poke, state.bag).filter((e) => e.ready);
-          if (evos.length > 0) {
-            evoAlerts.push({ uid: poke.uid, zh: poke.nickname || sp.zh, en: poke.nickname || sp.en, toZh: evos[0].toZh, toEn: evos[0].toEn });
-          }
-        }
-      }
-    });
+    if (isKo) {
+      // Defeat / KO: removes wild Pokémon from grass in exchange for 2.2x total EXP (or remaining 1.2x if already weakened)
+      const wasWeakened = Boolean(wild.weakened);
+      state.wildQueue.splice(wildIdx, 1);
+      state.stats.totalDefeated = (state.stats.totalDefeated || 0) + 1;
+      const winExp = Math.round(baseBattleExp * (wasWeakened ? 1.2 : 2.2));
+      const coinBonus = Math.round(baseCoin * (wasWeakened ? 0.8 : 1.8));
+      state.coins += coinBonus;
+      const { levelUps, evoAlerts } = awardPartyExp(state, winExp, 0.6);
+
+      const effTagZh = matchup.leadTypeMult >= 2 ? ` (${matchup.leadTypeMult}×克制!)` : '';
+      const effTagEn = matchup.leadTypeMult >= 2 ? ` (${matchup.leadTypeMult}× Super Effective!)` : '';
+      const lvNoteZh = levelUps.length ? ` · 🎉 ${levelUps.map((x) => `${x.zh}→Lv.${x.level}`).join('、')}` : '';
+      const lvNoteEn = levelUps.length ? ` · 🎉 ${levelUps.map((x) => `${x.en}→Lv.${x.level}`).join(', ')}` : '';
+      const msg = `💥 ${matchup.leadZh}${effTagZh} 击倒了 野生 ${wildSp.zh} Lv.${wild.level}！获得海量练级经验 +${winExp} EXP · +${coinBonus} 金币${lvNoteZh}`;
+      const msgEn = `💥 ${matchup.leadEn}${effTagEn} defeated Wild ${wildSp.en} Lv.${wild.level}! Huge EXP +${winExp} EXP · +${coinBonus} Coins${lvNoteEn}`;
+      pushLog(state, 'battle', msg, msgEn);
+      return { ok: true, mode: 'ko', won: true, defeated: true, expGain: winExp, coinBonus, levelUps, evoAlerts, matchup, message: msg, messageEn: msgEn };
+    }
+
+    wild.weakened = true;
+    const winExp = baseBattleExp;
+    const coinBonus = baseCoin;
+    state.coins += coinBonus;
+    const { levelUps, evoAlerts } = awardPartyExp(state, winExp, 0.5);
 
     const effTagZh = matchup.leadTypeMult >= 2 ? ` (${matchup.leadTypeMult}×克制!)` : '';
     const effTagEn = matchup.leadTypeMult >= 2 ? ` (${matchup.leadTypeMult}× Super Effective!)` : '';
@@ -639,7 +675,7 @@ function battleWild(state, wildId) {
     const msg = `⚔️ ${matchup.leadZh}${effTagZh} 成功削弱 野生 ${wildSp.zh} Lv.${wild.level}！捕捉率 +35%，获 +${winExp} EXP · +${coinBonus} 金币${lvNoteZh}`;
     const msgEn = `⚔️ ${matchup.leadEn}${effTagEn} weakened Wild ${wildSp.en} Lv.${wild.level}! Catch rate +35%, +${winExp} EXP · +${coinBonus} Coins${lvNoteEn}`;
     pushLog(state, 'battle', msg, msgEn);
-    return { ok: true, won: true, expGain: winExp, coinBonus, levelUps, evoAlerts, matchup, message: msg, messageEn: msgEn };
+    return { ok: true, mode: 'weaken', won: true, defeated: false, expGain: winExp, coinBonus, levelUps, evoAlerts, matchup, message: msg, messageEn: msgEn };
   }
 
   // Defeat: no Pokémon lost! Give small consolation EXP and mark lead@level tried
@@ -655,9 +691,9 @@ function battleWild(state, wildId) {
   }
   const gap = Math.max(1.1, Number((1 / Math.max(0.1, matchup.ratio)).toFixed(1)));
   const msg = `🛡️ ${matchup.leadZh} Lv.${lead.level} 暂未打过 ${wildSp.zh} Lv.${wild.level}（对方战力约 ${gap}×）！获得 +${consolationExp} 实战经验；可切换克制属性首位、先回前一地图练级，或直接丢球碰运气`;
-  const msgEn = `🛡️ ${matchup.leadEn} Lv.${lead.level} couldn't weaken ${wildSp.en} Lv.${wild.level} (~${gap}× stronger)! +${consolationExp} EXP; switch to a type-advantage lead, train in an earlier zone, or throw a ball directly`;
+  const msgEn = `🛡️ ${matchup.leadEn} Lv.${lead.level} couldn't beat ${wildSp.en} Lv.${wild.level} (~${gap}× stronger)! +${consolationExp} EXP; switch to a type-advantage lead, train in an earlier zone, or throw a ball directly`;
   pushLog(state, 'battle', msg, msgEn);
-  return { ok: true, won: false, expGain: consolationExp, matchup, message: msg, messageEn: msgEn };
+  return { ok: true, mode: isKo ? 'ko' : 'weaken', won: false, defeated: false, expGain: consolationExp, matchup, message: msg, messageEn: msgEn };
 }
 
 function calcCatchChance(wild, ballId, lead = null) {
@@ -704,11 +740,14 @@ function throwBall(state, wildId, ballId) {
     markPokedex(state, sp.id, { caught: true, shiny: owned.shiny });
     const bonusCoins = sp.rarity === 'legendary' ? 300 : sp.rarity === 'epic' ? 140 : 60;
     state.coins += bonusCoins;
+    const zone = ZONES.find((z) => z.id === (wild.zoneId || state.zoneId)) || ZONES[0];
+    const catchExp = Math.round(calcBaseBattleExp(wild, sp, zone) * 0.6);
+    awardPartyExp(state, catchExp, 0.4);
     const vCount = countPerfectIvs(owned.ivs);
-    const msg = `🎉 用${ball.zh}成功收服 ${owned.shiny ? '✨闪光 ' : ''}${sp.zh} (Lv.${owned.level}, ${vCount}V)！+${bonusCoins} 金币`;
-    const msgEn = `🎉 Caught ${owned.shiny ? '✨ Shiny ' : ''}${sp.en} (Lv.${owned.level}, ${vCount}V) with ${ball.en}! +${bonusCoins} Coins`;
+    const msg = `🎉 用${ball.zh}成功收服 ${owned.shiny ? '✨闪光 ' : ''}${sp.zh} (Lv.${owned.level}, ${vCount}V)！+${catchExp} EXP · +${bonusCoins} 金币`;
+    const msgEn = `🎉 Caught ${owned.shiny ? '✨ Shiny ' : ''}${sp.en} (Lv.${owned.level}, ${vCount}V) with ${ball.en}! +${catchExp} EXP · +${bonusCoins} Coins`;
     pushLog(state, 'catch', msg, msgEn);
-    return { ok: true, caught: true, fled: false, chance, pokemon: owned, dest, bonusCoins, message: msg, messageEn: msgEn };
+    return { ok: true, caught: true, fled: false, chance, pokemon: owned, dest, bonusCoins, catchExp, message: msg, messageEn: msgEn };
   }
 
   // Broke out: Shiny never flees; normal only has small flee chance after 3 throws
@@ -939,6 +978,8 @@ function enrichStateForClient(state) {
       const sp = SPECIES_BY_ID.get(w.speciesId);
       const nat = NATURES.find((n) => n.id === w.nature) || NATURES[0];
       const lead = state.party[0] || null;
+      const zone = ZONES.find((z) => z.id === (w.zoneId || state.zoneId)) || ZONES[0];
+      const baseBattleExp = calcBaseBattleExp(w, sp, zone);
       return {
         ...w,
         species: sp,
@@ -947,6 +988,7 @@ function enrichStateForClient(state) {
         perfectIvs: countPerfectIvs(w.ivs),
         leadLvBonus: Boolean(lead && lead.level >= w.level),
         battlePreview: evaluateBattleMatchup(lead, w),
+        koExpPreview: Math.round(baseBattleExp * (w.weakened ? 1.2 : 2.2)),
         chances: {
           poke_ball: Math.round(calcCatchChance(w, 'poke_ball', lead) * 100),
           great_ball: Math.round(calcCatchChance(w, 'great_ball', lead) * 100),

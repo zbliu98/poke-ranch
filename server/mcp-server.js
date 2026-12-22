@@ -84,7 +84,7 @@ function runAction(args = {}) {
       result = core.fleeWild(state, args.wildId);
       break;
     case 'battle_wild':
-      result = core.battleWild(state, args.wildId);
+      result = core.battleWild(state, args.wildId, args.mode || 'weaken');
       break;
     case 'hatch_egg':
       result = core.hatchEgg(state, args.eggId);
@@ -199,6 +199,7 @@ const TOOLS = [
         source: { type: 'string' },
         chars: { type: 'number' },
         lang: { type: 'string' },
+        mode: { type: 'string' },
       },
       required: ['type'],
     },
