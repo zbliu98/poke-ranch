@@ -326,41 +326,207 @@ function healParty(state, opts = {}) {
   return { ok: true, healed, cost, wasUrgent, cooldownLeft: nextStatus.cooldownLeft, message: msg, messageEn: msgEn };
 }
 
-function runWildCounterattack(state, wild) {
+function ensureActiveBattleState(wild, lead) {
+  if (!wild.brokenLeadUids || typeof wild.brokenLeadUids !== 'object') wild.brokenLeadUids = {};
+  if (!wild.activeBattle) {
+    const hadPriorBattle = Boolean(wild.disguiseBroken || wild.battleStarted);
+    wild.activeBattle = {
+      leadUid: lead.uid,
+      turn: 0,
+      pp: {},
+      ppByMon: {},
+      leadBoosts: { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+      wildBoosts: wild.savedWildBoosts || { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+      weather: wild.savedWeather || null,
+      weatherInfo: wild.savedWeatherInfo || null,
+      weatherTurns: wild.savedWeatherTurns || 0,
+      wildDisguiseBroken: Boolean(wild.disguiseBroken),
+      leadDisguiseBroken: Boolean(wild.brokenLeadUids[lead.uid]),
+      wildAlreadyOut: hadPriorBattle,
+      lockedMoveId: null,
+      disabledMoveIds: [],
+      simState: null,
+    };
+  } else if (wild.activeBattle.leadUid !== lead.uid) {
+    // Preserve persistent simState, wildBoosts, weather, weatherTurns, ppByMon & turn across switches!
+    wild.activeBattle.leadUid = lead.uid;
+    wild.activeBattle.leadBoosts = { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
+    wild.activeBattle.leadDisguiseBroken = Boolean(wild.brokenLeadUids[lead.uid]);
+    wild.activeBattle.wildAlreadyOut = true;
+    wild.activeBattle.lockedMoveId = null;
+    wild.activeBattle.disabledMoveIds = [];
+    if (!wild.activeBattle.ppByMon) wild.activeBattle.ppByMon = {};
+    wild.activeBattle.pp = {};
+    const prefix = `${lead.uid}:`;
+    for (const [k, v] of Object.entries(wild.activeBattle.ppByMon)) {
+      if (k.startsWith(prefix)) wild.activeBattle.pp[k.slice(prefix.length)] = v;
+    }
+  }
+  if (!wild.activeBattle.pp) wild.activeBattle.pp = {};
+  if (!wild.activeBattle.ppByMon) wild.activeBattle.ppByMon = {};
+  return wild.activeBattle;
+}
+
+function syncSimResultToState(wild, lead, simRes) {
+  lead.hp = simRes.leadEndHp;
+  lead.maxHp = simRes.leadMaxHp;
+  lead.status = simRes.leadStatus;
+  wild.hp = simRes.wildEndHp;
+  wild.maxHp = simRes.wildMaxHp;
+  wild.status = simRes.wildStatus;
+  wild.activeBattle.leadBoosts = simRes.leadBoosts;
+  wild.activeBattle.wildBoosts = simRes.wildBoosts;
+  wild.activeBattle.weather = simRes.weather;
+  wild.activeBattle.weatherInfo = simRes.weatherInfo;
+  wild.activeBattle.weatherTurns = simRes.weatherTurns || 0;
+  wild.activeBattle.leadDisguiseBroken = Boolean(wild.activeBattle.leadDisguiseBroken || simRes.leadDisguiseBroken);
+  wild.activeBattle.wildDisguiseBroken = Boolean(wild.disguiseBroken || wild.activeBattle.wildDisguiseBroken || simRes.wildDisguiseBroken);
+  wild.activeBattle.lockedMoveId = simRes.lockedMoveId || null;
+  wild.activeBattle.disabledMoveIds = Array.isArray(simRes.disabledMoveIds) ? simRes.disabledMoveIds : [];
+  wild.activeBattle.simState = simRes.simState || null;
+  if (simRes.ppByMoveId && typeof simRes.ppByMoveId === 'object') {
+    if (!wild.activeBattle.pp) wild.activeBattle.pp = {};
+    if (!wild.activeBattle.ppByMon) wild.activeBattle.ppByMon = {};
+    for (const [mid, ppVal] of Object.entries(simRes.ppByMoveId)) {
+      wild.activeBattle.pp[mid] = ppVal;
+      wild.activeBattle.ppByMon[`${lead.uid}:${mid}`] = ppVal;
+    }
+  }
+  if (wild.activeBattle.wildDisguiseBroken) wild.disguiseBroken = true;
+  if (wild.activeBattle.leadDisguiseBroken) {
+    if (!wild.brokenLeadUids || typeof wild.brokenLeadUids !== 'object') wild.brokenLeadUids = {};
+    wild.brokenLeadUids[lead.uid] = true;
+  }
+  wild.savedWildBoosts = simRes.wildBoosts;
+  wild.savedWeather = simRes.weather;
+  wild.savedWeatherInfo = simRes.weatherInfo;
+  wild.savedWeatherTurns = simRes.weatherTurns || 0;
+}
+
+function runWildCounterattack(state, wild, bagEffect = null) {
   const lead = state.party[0];
   if (!wild || !lead || ensurePokemonHp(lead) <= 0) {
-    return { counterAction: null, leadOutcome: 'ongoing', leadStatus: lead?.status || null, lostCoins: 0 };
+    return {
+      engine: 'local',
+      counterAction: null,
+      counterAnim: null,
+      leadOutcome: 'ongoing',
+      leadStatus: lead?.status || null,
+      lostCoins: 0,
+    };
   }
   const leadSp = SPECIES_BY_ID.get(lead.speciesId);
+  const wildSp = SPECIES_BY_ID.get(wild.speciesId);
   const leadStats = calcBattleStats(lead);
   const wildStats = ensureWildBattleState(wild);
+  const leadMoves = ensurePokemonMoves(lead);
+  const wildMoves = wild.moves && wild.moves.length ? wild.moves : getMovesAtLevel(wild.speciesId, wild.level || 5);
   const wildMove = pickWildMove(wild, wildStats, lead, leadStats);
-  const res = calcTurnDamage(wild, wildStats, lead, leadStats, wildMove);
-  const hpBefore = lead.hp;
-  const hpAfter = Math.max(0, hpBefore - res.damage);
-  lead.hp = hpAfter;
-  const inflictedStatus = hpAfter > 0 && res.eff > 0 ? rollMoveStatus(wildMove, leadSp, lead.status) : null;
-  if (inflictedStatus) lead.status = inflictedStatus;
-  const counterAction = {
-    side: 'wild',
-    move: wildMove,
-    damage: hpBefore - hpAfter,
-    eff: res.eff,
-    stab: res.stab,
-    crit: res.crit,
-    inflictedStatus,
-    hpBefore,
-    hpAfter,
-    maxHp: lead.maxHp,
-    heldAt1: false,
-    priority: wildMove.priority || 0,
-  };
+
+  ensureActiveBattleState(wild, lead);
+  wild.battleStarted = true;
+  const prevTurn = wild.activeBattle.turn || 0;
+  wild.activeBattle.turn = prevTurn + 1;
+
+  let simRes = null;
+  const pkmnBattle = getPkmnBattle();
+  if (pkmnBattle.isAvailable && typeof pkmnBattle.simulateWildCounterattack === 'function') {
+    try {
+      simRes = pkmnBattle.simulateWildCounterattack({
+        party: state.party,
+        lead,
+        leadSp,
+        leadMoves,
+        wild,
+        wildSp,
+        wildMoves,
+        wildMoveId: wildMove.id,
+        activeBattle: { ...wild.activeBattle, turn: prevTurn, brokenLeadUids: wild.brokenLeadUids },
+        bagEffect,
+      });
+    } catch {
+      simRes = null;
+    }
+  }
+
+  let engine = 'local';
+  let counterAction = null;
+  let counterAnim = null;
+
+  if (simRes) {
+    engine = simRes.engine;
+    syncSimResultToState(wild, lead, simRes);
+    counterAction = (simRes.actions || []).find((a) => a.side === 'wild') || (simRes.actions || [])[0] || null;
+    counterAnim = {
+      engine: simRes.engine,
+      actions: simRes.actions || [],
+      statusTicks: simRes.statusTicks || [],
+      abilityEvents: simRes.abilityEvents || [],
+      itemEvents: simRes.itemEvents || [],
+      weather: simRes.weather,
+      weatherInfo: simRes.weatherInfo,
+      weatherTurns: simRes.weatherTurns || 0,
+      weatherEnded: simRes.weatherEnded || null,
+      leadStatus: simRes.leadStatus,
+      wildStatus: simRes.wildStatus,
+      leadBoosts: simRes.leadBoosts,
+      wildBoosts: simRes.wildBoosts,
+      leadEndHp: simRes.leadEndHp,
+      leadMaxHp: simRes.leadMaxHp,
+      wildEndHp: simRes.wildEndHp,
+      wildMaxHp: simRes.wildMaxHp,
+    };
+  } else {
+    const res = calcTurnDamage(wild, wildStats, lead, leadStats, wildMove);
+    const hpBefore = lead.hp;
+    const hpAfter = Math.max(0, hpBefore - res.damage);
+    lead.hp = hpAfter;
+    const inflictedStatus = hpAfter > 0 && res.eff > 0 ? rollMoveStatus(wildMove, leadSp, lead.status) : null;
+    if (inflictedStatus) lead.status = inflictedStatus;
+    counterAction = {
+      side: 'wild',
+      move: wildMove,
+      damage: hpBefore - hpAfter,
+      eff: res.eff,
+      stab: res.stab,
+      crit: res.crit,
+      inflictedStatus,
+      hpBefore,
+      hpAfter,
+      maxHp: lead.maxHp,
+      heldAt1: false,
+      priority: wildMove.priority || 0,
+    };
+    counterAnim = {
+      engine: 'local',
+      actions: [counterAction],
+      statusTicks: [],
+      abilityEvents: [],
+      itemEvents: [],
+      weather: wild.activeBattle?.weather || null,
+      weatherInfo: wild.activeBattle?.weatherInfo || null,
+      weatherTurns: wild.activeBattle?.weatherTurns || 0,
+      weatherEnded: null,
+      leadStatus: lead.status || null,
+      wildStatus: wild.status || null,
+      leadBoosts: wild.activeBattle?.leadBoosts || { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+      wildBoosts: wild.activeBattle?.wildBoosts || { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+      leadEndHp: lead.hp,
+      leadMaxHp: lead.maxHp,
+      wildEndHp: wild.hp,
+      wildMaxHp: wild.maxHp,
+    };
+  }
+
   let leadOutcome = 'ongoing';
   let lostCoins = 0;
   if (lead.hp <= 0) {
     lead.hp = 0;
     lead.status = null;
-    wild.activeBattle = null;
+    if (wild.activeBattle) {
+      wild.activeBattle.lockedMoveId = null;
+      wild.activeBattle.disabledMoveIds = [];
+    }
     const hasHealthy = state.party.some((p) => ensurePokemonHp(p) > 0);
     if (!hasHealthy) {
       leadOutcome = 'whiteout';
@@ -369,7 +535,7 @@ function runWildCounterattack(state, wild) {
       leadOutcome = 'fainted';
     }
   }
-  return { counterAction, leadOutcome, leadStatus: lead?.status || null, lostCoins };
+  return { engine, counterAction, counterAnim, leadOutcome, leadStatus: lead?.status || null, lostCoins };
 }
 
 function useMedicine(state, targetUid, itemId, inBattleWildId = null) {
@@ -386,6 +552,7 @@ function useMedicine(state, targetUid, itemId, inBattleWildId = null) {
   const pNameZh = poke.nickname || sp.zh;
   const pNameEn = poke.nickname || sp.en;
 
+  let bagEffect = null;
   if (item.revive) {
     if (hpBefore > 0) {
       return { ok: false, error: `${pNameZh} 尚未濒死，无需使用活力碎片`, errorEn: `${pNameEn} hasn't fainted — Revive isn't needed` };
@@ -393,6 +560,7 @@ function useMedicine(state, targetUid, itemId, inBattleWildId = null) {
     state.bag[itemId] -= 1;
     poke.hp = Math.max(1, Math.round(poke.maxHp * 0.5));
     poke.status = null;
+    bagEffect = { type: 'revive', uid: poke.uid, hpAfter: poke.hp };
   } else {
     if (hpBefore <= 0) {
       return { ok: false, error: `${pNameZh} 已经濒死，请先使用 💎活力碎片 或前往精灵中心！`, errorEn: `${pNameEn} has fainted — use a 💎 Revive or visit Poké Center!` };
@@ -404,14 +572,18 @@ function useMedicine(state, targetUid, itemId, inBattleWildId = null) {
     if (item.fullHeal) {
       poke.hp = poke.maxHp;
       poke.status = null;
+      bagEffect = { type: 'full_restore', uid: poke.uid, hpAfter: poke.hp };
     } else {
       const gain = Math.max(item.healHp || 50, Math.round(poke.maxHp * (item.healPct || 0.5)));
       poke.hp = Math.min(poke.maxHp, hpBefore + gain);
+      bagEffect = { type: 'potion', uid: poke.uid, hpAfter: poke.hp };
     }
   }
 
   const healedAmount = poke.hp - hpBefore;
+  let engine = null;
   let counterAction = null;
+  let counterAnim = null;
   let leadOutcome = 'ongoing';
   let leadStatus = state.party[0]?.status || null;
   let lostCoins = 0;
@@ -419,8 +591,10 @@ function useMedicine(state, targetUid, itemId, inBattleWildId = null) {
   if (inBattleWildId) {
     const wild = state.wildQueue.find((w) => w.id === inBattleWildId);
     if (wild) {
-      const cRes = runWildCounterattack(state, wild);
+      const cRes = runWildCounterattack(state, wild, bagEffect);
+      engine = cRes.engine;
       counterAction = cRes.counterAction;
+      counterAnim = cRes.counterAnim;
       leadOutcome = cRes.leadOutcome;
       leadStatus = cRes.leadStatus;
       lostCoins = cRes.lostCoins;
@@ -436,11 +610,13 @@ function useMedicine(state, targetUid, itemId, inBattleWildId = null) {
   pushLog(state, 'item', msg, msgEn);
   return {
     ok: true,
+    engine,
     pokemon: poke,
     healedAmount,
     hpAfterHeal: hpBefore + healedAmount,
     maxHp: poke.maxHp,
     counterAction,
+    counterAnim,
     leadOutcome,
     leadStatus,
     lostCoins,
@@ -1164,22 +1340,30 @@ function ensureWildBattleState(wild) {
   return stats;
 }
 
+function hasHugePower(sp) {
+  return sp?.ability?.id === 'huge_power';
+}
+
 function calcTurnDamage(attacker, atkStats, defender, defStats, move) {
+  if (!move || move.cat === 'status' || !move.power || move.id === 'splash') {
+    return { damage: 0, eff: 1, stab: false, crit: false };
+  }
   const atkSp = SPECIES_BY_ID.get(attacker.speciesId);
   const defSp = SPECIES_BY_ID.get(defender.speciesId);
   const eff = getTypeEffectiveness(move.type, defSp.types);
-  if (eff === 0 || move.id === 'splash') {
+  if (eff === 0) {
     return { damage: 0, eff, stab: false, crit: false };
   }
   const isSpec = move.cat === 'spec';
   const crit = Math.random() < 0.0625; // Authentic 1/16 Critical Hit rate!
   let A = isSpec ? atkStats.spa : atkStats.atk;
-  if (!isSpec && attacker.status === 'BRN' && !crit) A = Math.max(1, Math.floor(A * 0.65));
+  if (!isSpec && hasHugePower(atkSp)) A *= 2;
+  if (!isSpec && attacker.status === 'BRN' && !crit) A = Math.max(1, Math.floor(A * 0.5));
   const D = isSpec ? defStats.spd : defStats.def;
   const stab = atkSp.types.includes(move.type) ? 1.5 : 1.0;
   const critMult = crit ? 1.5 : 1.0;
-  const rand = 0.88 + Math.random() * 0.12;
-  const base = ((((2 * attacker.level) / 5 + 2) * (move.power || 50) * (A / Math.max(1, D))) / 50 + 2);
+  const rand = 0.85 + Math.random() * 0.15;
+  const base = ((((2 * attacker.level) / 5 + 2) * move.power * (A / Math.max(1, D))) / 50 + 2);
   const dmg = Math.max(1, Math.floor(base * stab * eff * critMult * rand));
   return { damage: dmg, eff, stab: stab > 1, crit };
 }
@@ -1194,12 +1378,58 @@ function rollMoveStatus(move, targetSp, currentStatus) {
 
 function pickWildMove(wild, wildStats, lead, leadStats) {
   const moves = (wild.moves && wild.moves.length ? wild.moves : getMovesAtLevel(wild.speciesId, wild.level || 5)).map(getMove);
+  const leadSp = SPECIES_BY_ID.get(lead.speciesId);
+  const leadTypes = leadSp?.types || [];
+  const wildHpRatio = (wild.hp ?? wildStats.maxHp) / Math.max(1, wild.maxHp || wildStats.maxHp);
+  const wildBoosts = wild.activeBattle?.wildBoosts || {};
+
+  // Estimate best attacking damage as baseline so status/recovery/setup moves scale naturally
+  let maxEstDmg = 10;
+  const dmgById = new Map();
+  for (const mv of moves) {
+    if (mv.cat !== 'status' && mv.power && mv.id !== 'splash') {
+      const sim = calcTurnDamage(wild, wildStats, lead, leadStats, mv);
+      dmgById.set(mv.id, sim.damage);
+      if (sim.damage > maxEstDmg) maxEstDmg = sim.damage;
+    }
+  }
+
   let best = moves[0];
   let bestScore = -1;
   for (const mv of moves) {
-    const sim = calcTurnDamage(wild, wildStats, lead, leadStats, mv);
-    const jitter = 0.8 + Math.random() * 0.4;
-    const score = sim.damage * jitter + (mv.priority ? 4 : 0);
+    let score = 0;
+    if (mv.id === 'splash') {
+      score = 0.5;
+    } else if (mv.cat === 'status' || !mv.power) {
+      if (mv.id === 'recover') {
+        score = wildHpRatio < 0.55 ? maxEstDmg * (1.25 + Math.random() * 0.45) : 0;
+      } else if (mv.id === 'thunder_wave') {
+        const immune = Boolean(lead.status) || leadTypes.includes('electric') || leadTypes.includes('ground');
+        score = immune ? 0 : maxEstDmg * (0.65 + Math.random() * 0.6);
+      } else if (mv.id === 'will_o_wisp') {
+        const immune = Boolean(lead.status) || leadTypes.includes('fire');
+        score = immune ? 0 : maxEstDmg * (0.65 + Math.random() * 0.6);
+      } else if (mv.id === 'toxic') {
+        const immune = Boolean(lead.status) || leadTypes.includes('poison') || leadTypes.includes('steel');
+        score = immune ? 0 : maxEstDmg * (0.65 + Math.random() * 0.6);
+      } else if (mv.id === 'sleep_powder') {
+        const immune = Boolean(lead.status) || leadTypes.includes('grass');
+        score = immune ? 0 : maxEstDmg * (0.75 + Math.random() * 0.6);
+      } else if (mv.id === 'swords_dance' || mv.id === 'dragon_dance' || mv.id === 'calm_mind') {
+        const keyStat = mv.id === 'calm_mind' ? 'spa' : 'atk';
+        const curBoost = wildBoosts[keyStat] || 0;
+        score = (wildHpRatio > 0.5 && curBoost < 2 && Math.random() < 0.35)
+          ? maxEstDmg * (0.9 + Math.random() * 0.45)
+          : 0;
+      } else {
+        score = 1;
+      }
+    } else {
+      const dmg = dmgById.get(mv.id) || 0;
+      const jitter = 0.82 + Math.random() * 0.36;
+      score = dmg * jitter + (mv.priority ? 4 : 0);
+    }
+
     if (score > bestScore) {
       bestScore = score;
       best = mv;
@@ -1214,7 +1444,7 @@ function evaluateMoveScore(lead, wild, moveId) {
   const leadStats = calcBattleStats(lead);
   const wildStats = ensureWildBattleState(wild);
   const mv = getMove(moveId);
-  if (mv.cat === 'status') {
+  if (mv.cat === 'status' || !mv.power) {
     return {
       move: mv,
       eff: 1,
@@ -1230,11 +1460,12 @@ function evaluateMoveScore(lead, wild, moveId) {
   const eff = getTypeEffectiveness(mv.type, wildSp.types);
   const stab = leadSp.types.includes(mv.type);
   const isSpec = mv.cat === 'spec';
-  const A = isSpec ? leadStats.spa : leadStats.atk;
+  let A = isSpec ? leadStats.spa : leadStats.atk;
+  if (!isSpec && hasHugePower(leadSp)) A *= 2;
   const D = isSpec ? wildStats.spd : wildStats.def;
   const estDmg = eff === 0 || mv.id === 'splash'
     ? 0
-    : Math.max(1, Math.floor(((((2 * lead.level) / 5 + 2) * (mv.power || 50) * (A / Math.max(1, D))) / 50 + 2) * (stab ? 1.5 : 1) * eff * 0.94));
+    : Math.max(1, Math.floor(((((2 * lead.level) / 5 + 2) * mv.power * (A / Math.max(1, D))) / 50 + 2) * (stab ? 1.5 : 1) * eff * 0.925));
   const pctOfWild = Number((estDmg / Math.max(1, wild.hp || wildStats.maxHp)).toFixed(2));
   return {
     move: mv,
@@ -1276,31 +1507,18 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
   }
   const wildStats = ensureWildBattleState(wild);
 
-  // Resume or initialize turn counter, PP, boosts & weather for this lead
-  // Authentic Pokémon rule: Disguise only works ONCE per battle (persists across switches & lead faints!)
-  if (!wild.brokenLeadUids || typeof wild.brokenLeadUids !== 'object') wild.brokenLeadUids = {};
-  if (!wild.activeBattle || wild.activeBattle.leadUid !== lead.uid) {
-    const hadPriorBattle = Boolean(wild.activeBattle || wild.disguiseBroken || wild.battleStarted);
-    wild.activeBattle = {
-      leadUid: lead.uid,
-      turn: 0,
-      pp: {},
-      leadBoosts: { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
-      wildBoosts: wild.activeBattle?.wildBoosts || wild.savedWildBoosts || { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
-      weather: wild.activeBattle?.weather || wild.savedWeather || null,
-      weatherInfo: wild.activeBattle?.weatherInfo || wild.savedWeatherInfo || null,
-      wildDisguiseBroken: Boolean(wild.disguiseBroken || wild.activeBattle?.wildDisguiseBroken),
-      leadDisguiseBroken: Boolean(wild.brokenLeadUids[lead.uid]),
-      wildAlreadyOut: hadPriorBattle,
-    };
-  }
+  // Resume or initialize persistent battle state (preserving simState & PP per Pokémon across switches!)
+  ensureActiveBattleState(wild, lead);
   wild.battleStarted = true;
-  if (!wild.activeBattle.pp) wild.activeBattle.pp = {};
   const prevTurn = wild.activeBattle.turn || 0;
   wild.activeBattle.turn = prevTurn + 1;
 
-  // Pick player move (validated against lead's 4 moves)
+  // Pick player move (respecting locked 2-turn / recharge / Outrage moves cleanly)
+  const lockedMoveId = wild.activeBattle.lockedMoveId || null;
   let chosenMoveId = moveId && leadMoves.includes(moveId) ? moveId : null;
+  if (lockedMoveId && leadMoves.includes(lockedMoveId)) {
+    chosenMoveId = lockedMoveId;
+  }
   if (!chosenMoveId) {
     let best = null;
     for (const mid of leadMoves) {
@@ -1310,8 +1528,9 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
     chosenMoveId = best ? best.move.id : leadMoves[0];
   }
   const playerMove = getMove(chosenMoveId);
-  const curPp = wild.activeBattle.pp[playerMove.id] ?? playerMove.pp;
-  if (curPp <= 0) {
+  const ppKey = `${lead.uid}:${playerMove.id}`;
+  const curPp = wild.activeBattle.ppByMon[ppKey] ?? wild.activeBattle.pp[playerMove.id] ?? playerMove.pp;
+  if (!lockedMoveId && curPp <= 0) {
     wild.activeBattle.turn = prevTurn;
     return {
       ok: false,
@@ -1319,7 +1538,6 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
       errorEn: `${playerMove.en} has no PP left — pick another move!`,
     };
   }
-  wild.activeBattle.pp[playerMove.id] = curPp - 1;
   const holdBack = Boolean(playerMove.falseSwipe || mode === 'weaken');
   const wildMove = pickWildMove(wild, wildStats, lead, leadStats);
 
@@ -1328,12 +1546,13 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
   const leadStartHp = lead.hp;
   const wildStartHp = wild.hp;
 
-  // Execute authentic turn via official @pkmn/sim engine (lazy-loaded so hooks stay ~15ms fast!)
+  // Execute authentic turn via persistent @pkmn/sim engine (lazy-loaded so hooks stay ~15ms fast!)
   let simRes = null;
   const pkmnBattle = getPkmnBattle();
   if (pkmnBattle.isAvailable) {
     try {
       simRes = pkmnBattle.simulateTurn({
+        party: state.party,
         lead,
         leadSp,
         leadMoves,
@@ -1343,7 +1562,7 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
         wildMoves: wild.moves && wild.moves.length ? wild.moves : getMovesAtLevel(wild.speciesId, wild.level || 5),
         wildMoveId: wildMove.id,
         holdBack,
-        activeBattle: { ...wild.activeBattle, turn: prevTurn },
+        activeBattle: { ...wild.activeBattle, turn: prevTurn, brokenLeadUids: wild.brokenLeadUids },
       });
     } catch {
       simRes = null;
@@ -1359,6 +1578,8 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
   let itemEvents = [];
   let weather = wild.activeBattle.weather || null;
   let weatherInfo = wild.activeBattle.weatherInfo || null;
+  let weatherTurns = wild.activeBattle.weatherTurns || 0;
+  let weatherEnded = null;
   let engineName = 'local';
 
   if (simRes) {
@@ -1370,27 +1591,15 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
     statusTicks = simRes.statusTicks;
     abilityEvents = simRes.abilityEvents || [];
     itemEvents = simRes.itemEvents || [];
-    lead.hp = simRes.leadEndHp;
-    lead.maxHp = simRes.leadMaxHp;
-    lead.status = simRes.leadStatus;
-    wild.hp = simRes.wildEndHp;
-    wild.maxHp = simRes.wildMaxHp;
-    wild.status = simRes.wildStatus;
-    wild.activeBattle.leadBoosts = simRes.leadBoosts;
-    wild.activeBattle.wildBoosts = simRes.wildBoosts;
-    wild.activeBattle.weather = simRes.weather;
-    wild.activeBattle.weatherInfo = simRes.weatherInfo;
-    wild.activeBattle.leadDisguiseBroken = Boolean(wild.activeBattle.leadDisguiseBroken || simRes.leadDisguiseBroken);
-    wild.activeBattle.wildDisguiseBroken = Boolean(wild.disguiseBroken || wild.activeBattle.wildDisguiseBroken || simRes.wildDisguiseBroken);
-    if (wild.activeBattle.wildDisguiseBroken) wild.disguiseBroken = true;
-    if (wild.activeBattle.leadDisguiseBroken) wild.brokenLeadUids[lead.uid] = true;
-    wild.savedWildBoosts = simRes.wildBoosts;
-    wild.savedWeather = simRes.weather;
-    wild.savedWeatherInfo = simRes.weatherInfo;
+    syncSimResultToState(wild, lead, simRes);
     weather = simRes.weather;
     weatherInfo = simRes.weatherInfo;
+    weatherTurns = simRes.weatherTurns || 0;
+    weatherEnded = simRes.weatherEnded || null;
   } else {
     // Fallback local turn resolution
+    wild.activeBattle.pp[playerMove.id] = Math.max(0, curPp - 1);
+    wild.activeBattle.ppByMon[ppKey] = Math.max(0, curPp - 1);
     const pPrio = playerMove.priority || 0;
     const wPrio = wildMove.priority || 0;
     if (pPrio !== wPrio) {
@@ -1447,19 +1656,19 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
       if (lead.hp > 0) runLeadAttack();
     }
 
-    if (wild.hp > 0 && (wild.status === 'BRN' || wild.status === 'PSN')) {
-      const chip = Math.max(1, Math.floor(wild.maxHp / 10));
+    if (wild.hp > 0 && (wild.status === 'BRN' || wild.status === 'PSN' || wild.status === 'TOX')) {
+      const chip = Math.max(1, Math.floor(wild.maxHp / 16));
       const afterChip = holdBack ? Math.max(1, wild.hp - chip) : Math.max(0, wild.hp - chip);
       const dealt = wild.hp - afterChip;
       wild.hp = afterChip;
-      if (dealt > 0) statusTicks.push({ side: 'wild', status: wild.status, damage: dealt, hpAfter: wild.hp, maxHp: wild.maxHp });
+      if (dealt > 0) statusTicks.push({ side: 'wild', status: wild.status, damage: dealt, hpAfter: wild.hp, maxHp: wild.maxHp, subjectZh: wildSp.zh, subjectEn: wildSp.en });
     }
-    if (wild.hp > 0 && lead.hp > 0 && (lead.status === 'BRN' || lead.status === 'PSN')) {
-      const chip = Math.max(1, Math.floor(lead.maxHp / 10));
+    if (wild.hp > 0 && lead.hp > 0 && (lead.status === 'BRN' || lead.status === 'PSN' || lead.status === 'TOX')) {
+      const chip = Math.max(1, Math.floor(lead.maxHp / 16));
       const afterChip = Math.max(0, lead.hp - chip);
       const dealt = lead.hp - afterChip;
       lead.hp = afterChip;
-      if (dealt > 0) statusTicks.push({ side: 'lead', status: lead.status, damage: dealt, hpAfter: lead.hp, maxHp: lead.maxHp });
+      if (dealt > 0) statusTicks.push({ side: 'lead', status: lead.status, damage: dealt, hpAfter: lead.hp, maxHp: lead.maxHp, subjectZh: lead.nickname || leadSp.zh, subjectEn: lead.nickname || leadSp.en });
     }
   }
 
@@ -1484,6 +1693,8 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
   if (wild.hp <= 0) {
     // WILD FAINTED -> KO VICTORY! (Full battle EXP!)
     outcome = 'ko';
+    const koTurn = wild.activeBattle?.turn || 1;
+    wild.activeBattle = null;
     state.wildQueue.splice(wildIdx, 1);
     state.stats.totalDefeated = (state.stats.totalDefeated || 0) + 1;
     expGain = Math.round(baseBattleExp * 1.5);
@@ -1495,19 +1706,22 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
     for (const p of state.party) ensurePokemonHp(p);
     const lvNoteZh = levelUps.length ? ` · 🎉 ${levelUps.map((x) => `${x.zh}→Lv.${x.level}`).join('、')}` : '';
     const lvNoteEn = levelUps.length ? ` · 🎉 ${levelUps.map((x) => `${x.en}→Lv.${x.level}`).join(', ')}` : '';
-    msg = `💥 第${wild.activeBattle.turn}回合：${leadZh} 使出${playerMove.zh}击倒了 野生 ${wildSp.zh} Lv.${wild.level}！获 +${expGain} EXP · +${coinBonus} 金币${lvNoteZh}`;
-    msgEn = `💥 Turn ${wild.activeBattle.turn}: ${leadEn} KO'd Wild ${wildSp.en} Lv.${wild.level} with ${playerMove.en}! +${expGain} EXP · +${coinBonus} Coins${lvNoteEn}`;
+    msg = `💥 第${koTurn}回合：${leadZh} 使出${playerMove.zh}击倒了 野生 ${wildSp.zh} Lv.${wild.level}！获 +${expGain} EXP · +${coinBonus} 金币${lvNoteZh}`;
+    msgEn = `💥 Turn ${koTurn}: ${leadEn} KO'd Wild ${wildSp.en} Lv.${wild.level} with ${playerMove.en}! +${expGain} EXP · +${coinBonus} Coins${lvNoteEn}`;
     pushLog(state, 'battle', msg, msgEn);
   } else if (lead.hp <= 0) {
-    // LEAD FAINTED -> Persistent 0 HP, 0 EXP! Check if any healthy teammates remain!
+    // LEAD FAINTED -> Persistent 0 HP, 0 EXP! Keep activeBattle.simState if healthy teammates remain!
     lead.hp = 0;
     lead.status = null;
-    const turnNum = wild.activeBattle.turn;
-    wild.activeBattle = null;
+    const turnNum = wild.activeBattle?.turn || 1;
+    if (wild.activeBattle) {
+      wild.activeBattle.lockedMoveId = null;
+      wild.activeBattle.disabledMoveIds = [];
+    }
     const hasHealthyTeammate = state.party.some((p) => ensurePokemonHp(p) > 0);
     expGain = 0;
     if (!hasHealthyTeammate) {
-      // Classic Pokémon Whiteout! Lose 15% Coins & rush to Pokémon Center!
+      // Classic Pokémon Whiteout! Lose 15% Coins & rush to Pokémon Center (clears simState)!
       outcome = 'whiteout';
       lostCoins = applyWhiteout(state);
       const lossZh = lostCoins > 0 ? `慌乱中遗失了 🪙${lostCoins} 金币，` : '';
@@ -1578,6 +1792,10 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
       wildBoosts: wild.activeBattle?.wildBoosts || { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
       weather,
       weatherInfo,
+      weatherTurns,
+      weatherEnded,
+      lockedMoveId: wild.activeBattle?.lockedMoveId || null,
+      disabledMoveIds: wild.activeBattle?.disabledMoveIds || [],
       abilityEvents,
       itemEvents,
       actions,
@@ -1609,7 +1827,12 @@ function calcCatchChance(wild, ballId, lead = null) {
     hpBonus = 1.35;
   }
   const leadBonus = lead && lead.level >= wild.level ? 1.15 : 1;
-  const statusBonus = wild.status ? 1.25 : 1; // Authentic +25% catch boost for BRN / PAR / PSN!
+  // Authentic Gen 9 catch status multipliers: SLP / FRZ = 2.5x, PAR / BRN / PSN / TOX = 1.5x
+  const statusBonus = (wild.status === 'SLP' || wild.status === 'FRZ')
+    ? 2.5
+    : wild.status
+      ? 1.5
+      : 1;
   const raw = sp.catchRate * ball.mult * berryBonus * hpBonus * leadBonus * statusBonus * lvPenalty;
   return Math.max(0.08, Math.min(0.98, raw));
 }
@@ -1678,22 +1901,26 @@ function throwBall(state, wildId, ballId, inBattle = false) {
   }
 
   // AUTHENTIC POKÉMON RULE: Throwing a Poké Ball in battle consumes your turn!
-  // When the wild Pokémon breaks free, it counterattacks your active Lead Pokémon!
+  // When the wild Pokémon breaks free, it counterattacks via @pkmn/sim!
   const cRes = inBattle
-    ? runWildCounterattack(state, wild)
-    : { counterAction: null, leadOutcome: 'ongoing', leadStatus: state.party[0]?.status || null, lostCoins: 0 };
-  const { counterAction, leadOutcome, leadStatus, lostCoins } = cRes;
+    ? runWildCounterattack(state, wild, null)
+    : { engine: null, counterAction: null, counterAnim: null, leadOutcome: 'ongoing', leadStatus: state.party[0]?.status || null, lostCoins: 0 };
+  const { engine, counterAction, counterAnim, leadOutcome, leadStatus, lostCoins } = cRes;
 
   const pct = Math.round(chance * 100);
   const msg = counterAction
-    ? `😅 ${sp.zh} 挣脱了${ball.zh}并反击使出 ${counterAction.move.zh} (-${counterAction.damage} HP)！`
+    ? (counterAction.cant
+      ? `😅 ${sp.zh} 挣脱了${ball.zh}，但${counterAction.cantZh}`
+      : `😅 ${sp.zh} 挣脱了${ball.zh}并反击使出 ${counterAction.move.zh} (-${counterAction.damage} HP)！`)
     : `😅 ${sp.zh} 从${ball.zh}里挣脱了！再丢一颗试试（当前捕获率 ${pct}%）`;
   const msgEn = counterAction
-    ? `😅 ${sp.en} broke free and countered with ${counterAction.move.en} (-${counterAction.damage} HP)!`
+    ? (counterAction.cant
+      ? `😅 ${sp.en} broke free, but ${counterAction.cantEn}`
+      : `😅 ${sp.en} broke free and countered with ${counterAction.move.en} (-${counterAction.damage} HP)!`)
     : `😅 ${sp.en} broke free from the ${ball.en}! Try again (${pct}% catch rate)`;
   return {
-    ok: true, caught: false, fled: false, chance, counterAction, leadOutcome, leadStatus, lostCoins,
-    anim: { wildId: sp.id, wildShiny: Boolean(wild.shiny), wildZh: sp.zh, wildEn: sp.en, wildLevel: wild.level, ballId, shakes, caught: false, fled: false, chance, counterAction, leadOutcome, leadStatus, lostCoins },
+    ok: true, engine, caught: false, fled: false, chance, counterAction, counterAnim, leadOutcome, leadStatus, lostCoins,
+    anim: { engine, wildId: sp.id, wildShiny: Boolean(wild.shiny), wildZh: sp.zh, wildEn: sp.en, wildLevel: wild.level, ballId, shakes, caught: false, fled: false, chance, counterAction, counterAnim, leadOutcome, leadStatus, lostCoins },
     message: msg, messageEn: msgEn,
   };
 }
@@ -2095,21 +2322,31 @@ function enrichStateForClient(state) {
       const leadStats = lead ? calcBattleStats(lead) : null;
       const leadMoves = lead ? ensurePokemonMoves(lead) : [];
       const activeLeadHp = lead ? ensurePokemonHp(lead) : 0;
+      const isSameLead = Boolean(w.activeBattle && lead && w.activeBattle.leadUid === lead.uid);
+      const lockedMoveId = isSameLead ? (w.activeBattle.lockedMoveId || null) : null;
+      const disabledMoveIds = isSameLead && Array.isArray(w.activeBattle.disabledMoveIds) ? w.activeBattle.disabledMoveIds : [];
+      const disabledSet = new Set(disabledMoveIds);
       const moveMatchups = lead
         ? leadMoves.map((mid) => {
             const ev = evaluateMoveScore(lead, w, mid);
-            const ppMap = (w.activeBattle && w.activeBattle.leadUid === lead.uid && w.activeBattle.pp) || {};
+            const ppByMon = w.activeBattle?.ppByMon || {};
+            const ppMap = (isSameLead && w.activeBattle.pp) || {};
             const maxPp = ev.move.pp || 15;
-            const curPp = ppMap[mid] !== undefined ? ppMap[mid] : maxPp;
+            const monPp = ppByMon[`${lead.uid}:${mid}`];
+            const curPp = monPp !== undefined ? monPp : (ppMap[mid] !== undefined ? ppMap[mid] : maxPp);
+            const isDisabled = disabledSet.has(mid) || (lockedMoveId && lockedMoveId !== 'recharge' && lockedMoveId !== mid);
             return {
               id: ev.move.id,
               zh: ev.move.zh,
               en: ev.move.en,
               type: ev.move.type,
               cat: ev.move.cat || 'phys',
+              contact: Boolean(ev.move.contact),
               power: ev.move.power,
               pp: curPp,
               maxPp,
+              disabled: Boolean(isDisabled),
+              locked: lockedMoveId === mid,
               priority: ev.priority,
               icon: ev.move.icon,
               color: ev.move.color,
@@ -2123,8 +2360,9 @@ function enrichStateForClient(state) {
             };
           })
         : [];
+      const { activeBattle: rawActiveBattle, ...wildPublic } = w;
       return {
-        ...w,
+        ...wildPublic,
         species: sp,
         inPokedex: Boolean(state.pokedex[w.speciesId]?.caught > 0),
         natureZh: nat.zh,
@@ -2141,11 +2379,14 @@ function enrichStateForClient(state) {
         leadAbilityZh: lead ? (SPECIES_BY_ID.get(lead.speciesId)?.ability?.zh || '') : '',
         leadAbilityEn: lead ? (SPECIES_BY_ID.get(lead.speciesId)?.ability?.en || '') : '',
         leadHeldItem: lead ? (lead.heldItem || null) : null,
-        leadBoosts: (w.activeBattle && lead && w.activeBattle.leadUid === lead.uid && w.activeBattle.leadBoosts) || { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
-        wildBoosts: (w.activeBattle && w.activeBattle.wildBoosts) || { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
-        weather: w.activeBattle?.weather || null,
-        weatherInfo: w.activeBattle?.weatherInfo || null,
-        battleTurn: w.activeBattle && lead && w.activeBattle.leadUid === lead.uid ? w.activeBattle.turn : 0,
+        leadBoosts: (isSameLead && rawActiveBattle.leadBoosts) || { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+        wildBoosts: rawActiveBattle?.wildBoosts || { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+        weather: rawActiveBattle?.weather || null,
+        weatherInfo: rawActiveBattle?.weatherInfo || null,
+        weatherTurns: rawActiveBattle?.weatherTurns || 0,
+        lockedMoveId,
+        disabledMoveIds,
+        battleTurn: isSameLead ? (rawActiveBattle.turn || 0) : 0,
         leadLvBonus: Boolean(lead && lead.level >= w.level),
         battlePreview: evaluateBattleMatchup(lead, w),
         moveMatchups,

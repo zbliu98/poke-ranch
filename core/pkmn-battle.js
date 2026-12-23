@@ -1,12 +1,13 @@
-// Official Pokémon Showdown (@pkmn/sim) Turn-Based Battle Engine Adapter for PokéRanch
-// Executes authentic Gen 9 main-series mechanics in ~10–20ms per turn:
-//   - Real Abilities (Huge Power, Disguise, Intimidate, Drizzle, Drought, Sand Stream, Multiscale, Protean, etc.)
+// Official Pokémon Showdown (@pkmn/sim) Persistent Gen 9 Turn-Based Battle Engine Adapter for PokéRanch
+// Executes authentic Gen 9 main-series mechanics with persistent Battle.toJSON() / Battle.fromJSON():
+//   - Real Abilities (Huge Power, Disguise, Intimidate, Drizzle, Drought, Sand Stream, Multiscale, Protean, Flame Body, Trace, etc.)
 //   - Real Held Items (Leftovers, Life Orb, Focus Sash, Choice Band, Choice Specs, Sitrus Berry)
-//   - Real Status / Setup / Recovery Moves (Swords Dance, Dragon Dance, Calm Mind, Thunder Wave, Will-O-Wisp, Toxic, Sleep Powder, Recover)
-//   - Real Weather & Terrain (Rain, Sun, Sandstorm, Electric/Grassy/Psychic/Misty Terrain)
-//   - Exact HP persistence, Hold Back (1-HP catch safety), and rich structured animation events!
+//   - Real Status / Setup / Recovery / 2-Turn / Multi-Hit / Lock Moves (Solar Beam, Outrage, Sleep Powder, Draining Kiss, Recover, etc.)
+//   - Real Weather & Duration Tracking (5-turn Rain/Sun/Sandstorm/Snow fade), Persistent Toxic/Sleep/Confusion/PP/Disable
+//   - Authentic Hold Back (1-HP catch safety without premature KO), Wild-Only Counterattacks (Ball throw / Medicine)
 const { SPECIES_BY_ID, NATURES, BAG_ITEMS } = require('./species-data.js');
-const { MOVES, getMove } = require('./moves-data.js');
+const { MOVES, getMove, getMovesAtLevel } = require('./moves-data.js');
+const { getTypeEffectiveness } = require('./type-chart.js');
 
 let sim = null;
 try {
@@ -51,6 +52,8 @@ const ABILITY_ZH_MAP = {
   Adaptability: '适应力',
   Drought: '日照',
   Drizzle: '降雨',
+  Chlorophyll: '叶绿素',
+  'Lightning Rod': '避雷针',
 };
 
 const WEATHER_LABELS = {
@@ -60,23 +63,50 @@ const WEATHER_LABELS = {
   Snow: { id: 'Snow', zh: '❄️ 雪天', en: '❄️ Snow', cls: 'snow' },
 };
 
-const STAT_ZH = { atk: '物攻', def: '物防', spa: '特攻', spd: '特防', spe: '速度' };
-const STAT_EN = { atk: 'Atk', def: 'Def', spa: 'SpA', spd: 'SpD', spe: 'Spe' };
+const WEATHER_END_TEXT = {
+  RainDance: { zh: '🌧️ 雨停了。', en: '🌧️ The rain stopped.' },
+  SunnyDay: { zh: '☀️ 强烈日照恢复了正常。', en: '☀️ The harsh sunlight faded.' },
+  Sandstorm: { zh: '🏜️ 沙暴平息了。', en: '🏜️ The sandstorm subsided.' },
+  Snow: { zh: '❄️ 雪停了。', en: '❄️ The snow stopped.' },
+};
 
-const STATUS_TO_SIM = { BRN: 'brn', PAR: 'par', PSN: 'psn', TOX: 'tox', SLP: 'slp' };
-const STATUS_FROM_SIM = { brn: 'BRN', par: 'PAR', psn: 'PSN', tox: 'PSN', slp: 'SLP' };
+const STAT_ZH = { atk: '物攻', def: '物防', spa: '特攻', spd: '特防', spe: '速度', accuracy: '命中', evasion: '闪避' };
+const STAT_EN = { atk: 'Atk', def: 'Def', spa: 'SpA', spd: 'SpD', spe: 'Spe', accuracy: 'Acc', evasion: 'Eva' };
+
+const STATUS_TO_SIM = { BRN: 'brn', PAR: 'par', PSN: 'psn', TOX: 'tox', SLP: 'slp', FRZ: 'frz' };
+const STATUS_FROM_SIM = { brn: 'BRN', par: 'PAR', psn: 'PSN', tox: 'TOX', slp: 'SLP', frz: 'FRZ' };
+
+const STATUS_ZH_LABEL = { BRN: '灼伤', PAR: '麻痹', PSN: '中毒', TOX: '剧毒', SLP: '睡眠', FRZ: '冰冻' };
+const STATUS_EN_LABEL = { BRN: 'burned', PAR: 'paralyzed', PSN: 'poisoned', TOX: 'badly poisoned', SLP: 'asleep', FRZ: 'frozen' };
+
+const SIM_ID_TO_MOVE_ID = new Map();
+for (const mv of Object.values(MOVES)) {
+  const norm = String(mv.en || mv.id).toLowerCase().replace(/[^a-z0-9]/g, '');
+  SIM_ID_TO_MOVE_ID.set(norm, mv.id);
+}
+
+function normSimId(name) {
+  return String(name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}
 
 function cleanAbilityEn(sp) {
   const raw = sp?.ability?.en || 'Pressure';
   return raw.replace(/\s*\(.*?\)/g, '').trim();
 }
 
+function weatherIdFromSim(simWeather) {
+  if (!simWeather) return null;
+  if (simWeather === 'raindance') return 'RainDance';
+  if (simWeather === 'sunnyday') return 'SunnyDay';
+  if (simWeather === 'sandstorm') return 'Sandstorm';
+  if (simWeather === 'snow' || simWeather === 'hail') return 'Snow';
+  return null;
+}
+
 function getMoveBySimName(simMoveName) {
-  const norm = String(simMoveName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  for (const mv of Object.values(MOVES)) {
-    const mNorm = String(mv.en || mv.id).toLowerCase().replace(/[^a-z0-9]/g, '');
-    if (mNorm === norm) return getMove(mv.id);
-  }
+  const norm = normSimId(simMoveName);
+  const localId = SIM_ID_TO_MOVE_ID.get(norm);
+  if (localId) return getMove(localId);
   const dexMv = sim?.Dex?.moves?.get(simMoveName);
   if (dexMv?.exists) {
     return {
@@ -87,6 +117,7 @@ function getMoveBySimName(simMoveName) {
       cat: dexMv.category === 'Special' ? 'spec' : dexMv.category === 'Status' ? 'status' : 'phys',
       power: dexMv.basePower || 0,
       priority: dexMv.priority || 0,
+      pp: dexMv.pp || 15,
       icon: '⚡',
       color: '#64748b',
       vfx: dexMv.category === 'Physical' ? 'slash' : 'beam',
@@ -95,22 +126,36 @@ function getMoveBySimName(simMoveName) {
   return getMove('tackle');
 }
 
+function mapSimMoveIdToLocal(simMoveId) {
+  const norm = normSimId(simMoveId);
+  if (norm === 'recharge') return 'recharge';
+  if (norm === 'struggle') return 'struggle';
+  return SIM_ID_TO_MOVE_ID.get(norm) || norm;
+}
+
 function resolveHeldItemName(heldItemId) {
   if (!heldItemId) return '';
   const it = BAG_ITEMS[heldItemId];
   return it?.heldName || '';
 }
 
-function buildSimSet(poke, sp, movesList, isWild = false) {
+function buildSimSet(poke, sp, movesList, isWild = false, alreadyBusted = false) {
   const natObj = NATURES.find((n) => n.id === poke.nature) || NATURES[0];
   const natureName = natObj.en || 'Serious';
-  const simMoves = (movesList || ['tackle']).slice(0, 4).map((mid) => {
+  const resolvedMoves = (Array.isArray(movesList) && movesList.length)
+    ? movesList
+    : (Array.isArray(poke.moves) && poke.moves.length ? poke.moves : getMovesAtLevel(poke.speciesId, poke.level || 5));
+  const simMoves = resolvedMoves.slice(0, 4).map((mid) => {
     const mv = getMove(mid);
     return mv.en || 'Tackle';
   });
+  let speciesName = sp.en;
+  if (alreadyBusted && speciesName === 'Mimikyu') {
+    speciesName = 'Mimikyu-Busted';
+  }
   return {
     name: sp.en,
-    species: sp.en,
+    species: speciesName,
     item: isWild ? '' : resolveHeldItemName(poke.heldItem),
     ability: cleanAbilityEn(sp),
     moves: simMoves,
@@ -142,24 +187,234 @@ function parseHpToken(tok, fallbackMax) {
   };
 }
 
-function simulateTurn({ lead, leadSp, leadMoves, leadMoveId, wild, wildSp, wildMoves, wildMoveId, holdBack = false, activeBattle = null }) {
-  if (!sim || !sim.Battle) return null;
+function applyStatusToSimMon(simMon, ranchStatus) {
+  const stId = ranchStatus ? (STATUS_TO_SIM[ranchStatus] || '') : '';
+  if (!stId) {
+    simMon.status = '';
+    simMon.statusState = { id: '' };
+    return;
+  }
+  simMon.status = stId;
+  simMon.statusState = { id: stId, target: simMon };
+  if (stId === 'slp') {
+    const turns = Math.floor(Math.random() * 3) + 2; // 1-3 sleep turns in Gen 9
+    simMon.statusState.startTime = turns;
+    simMon.statusState.time = turns;
+  } else if (stId === 'tox') {
+    simMon.statusState.stage = 0;
+  }
+}
 
-  const isFirstTurn = !activeBattle || (activeBattle.turn || 0) === 0;
-  const battle = new sim.Battle({ formatid: 'gen9customgame' });
-  const p1Set = buildSimSet(lead, leadSp, leadMoves, false);
-  const p2Set = buildSimSet(wild, wildSp, wildMoves, true);
+function syncMonBasePp(simMon, movesList) {
+  if (!simMon || !Array.isArray(simMon.moveSlots)) return;
+  const localIds = Array.isArray(movesList) ? movesList : [];
+  for (let i = 0; i < simMon.moveSlots.length; i++) {
+    const slot = simMon.moveSlots[i];
+    const localId = localIds[i] || mapSimMoveIdToLocal(slot.id);
+    const mv = MOVES[localId] ? getMove(localId) : null;
+    if (mv && mv.pp) {
+      slot.maxpp = mv.pp;
+      slot.pp = Math.min(slot.pp, mv.pp);
+    }
+  }
+}
+
+function extractSwitchInEvents(logLines, { leadNameZh, leadNameEn, wildNameZh, wildNameEn, skipWild = false }) {
+  const abilityEvents = [];
+  for (const line of logLines) {
+    const parts = line.split('|');
+    const cmd = parts[1];
+    if (cmd === '-ability') {
+      const side = parts[2]?.startsWith('p1') ? 'lead' : 'wild';
+      if (side === 'wild' && skipWild) continue;
+      const abEn = parts[3] || '';
+      const fromPart = parts.find((p) => p.startsWith('[from]')) || '';
+      const isTrace = fromPart.includes('ability: Trace');
+      const abZh = ABILITY_ZH_MAP[abEn] || abEn;
+      const subjZh = side === 'lead' ? leadNameZh : wildNameZh;
+      const subjEn = side === 'lead' ? leadNameEn : wildNameEn;
+      abilityEvents.push({
+        side,
+        abilityEn: isTrace ? 'Trace' : abEn,
+        abilityZh: isTrace ? '复制' : abZh,
+        copiedAbilityEn: isTrace ? abEn : undefined,
+        textZh: isTrace ? `${subjZh} 的特性「复制」复制了「${abZh}」！` : `${subjZh} 的特性「${abZh}」发动！`,
+        textEn: isTrace ? `${subjEn}'s Trace copied ${abEn}!` : `${subjEn}'s ${abEn} activated!`,
+      });
+    } else if (cmd === '-weather' && parts[2] && parts[2] !== 'none') {
+      const fromMatch = String(parts[3] || '').match(/ability:\s*(.+)/i);
+      if (fromMatch) {
+        const abEn = fromMatch[1].trim();
+        const abZh = ABILITY_ZH_MAP[abEn] || abEn;
+        const side = String(parts[4] || '').includes('p1') ? 'lead' : 'wild';
+        if (side === 'wild' && skipWild) continue;
+        const subjZh = side === 'lead' ? leadNameZh : wildNameZh;
+        const subjEn = side === 'lead' ? leadNameEn : wildNameEn;
+        abilityEvents.push({
+          side,
+          abilityEn: abEn,
+          abilityZh: abZh,
+          textZh: `${subjZh} 的特性「${abZh}」改变了天气！`,
+          textEn: `${subjEn}'s ${abEn} changed the weather!`,
+        });
+      }
+    } else if (cmd === '-transform') {
+      const side = parts[2]?.startsWith('p1') ? 'lead' : 'wild';
+      if (side === 'wild' && skipWild) continue;
+      const from = parts[4] || '';
+      const isImposter = from.includes('ability: Imposter');
+      const subjZh = side === 'lead' ? leadNameZh : wildNameZh;
+      const subjEn = side === 'lead' ? leadNameEn : wildNameEn;
+      const oppZh = side === 'lead' ? wildNameZh : leadNameZh;
+      const oppEn = side === 'lead' ? wildNameEn : leadNameEn;
+      abilityEvents.push({
+        side,
+        abilityEn: isImposter ? 'Imposter' : 'Transform',
+        abilityZh: isImposter ? '变身者' : '变身',
+        textZh: isImposter ? `${subjZh} 的特性「变身者」发动，变身成了 ${oppZh}！` : `${subjZh} 变身成了 ${oppZh}！`,
+        textEn: isImposter ? `${subjEn}'s Imposter transformed it into ${oppEn}!` : `${subjEn} transformed into ${oppEn}!`,
+      });
+    } else if (cmd === '-fail' && parts[3] === 'unboost') {
+      const side = parts[2]?.startsWith('p1') ? 'lead' : 'wild';
+      const fromMatch = String(parts[4] || '').match(/ability:\s*([^|\[]+)/i);
+      if (fromMatch) {
+        const abEn = fromMatch[1].trim();
+        const abZh = ABILITY_ZH_MAP[abEn] || abEn;
+        const subjZh = side === 'lead' ? leadNameZh : wildNameZh;
+        const subjEn = side === 'lead' ? leadNameEn : wildNameEn;
+        abilityEvents.push({
+          side,
+          abilityEn: abEn,
+          abilityZh: abZh,
+          textZh: `${subjZh} 的特性「${abZh}」阻止了能力下降！`,
+          textEn: `${subjEn}'s ${abEn} prevented its stats from being lowered!`,
+        });
+      }
+    }
+  }
+  return abilityEvents;
+}
+
+function buildOrderedPartyList(party, lead) {
+  if (!Array.isArray(party) || party.length === 0) return [lead];
+  const rest = party.filter((p) => p && p.uid !== lead.uid);
+  return [lead, ...rest].slice(0, 6);
+}
+
+function getOrInitBattle({ party, lead, leadSp, leadMoves, wild, wildSp, wildMoves, activeBattle }) {
+  const partyList = buildOrderedPartyList(party, lead);
+  const leadNameZh = lead.nickname || leadSp.zh;
+  const leadNameEn = lead.nickname || leadSp.en;
+  const wildNameZh = wildSp.zh;
+  const wildNameEn = wildSp.en;
+  const initAbilityEvents = [];
+
+  let battle = null;
+  let restored = false;
+
+  if (activeBattle?.simState) {
+    try {
+      const candidate = sim.Battle.fromJSON(activeBattle.simState);
+      const hasLeadInTeam = candidate?.p1?.pokemon?.some((p) => p?.m?.uid === lead.uid);
+      if (candidate && !candidate.ended && candidate.p1?.active?.[0] && candidate.p2?.active?.[0] && hasLeadInTeam) {
+        battle = candidate;
+        restored = true;
+      }
+    } catch {
+      battle = null;
+      restored = false;
+    }
+  }
+
+  if (restored && battle) {
+    // 1. Sync external HP / status / revives across the entire party before any switch or move!
+    for (const simMon of battle.p1.pokemon) {
+      const poke = partyList.find((p) => p.uid === simMon.m?.uid);
+      if (!poke) continue;
+      const extHp = poke.hp !== undefined && poke.hp !== null ? Math.round(poke.hp) : simMon.hp;
+      if (extHp > 0 && simMon.fainted) {
+        simMon.fainted = false;
+        simMon.hp = Math.max(1, Math.min(simMon.maxhp, extHp));
+        applyStatusToSimMon(simMon, poke.status || null);
+      } else if (!simMon.fainted && extHp > simMon.hp) {
+        simMon.hp = Math.min(simMon.maxhp, extHp);
+      }
+      if (!poke.status && simMon.status) {
+        applyStatusToSimMon(simMon, null);
+      }
+    }
+    battle.p1.pokemonLeft = battle.p1.pokemon.filter((p) => !p.fainted && p.hp > 0).length;
+
+    // 2. Sync external lead switch (forced switch after faint OR voluntary party reorder)
+    const activeP1 = battle.p1.active[0];
+    if (activeP1.m?.uid !== lead.uid) {
+      const targetIdx = battle.p1.pokemon.findIndex((p) => p.m?.uid === lead.uid);
+      if (targetIdx >= 0) {
+        const targetMon = battle.p1.pokemon[targetIdx];
+        if (targetMon.fainted && (lead.hp ?? 1) > 0) {
+          targetMon.fainted = false;
+          targetMon.hp = Math.max(1, Math.min(targetMon.maxhp, Math.round(lead.hp || targetMon.maxhp)));
+          applyStatusToSimMon(targetMon, lead.status || null);
+          battle.p1.pokemonLeft = battle.p1.pokemon.filter((p) => !p.fainted && p.hp > 0).length;
+        }
+        if (battle.requestState === 'switch') {
+          const swStart = battle.log.length;
+          battle.makeChoices(`switch ${targetIdx + 1}`, '');
+          const swEvs = extractSwitchInEvents(battle.log.slice(swStart), {
+            leadNameZh, leadNameEn, wildNameZh, wildNameEn, skipWild: true,
+          });
+          initAbilityEvents.push(...swEvs);
+        } else if (battle.requestState === 'move') {
+          const swStart = battle.log.length;
+          battle.actions.switchIn(targetMon, 0);
+          battle.makeRequest('move');
+          const swEvs = extractSwitchInEvents(battle.log.slice(swStart), {
+            leadNameZh, leadNameEn, wildNameZh, wildNameEn, skipWild: true,
+          });
+          initAbilityEvents.push(...swEvs);
+        }
+      }
+    } else if (battle.requestState === 'switch') {
+      // Edge case: active lead was somehow revived externally while sim waited for a switch
+      if (!activeP1.fainted && activeP1.hp > 0) {
+        battle.makeRequest('move');
+      }
+    }
+
+    return { battle, restored: true, initAbilityEvents };
+  }
+
+  // Fresh Battle initialization with the full party (up to 6) vs wild Pokémon
+  battle = new sim.Battle({ formatid: 'gen9customgame' });
+  const p1Team = partyList.map((poke) => {
+    const sp = SPECIES_BY_ID.get(poke.speciesId) || leadSp;
+    const moves = (poke.uid === lead.uid && Array.isArray(leadMoves) && leadMoves.length)
+      ? leadMoves
+      : (Array.isArray(poke.moves) && poke.moves.length ? poke.moves : getMovesAtLevel(poke.speciesId, poke.level || 5));
+    const alreadyBusted = Boolean(
+      (poke.uid === lead.uid && activeBattle?.leadDisguiseBroken) ||
+      activeBattle?.brokenLeadUids?.[poke.uid]
+    );
+    return buildSimSet(poke, sp, moves, false, alreadyBusted);
+  });
+
   const wildAlreadyBusted = Boolean(wild.disguiseBroken || activeBattle?.wildDisguiseBroken);
-  const leadAlreadyBusted = Boolean(activeBattle?.leadDisguiseBroken);
-  if (wildAlreadyBusted && p2Set.species === 'Mimikyu') {
-    p2Set.species = 'Mimikyu-Busted';
-  }
-  if (leadAlreadyBusted && p1Set.species === 'Mimikyu') {
-    p1Set.species = 'Mimikyu-Busted';
-  }
+  const p2Set = buildSimSet(wild, wildSp, wildMoves, true, wildAlreadyBusted);
 
-  battle.setPlayer('p1', { name: 'Trainer', team: [p1Set] });
+  battle.setPlayer('p1', { name: 'Trainer', team: p1Team });
   battle.setPlayer('p2', { name: 'Wild', team: [p2Set] });
+
+  // Tag every p1 Pokémon with its persistent PokéRanch uid BEFORE teampreview!
+  for (let i = 0; i < battle.p1.pokemon.length && i < partyList.length; i++) {
+    battle.p1.pokemon[i].m.uid = partyList[i].uid;
+    const poke = partyList[i];
+    const moves = (poke.uid === lead.uid && Array.isArray(leadMoves) && leadMoves.length)
+      ? leadMoves
+      : (Array.isArray(poke.moves) && poke.moves.length ? poke.moves : getMovesAtLevel(poke.speciesId, poke.level || 5));
+    syncMonBasePp(battle.p1.pokemon[i], moves);
+  }
+  syncMonBasePp(battle.p2.pokemon[0], wildMoves);
+
   if (battle.requestState === 'teampreview') {
     battle.makeChoices('default', 'default');
   }
@@ -167,47 +422,55 @@ function simulateTurn({ lead, leadSp, leadMoves, leadMoveId, wild, wildSp, wildM
   const p1 = battle.p1.active[0];
   const p2 = battle.p2.active[0];
 
-  // Capture switch-in abilities & weather fired on Turn 1 (wild only triggers on encounter start, not on player switch!)
-  const abilityEvents = [];
+  // Collect Turn-1 switch-in abilities (skip wild if already out before a re-init)
   const wildAlreadyOut = Boolean(activeBattle?.wildAlreadyOut);
-  if (isFirstTurn) {
-    for (const line of battle.log) {
-      const parts = line.split('|');
-      if (parts[1] === '-ability') {
-        const side = parts[2]?.startsWith('p1') ? 'lead' : 'wild';
-        if (side === 'wild' && wildAlreadyOut) continue;
-        const abEn = parts[3] || '';
-        const abZh = ABILITY_ZH_MAP[abEn] || abEn;
-        abilityEvents.push({
-          side,
-          abilityEn: abEn,
-          abilityZh: abZh,
-          textZh: `${side === 'lead' ? leadSp.zh : wildSp.zh} 的特性「${abZh}」发动！`,
-          textEn: `${side === 'lead' ? leadSp.en : wildSp.en}'s ${abEn} activated!`,
-        });
+  const isFirstTurn = !activeBattle || (activeBattle.turn || 0) === 0;
+  if (isFirstTurn || !wildAlreadyOut) {
+    const swEvs = extractSwitchInEvents(battle.log, {
+      leadNameZh, leadNameEn, wildNameZh, wildNameEn, skipWild: wildAlreadyOut,
+    });
+    initAbilityEvents.push(...swEvs);
+  }
+
+  // Restore persistent party HP / status / fainted counts
+  for (const simMon of battle.p1.pokemon) {
+    const poke = partyList.find((p) => p.uid === simMon.m?.uid);
+    if (!poke) continue;
+    const isActiveLead = simMon === p1;
+    if (poke.hp !== undefined && poke.hp !== null) {
+      const rounded = Math.round(poke.hp);
+      if (rounded <= 0 && !isActiveLead) {
+        simMon.hp = 0;
+        simMon.fainted = true;
+        applyStatusToSimMon(simMon, null);
+      } else {
+        simMon.hp = Math.max(1, Math.min(simMon.maxhp, rounded));
       }
-      if (parts[1] === '-weather' && parts[2] && parts[2] !== 'none') {
-        const fromMatch = String(parts[3] || '').match(/ability:\s*(.+)/i);
-        if (fromMatch) {
-          const abEn = fromMatch[1].trim();
-          const abZh = ABILITY_ZH_MAP[abEn] || abEn;
-          const side = String(parts[4] || '').includes('p1') ? 'lead' : 'wild';
-          if (side === 'wild' && wildAlreadyOut) continue;
-          abilityEvents.push({
-            side,
-            abilityEn: abEn,
-            abilityZh: abZh,
-            textZh: `${side === 'lead' ? leadSp.zh : wildSp.zh} 的特性「${abZh}」改变了天气！`,
-            textEn: `${side === 'lead' ? leadSp.en : wildSp.en}'s ${abEn} changed the weather!`,
-          });
+    }
+    if (!simMon.fainted && poke.status) {
+      applyStatusToSimMon(simMon, poke.status);
+    }
+    // Restore persisted PP for this mon if re-initializing
+    const ppByMon = activeBattle?.ppByMon;
+    if (ppByMon && simMon.moveSlots) {
+      for (const slot of simMon.moveSlots) {
+        const localId = mapSimMoveIdToLocal(slot.id);
+        const key = `${poke.uid}:${localId}`;
+        if (ppByMon[key] !== undefined) {
+          slot.pp = Math.max(0, Math.min(slot.maxpp, Number(ppByMon[key])));
         }
       }
     }
   }
+  battle.p1.pokemonLeft = battle.p1.pokemon.filter((p) => !p.fainted && p.hp > 0).length;
 
-  // ALWAYS restore persistent wild/field state & busted Disguise (even right after switching Pokémon!)
+  // Restore persistent wild HP, status, boosts, weather & disguise
+  p2.hp = Math.max(1, Math.min(p2.maxhp, Math.round(wild.hp ?? p2.maxhp)));
+  if (wild.status) {
+    applyStatusToSimMon(p2, wild.status);
+  }
   if (activeBattle) {
-    if (!isFirstTurn && activeBattle.leadBoosts) {
+    if (!isFirstTurn && activeBattle.leadUid === lead.uid && activeBattle.leadBoosts) {
       for (const [k, v] of Object.entries(activeBattle.leadBoosts)) {
         if (p1.boosts[k] !== undefined) p1.boosts[k] = Math.max(-6, Math.min(6, Number(v) || 0));
       }
@@ -218,235 +481,868 @@ function simulateTurn({ lead, leadSp, leadMoves, leadMoveId, wild, wildSp, wildM
       }
     }
     if (activeBattle.weather && battle.field.weather !== sim.toID(activeBattle.weather)) {
-      try { battle.field.setWeather(activeBattle.weather); } catch {}
+      try {
+        battle.field.setWeather(activeBattle.weather);
+        if (activeBattle.weatherTurns > 0 && battle.field.weatherState) {
+          battle.field.weatherState.duration = activeBattle.weatherTurns;
+        }
+      } catch {}
     }
   }
   if (wildAlreadyBusted && p2.species.id === 'mimikyu') {
     try { p2.formeChange('Mimikyu-Busted', null, true); } catch {}
   }
-  if (leadAlreadyBusted && p1.species.id === 'mimikyu') {
-    try { p1.formeChange('Mimikyu-Busted', null, true); } catch {}
+
+  return { battle, restored: false, initAbilityEvents };
+}
+
+function resolveMoveChoice(side, movesList, requestedMoveId) {
+  const reqMoves = side?.activeRequest?.active?.[0]?.moves;
+  if (!Array.isArray(reqMoves) || reqMoves.length === 0) {
+    const idx = Math.max(1, (movesList || []).indexOf(requestedMoveId) + 1);
+    return `move ${idx}`;
+  }
+  // Forced single choice (2-turn Solar Beam / Dig, Hyper Beam recharge, Outrage lock, Struggle)
+  if (reqMoves.length === 1) {
+    return 'move 1';
+  }
+  const reqNorm = requestedMoveId ? normSimId(getMove(requestedMoveId).en) : '';
+  let chosenIdx = reqMoves.findIndex((m) => normSimId(m.id || m.move) === reqNorm);
+  if (chosenIdx < 0 && Array.isArray(movesList)) {
+    const listIdx = movesList.indexOf(requestedMoveId);
+    if (listIdx >= 0 && listIdx < reqMoves.length) chosenIdx = listIdx;
+  }
+  if (chosenIdx < 0) chosenIdx = 0;
+  if (reqMoves[chosenIdx]?.disabled) {
+    const fallbackIdx = reqMoves.findIndex((m) => !m.disabled);
+    if (fallbackIdx >= 0) chosenIdx = fallbackIdx;
+  }
+  return `move ${chosenIdx + 1}`;
+}
+
+function extractPostTurnMoveState(battle) {
+  const p1 = battle.p1?.active?.[0];
+  const reqMoves = battle.p1?.activeRequest?.active?.[0]?.moves;
+  let lockedMoveId = null;
+  const disabledMoveIds = [];
+
+  if (Array.isArray(reqMoves) && reqMoves.length === 1) {
+    const onlyId = mapSimMoveIdToLocal(reqMoves[0].id || reqMoves[0].move);
+    if (onlyId && onlyId !== 'struggle') {
+      lockedMoveId = onlyId;
+    }
+  } else if (Array.isArray(reqMoves)) {
+    for (const m of reqMoves) {
+      if (m.disabled) {
+        disabledMoveIds.push(mapSimMoveIdToLocal(m.id || m.move));
+      }
+    }
   }
 
-  // Restore exact persistent HP & status onto both sides!
-  const leadMaxHp = p1.maxhp;
-  const wildMaxHp = p2.maxhp;
-  const leadStartHp = Math.max(1, Math.min(leadMaxHp, Math.round(lead.hp ?? leadMaxHp)));
-  const wildStartHp = Math.max(1, Math.min(wildMaxHp, Math.round(wild.hp ?? wildMaxHp)));
-  p1.hp = leadStartHp;
-  p2.hp = wildStartHp;
-  if (lead.status && STATUS_TO_SIM[lead.status]) {
-    p1.status = STATUS_TO_SIM[lead.status];
-    p1.statusState = { id: p1.status, target: p1 };
-  }
-  if (wild.status && STATUS_TO_SIM[wild.status]) {
-    p2.status = STATUS_TO_SIM[wild.status];
-    p2.statusState = { id: p2.status, target: p2 };
+  const ppByMoveId = {};
+  if (p1 && Array.isArray(p1.moveSlots)) {
+    for (const slot of p1.moveSlots) {
+      const localId = mapSimMoveIdToLocal(slot.id);
+      ppByMoveId[localId] = slot.pp;
+    }
   }
 
-  // Resolve move indices (1-based for Showdown!)
-  const p1MoveIdx = Math.max(1, (leadMoves || []).indexOf(leadMoveId) + 1);
-  const p2MoveIdx = Math.max(1, (wildMoves || []).indexOf(wildMoveId) + 1);
+  return { lockedMoveId, disabledMoveIds, ppByMoveId };
+}
 
-  const logStart = battle.log.length;
-  battle.makeChoices(`move ${p1MoveIdx}`, `move ${p2MoveIdx}`);
-  const turnLines = battle.log.slice(logStart);
+function parseTurnLog(turnLines, ctx) {
+  const {
+    leadSp,
+    wildSp,
+    leadNameZh,
+    leadNameEn,
+    wildNameZh,
+    wildNameEn,
+    leadStartHp,
+    wildStartHp,
+    leadMaxHp,
+    wildMaxHp,
+    leadStartStatus,
+    wildStartStatus,
+    prevWeatherId,
+    leadMoveId,
+    wildMoveId,
+    holdBackTriggered = false,
+    initAbilityEvents = [],
+    initItemEvents = [],
+  } = ctx;
 
-  // Parse official Showdown turn protocol into rich animated actions + status ticks + ability/item events!
   const actions = [];
   const statusTicks = [];
-  const itemEvents = [];
+  const abilityEvents = [...initAbilityEvents];
+  const itemEvents = [...initItemEvents];
+
   let curAction = null;
   let leadHpTrack = leadStartHp;
   let wildHpTrack = wildStartHp;
-  let inUpkeep = false;
+  let leadStatusTrack = leadStartStatus || null;
+  let wildStatusTrack = wildStartStatus || null;
+  let hasStartedAction = false;
+  let inResidual = false;
+  let pendingConfusionSide = null;
+  let lastAbilityActivated = null;
+  let weatherEnded = null;
+  const pendingCure = { lead: null, wild: null };
+  const skipIndices = new Set();
+
+  const nameZh = (side) => (side === 'lead' ? leadNameZh : wildNameZh);
+  const nameEn = (side) => (side === 'lead' ? leadNameEn : wildNameEn);
+  const maxHpOf = (side) => (side === 'lead' ? leadMaxHp : wildMaxHp);
+  const typesOf = (side) => (side === 'lead' ? (leadSp?.types || []) : (wildSp?.types || []));
 
   const commitCurAction = () => {
     if (curAction) {
+      if (curAction.side === 'lead' && holdBackTriggered && wildHpTrack === 1 && curAction.damage > 0) {
+        curAction.heldAt1 = true;
+      }
       actions.push(curAction);
       curAction = null;
+      lastAbilityActivated = null;
     }
   };
 
   for (let i = 0; i < turnLines.length; i++) {
+    if (skipIndices.has(i)) continue;
     const line = turnLines[i];
     const parts = line.split('|');
     const cmd = parts[1];
 
+    // Generic |split| deduplication: process private exact-HP line (i+1), skip public % line (i+2)
     if (cmd === 'split') {
-      // Skip duplicate private split line; keep the next line!
+      skipIndices.add(i + 2);
       continue;
     }
-    if (cmd === 'upkeep') {
-      commitCurAction();
-      inUpkeep = true;
+
+    // Residual phase boundary: blank separator line '|' AFTER at least one action started, OR |upkeep|
+    if ((parts.length === 2 && cmd === '') || cmd === 'upkeep') {
+      if (hasStartedAction || cmd === 'upkeep') {
+        commitCurAction();
+        inResidual = true;
+        lastAbilityActivated = null;
+      }
       continue;
     }
+
     if (cmd === 'cant') {
       commitCurAction();
+      hasStartedAction = true;
+      inResidual = false;
+      pendingConfusionSide = null;
+      lastAbilityActivated = null;
       const side = parts[2]?.startsWith('p1') ? 'lead' : 'wild';
       const why = parts[3] || '';
-      const whyZh = why === 'par' ? '身体麻痹，无法行动！' : why === 'slp' ? '正在熟睡中…' : '无法使出招式！';
-      const whyEn = why === 'par' ? 'is paralyzed and cannot move!' : why === 'slp' ? 'is fast asleep…' : 'could not move!';
+      const whyMapZh = {
+        par: '身体麻痹，无法行动！',
+        slp: '正在熟睡中…',
+        flinch: '畏缩了，无法行动！',
+        frz: '被冻住了，无法行动！',
+        recharge: '因反作用力正在蓄力，无法行动！',
+        disable: '招式被定身，无法使出！',
+      };
+      const whyMapEn = {
+        par: 'is paralyzed and cannot move!',
+        slp: 'is fast asleep…',
+        flinch: 'flinched and could not move!',
+        frz: 'is frozen solid!',
+        recharge: 'must recharge!',
+        disable: 'move is disabled!',
+      };
+      const oppSide = side === 'lead' ? 'wild' : 'lead';
+      const oppHp = oppSide === 'lead' ? leadHpTrack : wildHpTrack;
       actions.push({
         side,
-        move: getMove(side === 'lead' ? leadMoveId : wildMoveId),
+        move: getMove(side === 'lead' ? (leadMoveId || 'tackle') : (wildMoveId || 'tackle')),
         priority: 0,
         damage: 0,
+        hitCount: 0,
         eff: 1,
         crit: false,
         missed: false,
+        failed: false,
         cant: true,
-        cantZh: whyZh,
-        cantEn: whyEn,
-        hpBefore: side === 'lead' ? wildHpTrack : leadHpTrack,
-        hpAfter: side === 'lead' ? wildHpTrack : leadHpTrack,
-        maxHp: side === 'lead' ? wildMaxHp : leadMaxHp,
+        cantReason: why,
+        cantZh: whyMapZh[why] || '无法使出招式！',
+        cantEn: whyMapEn[why] || 'could not move!',
+        hpBefore: oppHp,
+        hpAfter: oppHp,
+        maxHp: maxHpOf(oppSide),
         heldAt1: false,
         inflictedStatus: null,
+        attackerInflictedStatus: null,
+        contactAbility: null,
+        abilityTrigger: null,
+        drainHeal: 0,
+        attackerHpAfter: null,
+        attackerMaxHp: null,
+        healAmount: 0,
+        healMaxHp: null,
         boostNotesZh: [],
         boostNotesEn: [],
         abilityNoteZh: '',
         abilityNoteEn: '',
-        healAmount: 0,
       });
       continue;
     }
+
+    if (cmd === '-curestatus') {
+      const targetSide = parts[2]?.startsWith('p1') ? 'lead' : 'wild';
+      const cured = STATUS_FROM_SIM[parts[3]] || String(parts[3] || '').toUpperCase();
+      if (targetSide === 'lead') leadStatusTrack = null;
+      else wildStatusTrack = null;
+
+      const curedZh = cured === 'SLP'
+        ? `${nameZh(targetSide)} 醒过来了！`
+        : cured === 'FRZ'
+          ? `${nameZh(targetSide)} 身上的冰融化了！`
+          : `${nameZh(targetSide)} 从${STATUS_ZH_LABEL[cured] || cured}状态恢复了！`;
+      const curedEn = cured === 'SLP'
+        ? `${nameEn(targetSide)} woke up!`
+        : cured === 'FRZ'
+          ? `${nameEn(targetSide)} thawed out!`
+          : `${nameEn(targetSide)} was cured of ${cured}!`;
+
+      if (inResidual) {
+        statusTicks.push({
+          side: targetSide,
+          status: 'CURE',
+          curedStatus: cured,
+          damage: 0,
+          hpAfter: targetSide === 'lead' ? leadHpTrack : wildHpTrack,
+          maxHp: maxHpOf(targetSide),
+          subjectZh: nameZh(targetSide),
+          subjectEn: nameEn(targetSide),
+          labelZh: curedZh,
+          labelEn: curedEn,
+        });
+      } else {
+        pendingCure[targetSide] = {
+          ...(pendingCure[targetSide] || {}),
+          wokeUp: cured === 'SLP',
+          thawed: cured === 'FRZ',
+          curedStatus: cured,
+          curedZh,
+          curedEn,
+        };
+      }
+      continue;
+    }
+
     if (cmd === 'move') {
       commitCurAction();
+      hasStartedAction = true;
+      inResidual = false;
+      pendingConfusionSide = null;
+      lastAbilityActivated = null;
       const side = parts[2]?.startsWith('p1') ? 'lead' : 'wild';
       const mvObj = getMoveBySimName(parts[3]);
+      const oppSide = side === 'lead' ? 'wild' : 'lead';
+      const oppHp = oppSide === 'lead' ? leadHpTrack : wildHpTrack;
+      const cure = pendingCure[side];
+      pendingCure[side] = null;
+
       curAction = {
         side,
         move: mvObj,
         priority: mvObj.priority || 0,
         damage: 0,
-        eff: mvObj.cat === 'status' ? 1 : 1,
+        hitCount: 0,
+        eff: 1,
         crit: false,
         missed: false,
-        hpBefore: side === 'lead' ? wildHpTrack : leadHpTrack,
-        hpAfter: side === 'lead' ? wildHpTrack : leadHpTrack,
-        maxHp: side === 'lead' ? wildMaxHp : leadMaxHp,
+        failed: false,
+        charging: false,
+        mustRecharge: false,
+        hpBefore: oppHp,
+        hpAfter: oppHp,
+        maxHp: maxHpOf(oppSide),
         heldAt1: false,
         inflictedStatus: null,
+        attackerInflictedStatus: null,
+        contactAbility: null,
+        abilityTrigger: null,
+        drainHeal: 0,
+        attackerHpAfter: null,
+        attackerMaxHp: null,
+        healAmount: 0,
+        healMaxHp: null,
         boostNotesZh: [],
         boostNotesEn: [],
         abilityNoteZh: '',
         abilityNoteEn: '',
-        healAmount: 0,
+        ...(cure || {}),
       };
       continue;
     }
+
+    if (cmd === '-prepare' && curAction) {
+      curAction.charging = true;
+      continue;
+    }
+
+    if (cmd === '-anim' && curAction) {
+      curAction.charging = false;
+      continue;
+    }
+
+    if (cmd === '-mustrecharge' && curAction) {
+      curAction.mustRecharge = true;
+      continue;
+    }
+
+    if (cmd === '-hitcount' && curAction && parts[3]) {
+      const cnt = Number(parts[3]);
+      if (Number.isFinite(cnt) && cnt > 0) curAction.hitCount = cnt;
+      continue;
+    }
+
     if (cmd === '-supereffective' && curAction) {
-      curAction.eff = Math.max(2, curAction.eff);
+      const defSide = curAction.side === 'lead' ? 'wild' : 'lead';
+      const exact = getTypeEffectiveness(curAction.move.type, typesOf(defSide));
+      curAction.eff = exact >= 2 ? exact : 2;
       continue;
     }
+
     if (cmd === '-resisted' && curAction) {
-      curAction.eff = 0.5;
+      const defSide = curAction.side === 'lead' ? 'wild' : 'lead';
+      const exact = getTypeEffectiveness(curAction.move.type, typesOf(defSide));
+      curAction.eff = (exact > 0 && exact <= 0.5) ? exact : 0.5;
       continue;
     }
-    if (cmd === '-immune' && curAction) {
-      curAction.eff = 0;
-      curAction.damage = 0;
+
+    if (cmd === '-immune') {
+      const targetSide = parts[2]?.startsWith('p1') ? 'lead' : 'wild';
+      const fromPart = parts.slice(3).join('|');
+      const fromAbMatch = fromPart.match(/ability:\s*([^|\[]+)/i);
+
+      // Only zero curAction.eff when immunity applies to the defender of this move
+      // (NEVER when Synchronize bounces a status back onto the attacker or onto an immune target after damage!)
+      if (curAction && targetSide !== curAction.side && curAction.damage === 0 && lastAbilityActivated !== 'Synchronize') {
+        curAction.eff = 0;
+        curAction.damage = 0;
+        if (fromAbMatch) {
+          const abEn = fromAbMatch[1].trim();
+          const abZh = ABILITY_ZH_MAP[abEn] || abEn;
+          const textZh = `${nameZh(targetSide)} 的特性「${abZh}」使招式无效！`;
+          const textEn = `${nameEn(targetSide)}'s ${abEn} made the move ineffective!`;
+          curAction.abilityTrigger = {
+            side: targetSide,
+            abilityEn: abEn,
+            abilityZh: abZh,
+            immune: true,
+            textZh,
+            textEn,
+          };
+          curAction.abilityNoteZh = textZh;
+          curAction.abilityNoteEn = textEn;
+          abilityEvents.push({ side: targetSide, abilityEn: abEn, abilityZh: abZh, textZh, textEn });
+        }
+      }
       continue;
     }
+
     if (cmd === '-crit' && curAction) {
       curAction.crit = true;
       continue;
     }
-    if ((cmd === '-miss' || cmd === '-fail') && curAction) {
+
+    if (cmd === '-miss' && curAction) {
       curAction.missed = true;
       continue;
     }
-    if (cmd === '-activate' && parts[3]?.includes('ability:')) {
-      const abEn = parts[3].replace(/.*ability:\s*/i, '').trim();
-      const abZh = ABILITY_ZH_MAP[abEn] || abEn;
+
+    if (cmd === '-fail') {
       const targetSide = parts[2]?.startsWith('p1') ? 'lead' : 'wild';
-      const msgZh = abEn === 'Disguise'
-        ? `🎭 ${targetSide === 'lead' ? leadSp.zh : wildSp.zh} 的「画皮」挡下了攻击！`
-        : `${targetSide === 'lead' ? leadSp.zh : wildSp.zh} 的「${abZh}」发动！`;
-      const msgEn = abEn === 'Disguise'
-        ? `🎭 ${targetSide === 'lead' ? leadSp.en : wildSp.en}'s Disguise served as a decoy!`
-        : `${targetSide === 'lead' ? leadSp.en : wildSp.en}'s ${abEn} activated!`;
-      abilityEvents.push({ side: targetSide, abilityEn: abEn, abilityZh: abZh, textZh: msgZh, textEn: msgEn });
-      if (curAction) {
-        curAction.abilityNoteZh = msgZh;
-        curAction.abilityNoteEn = msgEn;
+      const reason = parts[3] || '';
+      const fromPart = parts.slice(4).join('|');
+      if (reason === 'unboost') {
+        const fromAbMatch = fromPart.match(/ability:\s*([^|\[]+)/i);
+        if (fromAbMatch) {
+          const abEn = fromAbMatch[1].trim();
+          const abZh = ABILITY_ZH_MAP[abEn] || abEn;
+          const textZh = `${nameZh(targetSide)} 的特性「${abZh}」阻止了能力下降！`;
+          const textEn = `${nameEn(targetSide)}'s ${abEn} prevented its stats from being lowered!`;
+          abilityEvents.push({ side: targetSide, abilityEn: abEn, abilityZh: abZh, textZh, textEn });
+          if (curAction) {
+            curAction.abilityTrigger = { side: targetSide, abilityEn: abEn, abilityZh: abZh, textZh, textEn };
+            curAction.abilityNoteZh = textZh;
+            curAction.abilityNoteEn = textEn;
+          }
+        }
+      } else if (curAction) {
+        curAction.failed = true;
       }
       continue;
     }
+
+    if (cmd === '-activate') {
+      const targetSide = parts[2]?.startsWith('p1') ? 'lead' : 'wild';
+      const detail = parts[3] || '';
+      if (detail === 'confusion') {
+        pendingConfusionSide = targetSide;
+        continue;
+      }
+      if (detail.includes('ability:')) {
+        const abEn = detail.replace(/.*ability:\s*/i, '').trim();
+        const abZh = ABILITY_ZH_MAP[abEn] || abEn;
+        lastAbilityActivated = abEn;
+        const msgZh = abEn === 'Disguise'
+          ? `🎭 ${nameZh(targetSide)} 的「画皮」挡下了攻击！`
+          : `${nameZh(targetSide)} 的特性「${abZh}」发动！`;
+        const msgEn = abEn === 'Disguise'
+          ? `🎭 ${nameEn(targetSide)}'s Disguise served as a decoy!`
+          : `${nameEn(targetSide)}'s ${abEn} activated!`;
+        abilityEvents.push({ side: targetSide, abilityEn: abEn, abilityZh: abZh, textZh: msgZh, textEn: msgEn });
+        if (curAction && !inResidual) {
+          curAction.abilityTrigger = {
+            ...(curAction.abilityTrigger || {}),
+            side: targetSide,
+            abilityEn: abEn,
+            abilityZh: abZh,
+            textZh: msgZh,
+            textEn: msgEn,
+          };
+          curAction.abilityNoteZh = msgZh;
+          curAction.abilityNoteEn = msgEn;
+        }
+      }
+      continue;
+    }
+
+    if (cmd === '-ability') {
+      const targetSide = parts[2]?.startsWith('p1') ? 'lead' : 'wild';
+      const abEn = parts[3] || '';
+      const fromPart = parts.find((p) => p.startsWith('[from]')) || '';
+      const isTrace = fromPart.includes('ability: Trace');
+      const abZh = ABILITY_ZH_MAP[abEn] || abEn;
+      lastAbilityActivated = abEn;
+
+      const textZh = isTrace
+        ? `${nameZh(targetSide)} 的特性「复制」复制了「${abZh}」！`
+        : abEn === 'Lightning Rod'
+          ? `${nameZh(targetSide)} 的特性「避雷针」吸收了电属性攻击！`
+          : abEn === 'Speed Boost'
+            ? `${nameZh(targetSide)} 的特性「加速」提升了速度！`
+            : `${nameZh(targetSide)} 的特性「${abZh}」发动！`;
+      const textEn = isTrace
+        ? `${nameEn(targetSide)}'s Trace copied ${abEn}!`
+        : abEn === 'Lightning Rod'
+          ? `${nameEn(targetSide)}'s Lightning Rod absorbed the Electric move!`
+          : abEn === 'Speed Boost'
+            ? `${nameEn(targetSide)}'s Speed Boost raised its Speed!`
+            : `${nameEn(targetSide)}'s ${abEn} activated!`;
+
+      abilityEvents.push({
+        side: targetSide,
+        abilityEn: isTrace ? 'Trace' : abEn,
+        abilityZh: isTrace ? '复制' : abZh,
+        copiedAbilityEn: isTrace ? abEn : undefined,
+        textZh,
+        textEn,
+      });
+
+      if (curAction && !inResidual) {
+        if (abEn === 'Lightning Rod' && targetSide !== curAction.side) {
+          curAction.eff = 0;
+          curAction.damage = 0;
+          curAction.abilityTrigger = { side: targetSide, abilityEn: abEn, abilityZh: abZh, immune: true, textZh, textEn };
+          curAction.abilityNoteZh = textZh;
+          curAction.abilityNoteEn = textEn;
+        } else if (!curAction.abilityTrigger) {
+          curAction.abilityTrigger = { side: targetSide, abilityEn: abEn, abilityZh: abZh, textZh, textEn };
+        }
+      } else if (inResidual) {
+        statusTicks.push({
+          side: targetSide,
+          status: 'ABILITY',
+          abilityEn: abEn,
+          abilityZh: abZh,
+          damage: 0,
+          hpAfter: targetSide === 'lead' ? leadHpTrack : wildHpTrack,
+          maxHp: maxHpOf(targetSide),
+          subjectZh: nameZh(targetSide),
+          subjectEn: nameEn(targetSide),
+          labelZh: textZh,
+          labelEn: textEn,
+        });
+      }
+      continue;
+    }
+
+    if (cmd === '-transform') {
+      const targetSide = parts[2]?.startsWith('p1') ? 'lead' : 'wild';
+      const intoSide = parts[3]?.startsWith('p1') ? 'lead' : 'wild';
+      const from = parts[4] || '';
+      const isImposter = from.includes('ability: Imposter');
+      const textZh = isImposter
+        ? `${nameZh(targetSide)} 的特性「变身者」发动，变身成了 ${nameZh(intoSide)}！`
+        : `${nameZh(targetSide)} 变身成了 ${nameZh(intoSide)}！`;
+      const textEn = isImposter
+        ? `${nameEn(targetSide)}'s Imposter transformed it into ${nameEn(intoSide)}!`
+        : `${nameEn(targetSide)} transformed into ${nameEn(intoSide)}!`;
+      if (isImposter) {
+        abilityEvents.push({ side: targetSide, abilityEn: 'Imposter', abilityZh: '变身者', textZh, textEn });
+      }
+      if (curAction && !inResidual) {
+        curAction.abilityNoteZh = textZh;
+        curAction.abilityNoteEn = textEn;
+        curAction.abilityTrigger = { side: targetSide, abilityEn: isImposter ? 'Imposter' : 'Transform', abilityZh: isImposter ? '变身者' : '变身', textZh, textEn };
+      }
+      continue;
+    }
+
+    if (cmd === '-start') {
+      const targetSide = parts[2]?.startsWith('p1') ? 'lead' : 'wild';
+      const effect = parts[3] || '';
+      const detail = parts[4] || '';
+      if (effect === 'ability: Flash Fire') {
+        const textZh = `${nameZh(targetSide)} 的特性「引火」吸收了火焰，火属性招式威力提升！`;
+        const textEn = `${nameEn(targetSide)}'s Flash Fire absorbed the fire and boosted its Fire moves!`;
+        abilityEvents.push({ side: targetSide, abilityEn: 'Flash Fire', abilityZh: '引火', textZh, textEn });
+        if (curAction && targetSide !== curAction.side) {
+          curAction.eff = 0;
+          curAction.damage = 0;
+          curAction.abilityTrigger = { side: targetSide, abilityEn: 'Flash Fire', abilityZh: '引火', immune: true, textZh, textEn };
+          curAction.abilityNoteZh = textZh;
+          curAction.abilityNoteEn = textEn;
+        }
+      } else if (effect === 'typechange') {
+        const textZh = `${nameZh(targetSide)} 的特性「变幻自如」将属性变成了 ${detail}！`;
+        const textEn = `${nameEn(targetSide)}'s Protean changed its type to ${detail}!`;
+        abilityEvents.push({ side: targetSide, abilityEn: 'Protean', abilityZh: '变幻自如', textZh, textEn });
+        if (curAction && !curAction.abilityTrigger) {
+          curAction.abilityTrigger = { side: targetSide, abilityEn: 'Protean', abilityZh: '变幻自如', newType: detail, textZh, textEn };
+        }
+      } else if (effect === 'Disable') {
+        const defenderSide = targetSide === 'lead' ? 'wild' : 'lead';
+        const disMv = getMoveBySimName(detail);
+        const textZh = `${nameZh(defenderSide)} 的「诅咒之躯」封住了 ${nameZh(targetSide)} 的${disMv.zh}！`;
+        const textEn = `${nameEn(defenderSide)}'s Cursed Body disabled ${nameEn(targetSide)}'s ${disMv.en}!`;
+        abilityEvents.push({ side: defenderSide, abilityEn: 'Cursed Body', abilityZh: '诅咒之躯', textZh, textEn });
+        if (curAction) {
+          curAction.contactAbility = {
+            side: defenderSide,
+            abilityEn: 'Cursed Body',
+            abilityZh: '诅咒之躯',
+            disabledMove: disMv.id,
+            textZh,
+            textEn,
+          };
+        }
+      } else if (effect === 'confusion') {
+        const isFatigue = parts.includes('[fatigue]');
+        const textZh = isFatigue ? `${nameZh(targetSide)} 因疲劳陷入了混乱！` : `${nameZh(targetSide)} 陷入了混乱！`;
+        const textEn = isFatigue ? `${nameEn(targetSide)} became confused due to fatigue!` : `${nameEn(targetSide)} became confused!`;
+        if (curAction) {
+          if (isFatigue || targetSide === curAction.side) curAction.selfConfused = true;
+          else curAction.inflictedConfusion = true;
+          curAction.boostNotesZh.push(textZh);
+          curAction.boostNotesEn.push(textEn);
+        }
+      }
+      continue;
+    }
+
+    if (cmd === '-end') {
+      const targetSide = parts[2]?.startsWith('p1') ? 'lead' : 'wild';
+      const effect = parts[3] || '';
+      if (effect === 'confusion') {
+        pendingCure[targetSide] = {
+          ...(pendingCure[targetSide] || {}),
+          snappedOutOfConfusion: true,
+          curedZh: `${nameZh(targetSide)} 的混乱解除了！`,
+          curedEn: `${nameEn(targetSide)} snapped out of confusion!`,
+        };
+      }
+      continue;
+    }
+
     if (cmd === '-enditem' && parts[3]) {
       const targetSide = parts[2]?.startsWith('p1') ? 'lead' : 'wild';
       const itName = parts[3];
       const msgZh = itName === 'Focus Sash'
-        ? `🎀 ${targetSide === 'lead' ? leadSp.zh : wildSp.zh} 靠「气势披带」死撑住了 1 HP！`
-        : `🍊 ${targetSide === 'lead' ? leadSp.zh : wildSp.zh} 消耗了 ${itName}！`;
+        ? `🎀 ${nameZh(targetSide)} 靠「气势披带」死撑住了 1 HP！`
+        : `🍊 ${nameZh(targetSide)} 消耗了 ${itName}！`;
       const msgEn = itName === 'Focus Sash'
-        ? `🎀 ${targetSide === 'lead' ? leadSp.en : wildSp.en} hung on using its Focus Sash!`
-        : `🍊 ${targetSide === 'lead' ? leadSp.en : wildSp.en} used ${itName}!`;
+        ? `🎀 ${nameEn(targetSide)} hung on using its Focus Sash!`
+        : `🍊 ${nameEn(targetSide)} used ${itName}!`;
       itemEvents.push({ side: targetSide, item: itName, textZh: msgZh, textEn: msgEn });
       if (curAction && itName === 'Focus Sash') curAction.heldAt1 = true;
       continue;
     }
+
     if ((cmd === '-boost' || cmd === '-unboost') && parts[3]) {
       const targetSide = parts[2]?.startsWith('p1') ? 'lead' : 'wild';
       const stat = parts[3];
       const amt = Number(parts[4]) || 1;
       const sign = cmd === '-boost' ? '+' : '-';
-      const noteZh = `${targetSide === 'lead' ? leadSp.zh : wildSp.zh} ${STAT_ZH[stat] || stat}${sign}${amt}`;
-      const noteEn = `${targetSide === 'lead' ? leadSp.en : wildSp.en} ${STAT_EN[stat] || stat}${sign}${amt}`;
-      if (curAction) {
+      const noteZh = `${nameZh(targetSide)} ${STAT_ZH[stat] || stat}${sign}${amt}`;
+      const noteEn = `${nameEn(targetSide)} ${STAT_EN[stat] || stat}${sign}${amt}`;
+      if (curAction && !inResidual) {
         curAction.boostNotesZh.push(noteZh);
         curAction.boostNotesEn.push(noteEn);
+      } else if (inResidual) {
+        const lastTick = statusTicks[statusTicks.length - 1];
+        if (lastTick && lastTick.status === 'ABILITY' && lastTick.side === targetSide) {
+          lastTick.boostNoteZh = noteZh;
+          lastTick.boostNoteEn = noteEn;
+        } else {
+          statusTicks.push({
+            side: targetSide,
+            status: 'BOOST',
+            damage: 0,
+            hpAfter: targetSide === 'lead' ? leadHpTrack : wildHpTrack,
+            maxHp: maxHpOf(targetSide),
+            subjectZh: nameZh(targetSide),
+            subjectEn: nameEn(targetSide),
+            labelZh: noteZh,
+            labelEn: noteEn,
+          });
+        }
       }
       continue;
     }
+
     if (cmd === '-status' && parts[3]) {
+      const targetSide = parts[2]?.startsWith('p1') ? 'lead' : 'wild';
       const st = STATUS_FROM_SIM[parts[3]] || null;
-      if (curAction && st) curAction.inflictedStatus = st;
+      const from = parts[4] || '';
+      if (st) {
+        if (targetSide === 'lead') leadStatusTrack = st;
+        else wildStatusTrack = st;
+      }
+      if (curAction && st && !inResidual) {
+        if (targetSide !== curAction.side) {
+          // Inflicted on the defender!
+          curAction.inflictedStatus = st;
+        } else {
+          // Inflicted on the attacker (e.g. Flame Body, Static, Synchronize bounce-back)!
+          curAction.attackerInflictedStatus = st;
+          const fromAbMatch = from.match(/ability:\s*([^|\[]+)/i);
+          const abEn = fromAbMatch ? fromAbMatch[1].trim() : (lastAbilityActivated || 'Contact');
+          const abZh = ABILITY_ZH_MAP[abEn] || abEn;
+          const defenderSide = targetSide === 'lead' ? 'wild' : 'lead';
+          const textZh = `对方特性「${abZh}」发动！${nameZh(targetSide)} 陷入了${STATUS_ZH_LABEL[st] || st}！`;
+          const textEn = `${nameEn(defenderSide)}'s ${abEn} activated! ${nameEn(targetSide)} was ${STATUS_EN_LABEL[st] || st}!`;
+          curAction.contactAbility = {
+            side: defenderSide,
+            abilityEn: abEn,
+            abilityZh: abZh,
+            status: st,
+            textZh,
+            textEn,
+          };
+          abilityEvents.push({ side: defenderSide, abilityEn: abEn, abilityZh: abZh, textZh, textEn });
+        }
+      }
       continue;
     }
+
     if (cmd === '-damage') {
-      // Deduplicate split pair (Showdown logs private then public line right after |split|)
-      if (i > 0 && turnLines[i - 1].startsWith('|-damage|') && turnLines[i - 1].split('|')[2] === parts[2]) continue;
       const targetSide = parts[2]?.startsWith('p1') ? 'lead' : 'wild';
       const from = parts[4] || '';
-      const parsed = parseHpToken(parts[3], targetSide === 'lead' ? leadMaxHp : wildMaxHp);
+      const parsed = parseHpToken(parts[3], maxHpOf(targetSide));
       const prevHp = targetSide === 'lead' ? leadHpTrack : wildHpTrack;
-      let newHp = parsed.hp;
-
-      // Respect Hold Back (1-HP safe catch toggle) on wild damage!
-      if (holdBack && targetSide === 'wild' && newHp < 1) {
-        newHp = 1;
-        p2.hp = 1;
-        p2.fainted = false;
-        if (curAction) curAction.heldAt1 = true;
-      }
-
+      const newHp = parsed.hp;
       const dmg = Math.max(0, prevHp - newHp);
+
       if (targetSide === 'lead') leadHpTrack = newHp;
       else wildHpTrack = newHp;
 
-      if (from.includes('[from] brn') || from.includes('[from] psn') || from.includes('[from] Sandstorm') || from.includes('[from] item: Life Orb') || from.includes('[from] Recoil') || from.includes('[from] ability: Rough Skin')) {
-        const tag = from.includes('brn') ? 'BRN' : from.includes('psn') ? 'PSN' : from.includes('Life Orb') ? 'ORB' : from.includes('Rough Skin') ? 'ROUGH' : from.includes('Recoil') ? 'RECOIL' : 'SAND';
-        if (dmg > 0) {
-          statusTicks.push({ side: targetSide, status: tag, damage: dmg, hpAfter: newHp, maxHp: targetSide === 'lead' ? leadMaxHp : wildMaxHp });
+      // 1. Confusion self-hit -> dedicated selfHit action!
+      if (from.includes('[from] confusion') || (pendingConfusionSide === targetSide && from.includes('confusion'))) {
+        commitCurAction();
+        hasStartedAction = true;
+        inResidual = false;
+        pendingConfusionSide = null;
+        actions.push({
+          side: targetSide,
+          selfHit: true,
+          selfHitReason: 'confusion',
+          selfHitZh: '在混乱中攻击了自己！',
+          selfHitEn: 'hurt itself in its confusion!',
+          move: getMove('tackle'),
+          priority: 0,
+          damage: dmg,
+          hitCount: 1,
+          eff: 1,
+          crit: false,
+          missed: false,
+          failed: false,
+          hpBefore: prevHp,
+          hpAfter: newHp,
+          maxHp: maxHpOf(targetSide),
+          heldAt1: false,
+          inflictedStatus: null,
+          attackerInflictedStatus: null,
+          contactAbility: null,
+          abilityTrigger: null,
+          drainHeal: 0,
+          attackerHpAfter: null,
+          attackerMaxHp: null,
+          healAmount: 0,
+          healMaxHp: null,
+          boostNotesZh: [],
+          boostNotesEn: [],
+          abilityNoteZh: '',
+          abilityNoteEn: '',
+        });
+        continue;
+      }
+
+      // 2. Gen 9 Disguise bust chip (1/8 HP)
+      if (from.includes('pokemon: Mimikyu-Busted')) {
+        const labelZh = '🎭 画皮破损';
+        const labelEn = '🎭 Disguise busted';
+        if (curAction) {
+          curAction.disguiseBustDamage = dmg;
+          curAction.hpAfter = newHp;
+          curAction.abilityTrigger = {
+            ...(curAction.abilityTrigger || {}),
+            side: targetSide,
+            abilityEn: 'Disguise',
+            abilityZh: '画皮',
+            busted: true,
+            bustDamage: dmg,
+            hpAfter: newHp,
+            maxHp: maxHpOf(targetSide),
+            textZh: `🎭 ${nameZh(targetSide)} 的画皮破损了！`,
+            textEn: `🎭 ${nameEn(targetSide)}'s Disguise was busted!`,
+          };
         }
-      } else if (curAction && ((curAction.side === 'lead' && targetSide === 'wild') || (curAction.side === 'wild' && targetSide === 'lead'))) {
+        if (dmg > 0) {
+          statusTicks.push({
+            side: targetSide,
+            status: 'DISGUISE',
+            damage: dmg,
+            hpAfter: newHp,
+            maxHp: maxHpOf(targetSide),
+            subjectZh: nameZh(targetSide),
+            subjectEn: nameEn(targetSide),
+            labelZh,
+            labelEn,
+          });
+        }
+        continue;
+      }
+
+      // 3. Contact recoil (Rough Skin) during curAction -> attach directly to curAction.contactAbility
+      if (from.includes('ability: Rough Skin') && curAction && !inResidual) {
+        const defenderSide = targetSide === 'lead' ? 'wild' : 'lead';
+        const textZh = `${nameZh(defenderSide)} 的「粗糙皮肤」划伤了 ${nameZh(targetSide)} (-${dmg} HP)！`;
+        const textEn = `${nameEn(defenderSide)}'s Rough Skin hurt ${nameEn(targetSide)} (-${dmg} HP)!`;
+        curAction.contactAbility = {
+          side: defenderSide,
+          abilityEn: 'Rough Skin',
+          abilityZh: '粗糙皮肤',
+          recoilDamage: dmg,
+          attackerHpAfter: newHp,
+          attackerMaxHp: maxHpOf(targetSide),
+          textZh,
+          textEn,
+        };
+        abilityEvents.push({ side: defenderSide, abilityEn: 'Rough Skin', abilityZh: '粗糙皮肤', textZh, textEn });
+        continue;
+      }
+
+      // 4. Residual / Life Orb / Recoil damage -> statusTicks with explicit subjectZh / subjectEn
+      if (
+        from.includes('[from] brn') ||
+        from.includes('[from] psn') ||
+        from.includes('[from] Sandstorm') ||
+        from.includes('[from] item: Life Orb') ||
+        from.includes('[from] Recoil') ||
+        from.includes('[from] ability: Rough Skin')
+      ) {
+        const curSt = targetSide === 'lead' ? leadStatusTrack : wildStatusTrack;
+        const tag = from.includes('[from] brn')
+          ? 'BRN'
+          : from.includes('[from] psn')
+            ? (curSt === 'TOX' ? 'TOX' : 'PSN')
+            : from.includes('Life Orb')
+              ? 'ORB'
+              : from.includes('Rough Skin')
+                ? 'ROUGH'
+                : from.includes('Recoil')
+                  ? 'RECOIL'
+                  : 'SAND';
+        if (dmg > 0) {
+          statusTicks.push({
+            side: targetSide,
+            status: tag,
+            damage: dmg,
+            hpAfter: newHp,
+            maxHp: maxHpOf(targetSide),
+            subjectZh: nameZh(targetSide),
+            subjectEn: nameEn(targetSide),
+          });
+        }
+        continue;
+      }
+
+      // 5. Normal move damage onto defender
+      if (curAction && !inResidual && targetSide !== curAction.side) {
         curAction.damage += dmg;
         curAction.hpAfter = newHp;
+        if (dmg > 0 || newHp < prevHp) {
+          curAction.hitCount += 1;
+        }
       }
       continue;
     }
+
     if (cmd === '-heal') {
-      if (i > 0 && turnLines[i - 1].startsWith('|-heal|') && turnLines[i - 1].split('|')[2] === parts[2]) continue;
       const targetSide = parts[2]?.startsWith('p1') ? 'lead' : 'wild';
       const from = parts[4] || '';
-      const parsed = parseHpToken(parts[3], targetSide === 'lead' ? leadMaxHp : wildMaxHp);
+      const parsed = parseHpToken(parts[3], maxHpOf(targetSide));
       const prevHp = targetSide === 'lead' ? leadHpTrack : wildHpTrack;
       const gained = Math.max(0, parsed.hp - prevHp);
+
       if (targetSide === 'lead') leadHpTrack = parsed.hp;
       else wildHpTrack = parsed.hp;
+
+      // 1. Drain heal (Draining Kiss, Giga Drain, etc.) — NEVER overwrite curAction.hpAfter (defender's HP)!
+      if (from.includes('[from] drain')) {
+        if (curAction) {
+          curAction.drainHeal = (curAction.drainHeal || 0) + gained;
+          curAction.attackerHpAfter = parsed.hp;
+          curAction.attackerMaxHp = maxHpOf(targetSide);
+        }
+        continue;
+      }
+
+      // 2. Water Absorb / Volt Absorb
+      if (from.includes('ability: Water Absorb') || from.includes('ability: Volt Absorb')) {
+        const abEn = from.includes('Water Absorb') ? 'Water Absorb' : 'Volt Absorb';
+        const abZh = ABILITY_ZH_MAP[abEn] || abEn;
+        const textZh = `${nameZh(targetSide)} 的特性「${abZh}」吸收了攻击，回复 +${gained} HP！`;
+        const textEn = `${nameEn(targetSide)}'s ${abEn} absorbed the move (+${gained} HP)!`;
+        abilityEvents.push({ side: targetSide, abilityEn: abEn, abilityZh: abZh, textZh, textEn });
+        if (curAction) {
+          curAction.eff = 0;
+          curAction.damage = 0;
+          curAction.abilityTrigger = {
+            side: targetSide,
+            abilityEn: abEn,
+            abilityZh: abZh,
+            healAmount: gained,
+            targetHpAfter: parsed.hp,
+            targetMaxHp: maxHpOf(targetSide),
+            immune: true,
+            textZh,
+            textEn,
+          };
+          curAction.abilityNoteZh = textZh;
+          curAction.abilityNoteEn = textEn;
+        }
+        continue;
+      }
+
+      // 3. Leftovers / Sitrus Berry
       if (from.includes('item: Leftovers') || from.includes('item: Sitrus Berry')) {
         const itLabelZh = from.includes('Leftovers') ? '🍎 吃剩的东西' : '🍊 文柚果';
         const itLabelEn = from.includes('Leftovers') ? '🍎 Leftovers' : '🍊 Sitrus Berry';
@@ -455,47 +1351,100 @@ function simulateTurn({ lead, leadSp, leadMoves, leadMoveId, wild, wildSp, wildM
             side: targetSide,
             item: from,
             hpAfter: parsed.hp,
-            maxHp: targetSide === 'lead' ? leadMaxHp : wildMaxHp,
-            textZh: `${itLabelZh} 回复了 +${gained} HP！`,
-            textEn: `${itLabelEn} restored +${gained} HP!`,
+            maxHp: maxHpOf(targetSide),
+            textZh: `${nameZh(targetSide)} 的 ${itLabelZh} 回复了 +${gained} HP！`,
+            textEn: `${nameEn(targetSide)}'s ${itLabelEn} restored +${gained} HP!`,
           });
           statusTicks.push({
             side: targetSide,
             status: 'HEAL',
             damage: -gained,
             hpAfter: parsed.hp,
-            maxHp: targetSide === 'lead' ? leadMaxHp : wildMaxHp,
+            maxHp: maxHpOf(targetSide),
+            subjectZh: nameZh(targetSide),
+            subjectEn: nameEn(targetSide),
             labelZh: itLabelZh,
             labelEn: itLabelEn,
           });
         }
-      } else if (curAction && curAction.side === targetSide) {
+        continue;
+      }
+
+      // 4. Pure self-heal move (Recover, etc.)
+      if (curAction && !inResidual && curAction.side === targetSide) {
         curAction.healAmount += gained;
         curAction.hpAfter = parsed.hp;
+        curAction.healMaxHp = maxHpOf(targetSide);
+        curAction.maxHp = maxHpOf(targetSide);
+      }
+      continue;
+    }
+
+    if (cmd === '-weather') {
+      const wRaw = parts[2] || '';
+      if (wRaw === 'none') {
+        weatherEnded = prevWeatherId || 'Weather';
+        const wEnd = WEATHER_END_TEXT[weatherEnded] || { zh: '天气恢复了正常。', en: 'The weather returned to normal.' };
+        statusTicks.push({
+          side: 'field',
+          status: 'WEATHER_END',
+          weatherEnded,
+          damage: 0,
+          hpAfter: 0,
+          maxHp: 0,
+          labelZh: wEnd.zh,
+          labelEn: wEnd.en,
+        });
       }
       continue;
     }
   }
+
   commitCurAction();
 
-  // Final authoritative state from @pkmn/sim (respecting Hold Back 1-HP cap!)
+  return {
+    actions,
+    statusTicks,
+    abilityEvents,
+    itemEvents,
+    weatherEnded,
+  };
+}
+
+function buildTurnResult(battle, parsed, ctx) {
+  const { lead, leadSp, wildSp, leadStartHp, wildStartHp, holdBack } = ctx;
+  const p1 = battle.p1.active[0];
+  const p2 = battle.p2.active[0];
+  const leadMaxHp = p1.maxhp;
+  const wildMaxHp = p2.maxhp;
+
   const finalLeadHp = Math.max(0, Math.min(leadMaxHp, p1.fainted ? 0 : p1.hp));
   let finalWildHp = Math.max(0, Math.min(wildMaxHp, p2.fainted ? 0 : p2.hp));
-  if (holdBack && finalWildHp < 1) finalWildHp = 1;
+  if (holdBack && finalWildHp < 1) {
+    finalWildHp = 1;
+    p2.hp = 1;
+    p2.fainted = false;
+  }
 
-  const weatherId = battle.field.weather ? (
-    battle.field.weather === 'raindance' ? 'RainDance'
-      : battle.field.weather === 'sunnyday' ? 'SunnyDay'
-        : battle.field.weather === 'sandstorm' ? 'Sandstorm'
-          : battle.field.weather === 'snow' ? 'Snow' : null
-  ) : null;
+  const weatherId = weatherIdFromSim(battle.field.weather);
+  const weatherTurns = weatherId ? (battle.field.weatherState?.duration || 0) : 0;
+  const leadHadItem = Boolean(resolveHeldItemName(lead?.heldItem));
+  const leadItemConsumed = leadHadItem && !p1.item;
+  const { lockedMoveId, disabledMoveIds, ppByMoveId } = extractPostTurnMoveState(battle);
 
+  // Clear battle.log before toJSON() so serialized simState stays flat ~10-13 KB forever!
+  battle.log = [];
+  const simState = battle.toJSON();
+
+  const actions = parsed.actions;
   const playerFirst = actions.length > 0 ? actions[0].side === 'lead' : true;
+  const leadNameZh = lead.nickname || leadSp.zh;
+  const leadNameEn = lead.nickname || leadSp.en;
   const speedReasonZh = playerFirst
-    ? `${leadSp.zh} 先手出招！(特性: ${leadSp.ability.zh})`
+    ? `${leadNameZh} 先手出招！(特性: ${leadSp.ability.zh})`
     : `野生 ${wildSp.zh} 先手出招！`;
   const speedReasonEn = playerFirst
-    ? `${leadSp.en} moved first! (${cleanAbilityEn(leadSp)})`
+    ? `${leadNameEn} moved first! (${cleanAbilityEn(leadSp)})`
     : `Wild ${wildSp.en} moved first!`;
 
   return {
@@ -515,18 +1464,194 @@ function simulateTurn({ lead, leadSp, leadMoves, leadMoveId, wild, wildSp, wildM
     wildBoosts: { atk: p2.boosts.atk, def: p2.boosts.def, spa: p2.boosts.spa, spd: p2.boosts.spd, spe: p2.boosts.spe },
     weather: weatherId,
     weatherInfo: weatherId ? WEATHER_LABELS[weatherId] : null,
+    weatherTurns,
+    weatherEnded: parsed.weatherEnded || null,
     leadDisguiseBroken: p1.species.id === 'mimikyubusted',
     wildDisguiseBroken: p2.species.id === 'mimikyubusted',
-    actions,
-    statusTicks,
-    abilityEvents,
-    itemEvents,
+    leadItemConsumed,
+    lockedMoveId,
+    disabledMoveIds,
+    ppByMoveId,
+    actions: parsed.actions,
+    statusTicks: parsed.statusTicks,
+    abilityEvents: parsed.abilityEvents,
+    itemEvents: parsed.itemEvents,
+    simState,
   };
+}
+
+function simulateTurn({ party = null, lead, leadSp, leadMoves, leadMoveId, wild, wildSp, wildMoves, wildMoveId, holdBack = false, activeBattle = null }) {
+  if (!sim || !sim.Battle) return null;
+
+  const { battle, initAbilityEvents } = getOrInitBattle({
+    party,
+    lead,
+    leadSp,
+    leadMoves,
+    wild,
+    wildSp,
+    wildMoves,
+    activeBattle,
+  });
+
+  const p1 = battle.p1.active[0];
+  const p2 = battle.p2.active[0];
+  const leadStartHp = p1.hp;
+  const wildStartHp = p2.hp;
+  const leadStartStatus = STATUS_FROM_SIM[p1.status] || null;
+  const wildStartStatus = STATUS_FROM_SIM[p2.status] || null;
+  const prevWeatherId = weatherIdFromSim(battle.field.weather);
+
+  const p1Choice = resolveMoveChoice(battle.p1, leadMoves, leadMoveId);
+  const p2Choice = resolveMoveChoice(battle.p2, wildMoves, wildMoveId);
+
+  let holdBackTriggered = false;
+  const origSpreadDamage = battle.spreadDamage;
+  const logStart = battle.log.length;
+
+  if (holdBack && typeof origSpreadDamage === 'function') {
+    battle.spreadDamage = function (damage, targetArray, source, effect, instafaint) {
+      const targets = targetArray || [];
+      const wildActive = battle.p2?.active?.[0];
+      if (Array.isArray(damage)) {
+        for (let i = 0; i < damage.length; i++) {
+          const t = targets[i];
+          if (t && t === wildActive && typeof damage[i] === 'number' && t.hp >= 1 && damage[i] >= t.hp) {
+            damage[i] = Math.max(0, t.hp - 1);
+            holdBackTriggered = true;
+          }
+        }
+      }
+      return origSpreadDamage.call(this, damage, targetArray, source, effect, instafaint);
+    };
+  }
+
+  try {
+    battle.makeChoices(p1Choice, p2Choice);
+  } finally {
+    if (holdBack && typeof origSpreadDamage === 'function') {
+      battle.spreadDamage = origSpreadDamage;
+    }
+  }
+
+  const turnLines = battle.log.slice(logStart);
+  const parsed = parseTurnLog(turnLines, {
+    leadSp,
+    wildSp,
+    leadNameZh: lead.nickname || leadSp.zh,
+    leadNameEn: lead.nickname || leadSp.en,
+    wildNameZh: wildSp.zh,
+    wildNameEn: wildSp.en,
+    leadStartHp,
+    wildStartHp,
+    leadMaxHp: p1.maxhp,
+    wildMaxHp: p2.maxhp,
+    leadStartStatus,
+    wildStartStatus,
+    prevWeatherId,
+    leadMoveId,
+    wildMoveId,
+    holdBackTriggered,
+    initAbilityEvents,
+  });
+
+  return buildTurnResult(battle, parsed, {
+    lead,
+    leadSp,
+    wildSp,
+    leadStartHp,
+    wildStartHp,
+    holdBack,
+  });
+}
+
+function simulateWildCounterattack({ party = null, lead, leadSp, leadMoves, wild, wildSp, wildMoves, wildMoveId, activeBattle = null, bagEffect = null }) {
+  if (!sim || !sim.Battle) return null;
+
+  const { battle, initAbilityEvents } = getOrInitBattle({
+    party,
+    lead,
+    leadSp,
+    leadMoves,
+    wild,
+    wildSp,
+    wildMoves,
+    activeBattle,
+  });
+
+  // Apply bagEffect (Potion / Full Restore / Revive) directly onto the matching sim Pokémon!
+  if (bagEffect && bagEffect.uid) {
+    const targetSimMon = battle.p1.pokemon.find((p) => p?.m?.uid === bagEffect.uid);
+    if (targetSimMon) {
+      if (bagEffect.type === 'revive') {
+        targetSimMon.fainted = false;
+        const targetHp = bagEffect.hpAfter ?? Math.max(1, Math.round(targetSimMon.maxhp * 0.5));
+        targetSimMon.hp = Math.max(1, Math.min(targetSimMon.maxhp, Math.round(targetHp)));
+        applyStatusToSimMon(targetSimMon, null);
+        battle.p1.pokemonLeft = battle.p1.pokemon.filter((p) => !p.fainted && p.hp > 0).length;
+      } else if (bagEffect.type === 'full_restore') {
+        targetSimMon.hp = targetSimMon.maxhp;
+        applyStatusToSimMon(targetSimMon, null);
+      } else if (bagEffect.type === 'potion') {
+        const targetHp = bagEffect.hpAfter ?? targetSimMon.maxhp;
+        targetSimMon.hp = Math.max(targetSimMon.hp, Math.min(targetSimMon.maxhp, Math.round(targetHp)));
+      }
+    }
+  }
+
+  const p1 = battle.p1.active[0];
+  const p2 = battle.p2.active[0];
+  const leadStartHp = p1.hp;
+  const wildStartHp = p2.hp;
+  const leadStartStatus = STATUS_FROM_SIM[p1.status] || null;
+  const wildStartStatus = STATUS_FROM_SIM[p2.status] || null;
+  const prevWeatherId = weatherIdFromSim(battle.field.weather);
+
+  const p2Choice = resolveMoveChoice(battle.p2, wildMoves, wildMoveId);
+  const logStart = battle.log.length;
+
+  battle.p1.clearChoice();
+  battle.p1.choice.actions.push({ choice: 'pass' });
+  battle.p2.choose(p2Choice);
+  battle.commitChoices();
+
+  const turnLines = battle.log.slice(logStart);
+  const parsed = parseTurnLog(turnLines, {
+    leadSp,
+    wildSp,
+    leadNameZh: lead.nickname || leadSp.zh,
+    leadNameEn: lead.nickname || leadSp.en,
+    wildNameZh: wildSp.zh,
+    wildNameEn: wildSp.en,
+    leadStartHp,
+    wildStartHp,
+    leadMaxHp: p1.maxhp,
+    wildMaxHp: p2.maxhp,
+    leadStartStatus,
+    wildStartStatus,
+    prevWeatherId,
+    leadMoveId: null,
+    wildMoveId,
+    holdBackTriggered: false,
+    initAbilityEvents,
+  });
+
+  return buildTurnResult(battle, parsed, {
+    lead,
+    leadSp,
+    wildSp,
+    leadStartHp,
+    wildStartHp,
+    holdBack: false,
+  });
 }
 
 module.exports = {
   isAvailable: Boolean(sim && sim.Battle),
   ABILITY_ZH_MAP,
   WEATHER_LABELS,
+  STATUS_TO_SIM,
+  STATUS_FROM_SIM,
   simulateTurn,
+  simulateWildCounterattack,
 };

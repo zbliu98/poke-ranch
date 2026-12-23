@@ -33,9 +33,14 @@ async function buildVendors() {
   const rotFooter = `\nif (typeof module !== 'undefined' && module.exports) module.exports = RanchRot;\nif (typeof globalThis !== 'undefined') globalThis.RanchRot = RanchRot;\n`;
   fs.writeFileSync(path.join(ROOT, 'core/vendor/rot-lite.js'), rotBuilt.outputFiles[0].text + rotFooter, 'utf8');
 
-  // 2. @pkmn/sim Node bundle (only rebuild if missing or older than package.json)
+  // 2. @pkmn/sim Node bundle (rebuild if missing or older than package.json / build-ui.js)
+  // IMPORTANT: keepNames: true is REQUIRED so @pkmn/sim Battle.toJSON() / Battle.fromJSON()
+  // preserves constructor names (Battle, Field, Side, Pokemon, Species, Ability, Item, Move, Condition)!
   const simOut = path.join(ROOT, 'core/vendor/pkmn-sim.cjs');
-  const pkgMtime = fs.statSync(path.join(ROOT, 'package.json')).mtimeMs;
+  const pkgMtime = Math.max(
+    fs.statSync(path.join(ROOT, 'package.json')).mtimeMs,
+    fs.statSync(path.join(ROOT, 'build-ui.js')).mtimeMs
+  );
   if (!fs.existsSync(simOut) || fs.statSync(simOut).mtimeMs < pkgMtime) {
     await esbuild.build({
       stdin: {
@@ -45,6 +50,7 @@ async function buildVendors() {
       },
       bundle: true,
       minify: true,
+      keepNames: true,
       platform: 'node',
       format: 'cjs',
       target: ['node18'],

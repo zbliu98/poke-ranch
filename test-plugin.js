@@ -561,6 +561,171 @@ function rpc(method, params = {}) {
     assert.strictEqual(teachSingleRes.ok, true, 'Teaching bought TM must succeed');
     assert.strictEqual(learnState.bag.tm_energy_ball, 0, 'Single-use TM MUST be consumed after teaching once!');
 
+    // 12. Authentic Gen 9 Battle Fidelity Suite (Persistent @pkmn/sim, Contact vs Non-Contact, Drain, Weather, Counterattacks)
+    {
+      const sim = require('./core/vendor/pkmn-sim.cjs');
+      // 12a. All 93 moves match @pkmn/sim Gen 9 Dex on power, cat, pp, priority, contact
+      for (const [mid, mv] of Object.entries(movesData.MOVES)) {
+        const d = sim.Dex.moves.get(mv.en);
+        assert(d && d.exists, `Move ${mid} (${mv.en}) must exist in @pkmn/sim Dex`);
+        const dCat = d.category === 'Special' ? 'spec' : d.category === 'Status' ? 'status' : 'phys';
+        assert.strictEqual(mv.power, d.basePower, `${mid} basePower mismatch`);
+        assert.strictEqual(mv.cat, dCat, `${mid} category mismatch`);
+        assert.strictEqual(mv.pp, d.pp, `${mid} pp mismatch`);
+        assert.strictEqual(mv.priority || 0, d.priority || 0, `${mid} priority mismatch`);
+        assert.strictEqual(Boolean(mv.contact), Boolean(d.flags && d.flags.contact), `${mid} contact flag mismatch`);
+      }
+
+      // 12b. Non-contact Confusion (念力) vs Flame Body (Larvesta) MUST NEVER trigger burn!
+      for (let trial = 0; trial < 20; trial++) {
+        const st = core.createInitialSave(1);
+        const kirlia = core.createPokemonInstance(281, { level: 15, nature: 'modest', minIv: 20 });
+        kirlia.moves = ['confusion', 'draining_kiss'];
+        st.party = [kirlia];
+        st.wildQueue = [{
+          id: `w_larv_${trial}`, speciesId: 636, level: 25, gender: 'M', nature: 'careful',
+          ivs: { hp: 20, atk: 20, def: 20, spa: 20, spd: 20, spe: 20 },
+          moves: ['tackle'], shiny: false, fedBerry: false, weakened: false, throws: 0, zoneId: 'viridian_forest',
+        }];
+        const r = core.battleWild(st, `w_larv_${trial}`, 'weaken', 'confusion');
+        assert.strictEqual(r.ok, true);
+        assert.strictEqual(r.engine, '@pkmn/sim');
+        assert.strictEqual(kirlia.status, null, 'Non-contact Confusion MUST NEVER trigger Flame Body burn!');
+      }
+
+      // 12c. Contact Tackle vs Flame Body attributes burn to ATTACKER (contactAbility), NEVER defender!
+      let sawFlameBody = false;
+      for (let trial = 0; trial < 40 && !sawFlameBody; trial++) {
+        const st = core.createInitialSave(1);
+        const kirlia = core.createPokemonInstance(281, { level: 15, nature: 'adamant', minIv: 20 });
+        kirlia.moves = ['tackle'];
+        st.party = [kirlia];
+        st.wildQueue = [{
+          id: `w_fb_${trial}`, speciesId: 636, level: 25, gender: 'M', nature: 'careful',
+          ivs: { hp: 20, atk: 20, def: 20, spa: 20, spd: 20, spe: 20 },
+          moves: ['tackle'], shiny: false, fedBerry: false, weakened: false, throws: 0, zoneId: 'viridian_forest',
+        }];
+        const r = core.battleWild(st, `w_fb_${trial}`, 'weaken', 'tackle');
+        const leadAct = r.turnAnim.actions.find((a) => a.side === 'lead');
+        if (kirlia.status === 'BRN') {
+          sawFlameBody = true;
+          assert.strictEqual(leadAct.inflictedStatus, null, 'Flame Body must NOT mark defender as burned');
+          assert.strictEqual(leadAct.attackerInflictedStatus, 'BRN', 'Flame Body must mark attackerInflictedStatus');
+          assert(leadAct.contactAbility && leadAct.contactAbility.abilityEn === 'Flame Body', 'Flame Body must populate contactAbility');
+        }
+      }
+      assert(sawFlameBody, 'Contact Tackle vs Flame Body must trigger attacker burn within 40 trials');
+
+      // 12d. Draining Kiss keeps defender hpAfter separate from attacker drainHeal!
+      {
+        const st = core.createInitialSave(1);
+        const kirlia = core.createPokemonInstance(281, { level: 22, nature: 'modest', minIv: 20 });
+        kirlia.moves = ['draining_kiss'];
+        core.ensurePokemonHp(kirlia);
+        kirlia.hp = Math.max(5, Math.floor(kirlia.maxHp * 0.5));
+        const startHp = kirlia.hp;
+        st.party = [kirlia];
+        st.wildQueue = [{
+          id: 'w_snor_dk', speciesId: 143, level: 30, gender: 'M', nature: 'careful',
+          ivs: { hp: 20, atk: 20, def: 20, spa: 20, spd: 20, spe: 20 },
+          moves: ['splash'], shiny: false, fedBerry: false, weakened: false, throws: 0, zoneId: 'viridian_forest',
+        }];
+        const r = core.battleWild(st, 'w_snor_dk', 'weaken', 'draining_kiss');
+        const la = r.turnAnim.actions.find((a) => a.side === 'lead');
+        assert(la.damage > 0, 'Draining Kiss must deal damage');
+        assert(la.drainHeal > 0, 'Draining Kiss must record drainHeal');
+        assert(la.attackerHpAfter > startHp, 'Draining Kiss must heal attacker');
+        assert.strictEqual(la.hpAfter, r.turnAnim.wildStartHp - la.damage, 'Defender hpAfter must NOT be overwritten by attacker heal');
+      }
+
+      // 12e. Persistent 2-turn Solar Beam (charge T1 -> fire T2) & 5-turn Drought weather expiration!
+      {
+        const st = core.createInitialSave(1);
+        const venu = core.createPokemonInstance(3, { level: 35, nature: 'modest', minIv: 20 });
+        venu.moves = ['solar_beam', 'tackle'];
+        st.party = [venu];
+        st.wildQueue = [{
+          id: 'w_snor_sb', speciesId: 143, level: 55, gender: 'M', nature: 'careful',
+          ivs: { hp: 20, atk: 20, def: 20, spa: 20, spd: 20, spe: 20 },
+          moves: ['splash'], shiny: false, fedBerry: false, weakened: false, throws: 0, zoneId: 'victory_road',
+        }];
+        const sb1 = core.battleWild(st, 'w_snor_sb', 'weaken', 'solar_beam');
+        const la1 = sb1.turnAnim.actions.find((a) => a.side === 'lead');
+        assert.strictEqual(la1.charging, true, 'Solar Beam outside sun must charge on Turn 1');
+        assert.strictEqual(la1.damage, 0, 'Solar Beam charge turn deals 0 damage');
+        const sb2 = core.battleWild(st, 'w_snor_sb', 'weaken', 'solar_beam');
+        const la2 = sb2.turnAnim.actions.find((a) => a.side === 'lead');
+        assert.strictEqual(la2.charging, false, 'Solar Beam must fire on Turn 2');
+        assert(la2.damage > 20, 'Solar Beam Turn 2 must deal real damage');
+
+        // 5-turn Drought fades naturally!
+        const stSun = core.createInitialSave(1);
+        const ninetales = core.createPokemonInstance(38, { level: 40, nature: 'timid', minIv: 20 });
+        ninetales.moves = ['tackle'];
+        stSun.party = [ninetales];
+        stSun.wildQueue = [{
+          id: 'w_snor_sun', speciesId: 143, level: 55, gender: 'M', nature: 'careful',
+          ivs: { hp: 20, atk: 20, def: 20, spa: 20, spd: 20, spe: 20 },
+          moves: ['splash'], shiny: false, fedBerry: false, weakened: false, throws: 0, zoneId: 'victory_road',
+        }];
+        let endedWeather = null;
+        for (let t = 1; t <= 6; t++) {
+          const rt = core.battleWild(stSun, 'w_snor_sun', 'weaken', 'tackle');
+          if (rt.turnAnim.weatherEnded) { endedWeather = rt.turnAnim.weatherEnded; break; }
+        }
+        assert.strictEqual(endedWeather, 'SunnyDay', 'Drought Sun must expire naturally after 5 turns!');
+      }
+
+      // 12f. Levitate immune to Earthquake & Water Absorb heals from Water Gun!
+      {
+        const st = core.createInitialSave(1);
+        const garchomp = core.createPokemonInstance(445, { level: 40, nature: 'adamant', minIv: 20 });
+        garchomp.moves = ['earthquake'];
+        st.party = [garchomp];
+        st.wildQueue = [{
+          id: 'w_gastly_lev', speciesId: 92, level: 25, gender: 'M', nature: 'timid',
+          ivs: { hp: 20, atk: 20, def: 20, spa: 20, spd: 20, spe: 20 },
+          moves: ['splash'], shiny: false, fedBerry: false, weakened: false, throws: 0, zoneId: 'cerulean_cave',
+        }];
+        const rLev = core.battleWild(st, 'w_gastly_lev', 'weaken', 'earthquake');
+        const laLev = rLev.turnAnim.actions.find((a) => a.side === 'lead');
+        assert.strictEqual(laLev.damage, 0, 'Levitate Gastly must take 0 damage from Earthquake');
+        assert(laLev.abilityTrigger && laLev.abilityTrigger.abilityEn === 'Levitate', 'Levitate immunity must populate abilityTrigger');
+
+        const squirt = core.createPokemonInstance(7, { level: 25, nature: 'modest', minIv: 20 });
+        squirt.moves = ['water_gun'];
+        st.party = [squirt];
+        st.wildQueue = [{
+          id: 'w_vap_wa', speciesId: 134, level: 30, gender: 'F', nature: 'calm',
+          ivs: { hp: 20, atk: 20, def: 20, spa: 20, spd: 20, spe: 20 },
+          hp: 50, maxHp: 120, moves: ['splash'], shiny: false, fedBerry: false, weakened: false, throws: 0, zoneId: 'cerulean_cave',
+        }];
+        const rWa = core.battleWild(st, 'w_vap_wa', 'weaken', 'water_gun');
+        const laWa = rWa.turnAnim.actions.find((a) => a.side === 'lead');
+        assert(laWa.abilityTrigger && laWa.abilityTrigger.abilityEn === 'Water Absorb' && laWa.abilityTrigger.healAmount > 0, 'Water Absorb must heal injured Vaporeon!');
+      }
+
+      // 12g. In-battle Medicine & Poké Ball miss counterattacks run through @pkmn/sim!
+      {
+        const st = core.createInitialSave(1);
+        const char = core.createPokemonInstance(6, { level: 30, nature: 'timid', minIv: 20 });
+        char.moves = ['tackle'];
+        core.ensurePokemonHp(char);
+        char.hp = Math.max(10, char.maxHp - 25);
+        st.party = [char];
+        st.bag.potion = 2;
+        st.wildQueue = [{
+          id: 'w_snor_med', speciesId: 143, level: 25, gender: 'M', nature: 'adamant',
+          ivs: { hp: 20, atk: 20, def: 20, spa: 20, spd: 20, spe: 20 },
+          moves: ['body_slam'], shiny: false, fedBerry: false, weakened: false, throws: 0, zoneId: 'viridian_forest',
+        }];
+        const medRes = core.useMedicine(st, char.uid, 'potion', 'w_snor_med');
+        assert.strictEqual(medRes.ok, true);
+        assert.strictEqual(medRes.engine, '@pkmn/sim', 'In-battle medicine counterattack must run through @pkmn/sim!');
+        assert(medRes.counterAction && medRes.counterAnim, 'In-battle medicine must return counterAction & counterAnim');
+      }
+    }
+
     console.log('ALL POKE-RANCH PLUGIN & MCP APP TESTS PASSED!');
   } finally {
     child.kill('SIGTERM');

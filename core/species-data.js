@@ -49,7 +49,7 @@
     136:[65,130,60,95,110,65], 197:[95,65,110,60,130,65], 700:[95,65,65,110,130,60],
     446:[135,85,40,40,85,5], 143:[160,110,65,65,110,30],
     147:[41,64,45,50,50,50], 148:[61,84,65,70,70,70], 149:[91,134,95,100,100,80],
-    183:[70,40,50,20,50,40], 184:[100,100,80,60,80,50],
+    183:[70,20,50,20,50,40], 184:[100,50,80,60,80,50],
     246:[50,64,50,45,50,41], 247:[70,84,70,65,70,51], 248:[100,134,110,95,100,61],
     255:[45,60,40,70,50,45], 256:[60,85,60,85,60,55], 257:[80,120,70,110,70,80],
     258:[50,70,50,50,50,40], 259:[70,85,70,60,70,50], 260:[100,110,90,85,90,60],
@@ -225,6 +225,18 @@
       gifShiny: gifUrl(s.id, true),
       backGif: backGifUrl(s.id, false),
       backGifShiny: backGifUrl(s.id, true),
+      showdownGif: `https://play.pokemonshowdown.com/sprites/ani/${s.slug}.gif`,
+      showdownGifShiny: `https://play.pokemonshowdown.com/sprites/ani-shiny/${s.slug}.gif`,
+      showdownBackGif: `https://play.pokemonshowdown.com/sprites/ani-back/${s.slug}.gif`,
+      showdownBackGifShiny: `https://play.pokemonshowdown.com/sprites/ani-back-shiny/${s.slug}.gif`,
+      cdnGif: `https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/pokemon/other/showdown/${s.id}.gif`,
+      cdnGifShiny: `https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/pokemon/other/showdown/shiny/${s.id}.gif`,
+      cdnBackGif: `https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/pokemon/other/showdown/back/${s.id}.gif`,
+      cdnBackGifShiny: `https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/pokemon/other/showdown/back/shiny/${s.id}.gif`,
+      cdnArt: `https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/pokemon/other/official-artwork/${s.id}.png`,
+      cdnArtShiny: `https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/pokemon/other/official-artwork/shiny/${s.id}.png`,
+      pixelPng: `${SPRITE_ROOT}/${s.id}.png`,
+      pixelPngShiny: `${SPRITE_ROOT}/shiny/${s.id}.png`,
     };
   });
 

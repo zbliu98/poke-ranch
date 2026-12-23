@@ -258,7 +258,7 @@ const RESOURCES = [
       ui: {
         prefersBorder: false,
         csp: {
-          resourceDomains: ['https://raw.githubusercontent.com'],
+          resourceDomains: ['https://raw.githubusercontent.com', 'https://play.pokemonshowdown.com', 'https://cdn.jsdelivr.net'],
         },
       },
     },
@@ -328,7 +328,7 @@ function handleRequest(req) {
                 ui: {
                   prefersBorder: false,
                   csp: {
-                    resourceDomains: ['https://raw.githubusercontent.com'],
+                    resourceDomains: ['https://raw.githubusercontent.com', 'https://play.pokemonshowdown.com', 'https://cdn.jsdelivr.net'],
                   },
                 },
               },
