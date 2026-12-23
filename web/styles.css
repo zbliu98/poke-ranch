@@ -3008,3 +3008,290 @@ body {
   padding: 2px 8px; cursor: pointer; outline: none;
 }
 .dg-zone-select:hover { border-color: #fde047; }
+
+/* === Authentic Nintendo DS Pokémon Nursery (Daycare) & Egg Incubator === */
+.ds-nursery-shell {
+  margin-top: 10px;
+  border-radius: 16px;
+  border: 2.5px solid #09131d;
+  background:
+    repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.025) 0 10px, transparent 10px 20px),
+    linear-gradient(180deg, #1b4b43 0%, #113431 55%, #0c2423 100%);
+  padding: 12px;
+  box-shadow: inset 0 1.5px 0 rgba(167, 243, 208, 0.2), 0 8px 20px rgba(0, 0, 0, 0.32);
+  color: #f8fafc;
+}
+.ds-nursery-topbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.ds-nursery-title {
+  display: inline-flex; align-items: center; gap: 7px;
+  font-size: 13px; font-weight: 700; color: #fefce8; letter-spacing: 0.02em;
+}
+.ds-nursery-dot {
+  width: 11px; height: 11px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fef08a, #4ade80);
+  border: 2px solid #09131d; box-shadow: 0 0 8px rgba(74, 222, 128, 0.65);
+}
+.ds-flame-pill {
+  font-size: 11px; font-weight: 600; color: #bae6fd;
+  background: rgba(10, 24, 32, 0.55); border: 1px solid rgba(147, 197, 253, 0.28);
+  padding: 2px 9px; border-radius: 99px;
+}
+.ds-flame-pill.on {
+  color: #fef08a; background: rgba(180, 83, 9, 0.45); border-color: #fb923c;
+}
+
+.ds-nursery-yard {
+  display: grid; grid-template-columns: minmax(0, 1fr) 62px minmax(0, 1fr);
+  gap: 8px; align-items: stretch;
+}
+.ds-nursery-slot {
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 9px; border-radius: 12px;
+  border: 2px solid #0c1b22;
+  background: linear-gradient(180deg, rgba(17, 41, 44, 0.88) 0%, rgba(11, 27, 31, 0.94) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+.ds-nursery-slot.is-filled {
+  border-color: #34d399;
+  box-shadow: inset 0 1px 0 rgba(167, 243, 208, 0.25), 0 0 0 1px rgba(52, 211, 153, 0.22);
+}
+.ds-ns-head {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 6px;
+  font-size: 12px; font-weight: 700; color: #fef08a;
+}
+.ds-ns-head small { font-size: 10px; font-weight: 600; color: #94a3b8; }
+
+.ds-ns-stage {
+  position: relative; height: 84px; border-radius: 9px; overflow: hidden;
+  border: 1.5px solid #0e2420;
+  background:
+    linear-gradient(180deg, #5eb8d9 0%, #8cd9e8 36%, #52a854 37%, #3e8a45 100%);
+  display: flex; align-items: flex-end; justify-content: center; padding-bottom: 8px;
+}
+.ds-ns-stage::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 30%; height: 9px;
+  background: repeating-linear-gradient(90deg, #b07943 0 8px, #7c4e24 8px 10px, transparent 10px 14px);
+  opacity: 0.78;
+}
+.ds-ns-shadow {
+  position: absolute; bottom: 5px; left: 50%; transform: translateX(-50%);
+  width: 52px; height: 12px; border-radius: 50%;
+  background: rgba(8, 22, 12, 0.42);
+}
+.ds-ns-sprite {
+  position: relative; z-index: 2; max-width: 64px; max-height: 64px;
+  object-fit: contain; image-rendering: pixelated;
+  filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.35));
+}
+.ds-ns-sprite.face-r { transform: scaleX(-1); }
+.ds-ns-empty {
+  position: relative; z-index: 2; margin: auto;
+  font-size: 11px; font-weight: 700; color: rgba(255, 255, 255, 0.85);
+  background: rgba(15, 23, 42, 0.45); padding: 3px 10px; border-radius: 99px;
+}
+.ds-ns-meta {
+  display: flex; justify-content: space-between; align-items: center; gap: 4px;
+  font-size: 11.5px; color: #e2e8f0;
+}
+.ds-ns-meta.muted { justify-content: center; color: #94a3b8; font-size: 11px; }
+.ds-ns-eg { display: flex; flex-wrap: wrap; gap: 4px; }
+.ds-eg-chip {
+  font-size: 10px; font-weight: 600; color: #a7f3d0;
+  background: rgba(6, 78, 59, 0.6); border: 1px solid rgba(52, 211, 153, 0.35);
+  padding: 1px 6px; border-radius: 5px;
+}
+.ds-ns-select {
+  width: 100%; font-size: 11.5px; font-weight: 600; color: #f8fafc;
+  background: #0d1d26; border: 1.5px solid #2b5064; border-radius: 8px;
+  padding: 5px 7px; cursor: pointer; outline: none;
+}
+.ds-ns-select:focus { border-color: #fde047; }
+
+.ds-nursery-center {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+}
+.ds-heart-svg.is-active { animation: dsHeartPulse 1.35s ease-in-out infinite; }
+@keyframes dsHeartPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.16); } }
+.ds-breed-pips { display: flex; gap: 3px; }
+.ds-breed-pips i {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: #1e293b; border: 1.5px solid #475569;
+}
+.ds-breed-pips i.lit { background: #fb7185; border-color: #fda4af; box-shadow: 0 0 6px #fb7185; }
+.ds-breed-frac { font-size: 10.5px; font-weight: 700; color: #cbd5e1; }
+
+.ds-nursery-dial {
+  margin-top: 9px; padding: 8px 11px; border-radius: 9px;
+  background: rgba(11, 24, 32, 0.78); border: 1.5px solid #2e5363;
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  font-size: 12px; color: #e2e8f0; line-height: 1.45;
+}
+.ds-nursery-dial.ok { border-color: #34d399; background: rgba(6, 54, 42, 0.65); }
+.ds-dial-speaker {
+  font-size: 10px; font-weight: 700; color: #0f172a; background: #fde047;
+  padding: 1.5px 7px; border-radius: 5px; letter-spacing: 0.03em;
+}
+
+.ds-gear-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 9px; }
+.ds-gear-btn {
+  display: flex; align-items: center; gap: 7px; padding: 7px 10px !important;
+  min-height: 36px !important; border-radius: 9px;
+  border: 2px solid #0c1820 !important;
+  background: linear-gradient(180deg, #1d3544 0%, #132530 100%) !important;
+  color: #cbd5e1 !important; font-size: 11.5px; font-weight: 650;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+.ds-gear-btn b { margin-left: auto; font-size: 10.5px; padding: 1px 6px; border-radius: 5px; background: rgba(0, 0, 0, 0.3); }
+.ds-gear-btn.active {
+  border-color: #f59e0b !important; color: #fefce8 !important;
+  background: linear-gradient(180deg, #92400e 0%, #78350f 100%) !important;
+}
+.ds-gear-btn.active b { background: #fde047; color: #1c1917; }
+.ds-gear-dot { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid #0f172a; flex-shrink: 0; }
+.ds-gear-dot.knot { background: #f43f5e; }
+.ds-gear-dot.stone { background: #94a3b8; }
+
+.ds-incubator-shell {
+  margin-top: 10px; border-radius: 14px; border: 2px solid #0d1824;
+  background: linear-gradient(180deg, #172738 0%, #101b27 100%);
+  padding: 11px 12px; color: #e2e8f0;
+}
+.ds-egg-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.ds-egg-bay {
+  display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 11px;
+  border: 2px solid #1f364d; background: rgba(12, 23, 34, 0.78);
+}
+.ds-egg-bay.is-empty {
+  justify-content: center; flex-direction: column; gap: 5px; min-height: 76px;
+  border-style: dashed; border-color: rgba(148, 163, 184, 0.25); color: #64748b; font-size: 11px;
+}
+.ds-egg-cradle {
+  width: 24px; height: 10px; border-radius: 50%;
+  border: 1.5px dashed rgba(148, 163, 184, 0.35);
+}
+.ds-egg-bay.is-ready {
+  border-color: #facc15;
+  background: linear-gradient(180deg, rgba(113, 63, 18, 0.42) 0%, rgba(24, 34, 48, 0.9) 100%);
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.22);
+}
+.ds-egg-svg.is-ready { animation: dsEggWobble 0.7s ease-in-out infinite; transform-origin: 50% 85%; }
+@keyframes dsEggWobble { 0%, 100% { transform: rotate(0deg); } 25% { transform: rotate(-10deg); } 75% { transform: rotate(10deg); } }
+.ds-egg-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.ds-egg-name { font-size: 12.5px; font-weight: 700; color: #f8fafc; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.ds-egg-iv { font-size: 10px; font-weight: 600; color: #fde68a; background: rgba(120, 53, 15, 0.6); padding: 1px 6px; border-radius: 5px; }
+.ds-egg-track { height: 7px; border-radius: 99px; background: #1e293b; border: 1px solid #334155; overflow: hidden; }
+.ds-egg-track i { display: block; height: 100%; background: linear-gradient(90deg, #34d399, #fde047); }
+.ds-egg-foot { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #94a3b8; }
+.ds-egg-tag { font-size: 10px; color: #7dd3fc; font-weight: 600; }
+.ds-cmd-btn.sm { min-height: 24px !important; padding: 2px 9px !important; font-size: 11px !important; }
+
+/* === Authentic Nintendo DS Poké Mart & TM Department Store === */
+.ds-mart-shell {
+  margin-top: 10px; border-radius: 16px; border: 2.5px solid #09131d; overflow: hidden;
+  background: linear-gradient(180deg, #16304c 0%, #0f2136 100%);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.34); color: #f8fafc;
+}
+.ds-mart-awning {
+  height: 11px;
+  background: repeating-linear-gradient(90deg, #2563eb 0 22px, #f8fafc 22px 44px);
+  border-bottom: 2.5px solid #09131d;
+}
+.ds-mart-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding: 10px 13px;
+  background: linear-gradient(180deg, #1d4e89 0%, #153966 100%);
+  border-bottom: 2px solid #0b1829;
+}
+.ds-mart-brand { display: flex; align-items: center; gap: 9px; }
+.ds-mart-badge {
+  font-size: 11px; font-weight: 800; letter-spacing: 0.08em;
+  color: #1d4ed8; background: #f8fafc; border: 2px solid #09131d;
+  padding: 3px 7px; border-radius: 7px; box-shadow: 0 2px 0 #09131d;
+}
+.ds-mart-title { font-size: 14px; font-weight: 700; color: #ffffff; line-height: 1.25; }
+.ds-mart-sub { font-size: 11px; color: #bfdbfe; }
+.ds-mart-wallet {
+  display: flex; align-items: center; gap: 10px;
+  background: rgba(9, 19, 29, 0.65); border: 1.5px solid rgba(147, 197, 253, 0.35);
+  padding: 4px 11px; border-radius: 99px; font-size: 12px; color: #fef08a;
+}
+.ds-mart-pockets {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+  padding: 9px 11px 4px;
+}
+.ds-pocket-btn {
+  min-height: 32px !important; padding: 4px 8px !important; border-radius: 9px;
+  border: 2px solid #0a1420 !important;
+  background: linear-gradient(180deg, #1f3954 0%, #15293e 100%) !important;
+  color: #cbd5e1 !important; font-size: 12px; font-weight: 700;
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+}
+.ds-pocket-btn small { font-size: 10px; opacity: 0.75; }
+.ds-pocket-btn[aria-pressed="true"] {
+  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%) !important;
+  color: #ffffff !important; border-color: #e0f2fe !important;
+  box-shadow: 0 2px 8px rgba(56, 189, 248, 0.35);
+}
+.ds-mart-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
+  padding: 9px 11px 12px;
+}
+.ds-mart-card {
+  display: flex; flex-direction: column; justify-content: space-between; gap: 7px;
+  padding: 9px 10px; border-radius: 11px;
+  border: 2px solid #0a1522;
+  background: linear-gradient(180deg, #1b3652 0%, #13283f 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+.ds-mart-card.is-tm { border-left: 5px solid var(--tm-c, #38bdf8); }
+.ds-mc-top { display: flex; align-items: flex-start; gap: 8px; }
+.ds-mc-ico {
+  width: 34px; height: 34px; border-radius: 9px; flex-shrink: 0;
+  background: rgba(9, 19, 31, 0.6); border: 1.5px solid rgba(147, 197, 253, 0.25);
+  display: grid; place-items: center;
+}
+.ds-mc-title { flex: 1; min-width: 0; }
+.ds-mc-name { font-size: 12.5px; font-weight: 700; color: #f8fafc; line-height: 1.3; }
+.ds-tm-code {
+  display: inline-block; font-size: 10px; font-weight: 700; color: #fef08a;
+  background: rgba(15, 23, 42, 0.75); padding: 0 5px; border-radius: 4px; margin-right: 3px;
+}
+.ds-mc-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 3px; }
+.ds-mc-chip {
+  font-size: 10px; font-weight: 600; color: #cbd5e1;
+  background: rgba(15, 23, 42, 0.6); padding: 1px 5px; border-radius: 4px;
+}
+.ds-mc-chip.ok { color: #86efac; background: rgba(6, 78, 59, 0.55); }
+.ds-mc-bag {
+  font-size: 11px; font-weight: 700; color: #bae6fd;
+  background: rgba(9, 19, 31, 0.65); padding: 1px 7px; border-radius: 99px; white-space: nowrap;
+}
+.ds-mc-desc { font-size: 11px; color: #94a3b8; line-height: 1.4; margin-top: 2px; }
+.ds-mc-actions { display: grid; grid-template-columns: 1fr; gap: 5px; }
+.ds-mc-actions.dual { grid-template-columns: 1fr 1fr; }
+.ds-buy-btn {
+  min-height: 30px !important; padding: 3px 8px !important; border-radius: 8px;
+  border: 1.8px solid #09131d !important; font-size: 11.5px; font-weight: 700;
+  cursor: pointer; transition: filter 0.1s ease;
+}
+.ds-buy-btn.coin {
+  background: linear-gradient(180deg, #fde047 0%, #eab308 100%) !important;
+  color: #1c1917 !important; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+.ds-buy-btn.candy {
+  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%) !important;
+  color: #ffffff !important; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.ds-buy-btn.owned {
+  background: #1e293b !important; color: #86efac !important;
+}
+.ds-buy-btn:hover:not(:disabled) { filter: brightness(1.07); }
+
+@media (max-width: 520px) {
+  .ds-nursery-yard { grid-template-columns: 1fr; }
+  .ds-nursery-center { flex-direction: row; padding: 2px 0; }
+  .ds-egg-grid, .ds-mart-grid, .ds-gear-bar { grid-template-columns: 1fr; }
+}

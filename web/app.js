@@ -18,6 +18,7 @@
   let catalog = null;
   let sseConnected = false;
   let activeTab = 'wild';
+  let shopPocket = 'supply'; // 'supply' | 'held' | 'tm'
   let selectedMonUid = null;
   let lastToast = '';
   let flashTicker = false;
@@ -558,56 +559,238 @@
     </div>`;
   }
 
+  // Crisp Game-Grade SVG Icons for NDS Nursery & Poké Mart (zero clunky system emojis!)
+  function renderDsEggSvg(ready = false) {
+    return `<svg class="ds-egg-svg ${ready ? 'is-ready' : ''}" viewBox="0 0 36 42" width="36" height="42" aria-hidden="true">
+      <ellipse cx="18" cy="39" rx="11" ry="2.6" fill="rgba(8,14,22,0.45)"/>
+      <path d="M18 4C11.5 4 6 14 6 24c0 8.2 5.2 13 12 13s12-4.8 12-13C30 14 24.5 4 18 4z" fill="#fefce8" stroke="#18222d" stroke-width="2.4"/>
+      <path d="M23.5 10c2.6 4.2 4 9.2 4 14 0 6.5-3.6 10.6-8.8 11.4 3.4-.3 9-3.8 9-11.4 0-5.4-1.6-10.4-4.2-14z" fill="#e5dec5"/>
+      <circle cx="13" cy="18" r="3.1" fill="#4ade80" stroke="#15803d" stroke-width="1.2"/>
+      <circle cx="22.5" cy="24.5" r="3.6" fill="#4ade80" stroke="#15803d" stroke-width="1.2"/>
+      <circle cx="14.5" cy="29" r="2.2" fill="#86efac" stroke="#15803d" stroke-width="1"/>
+      <ellipse cx="14" cy="11" rx="2" ry="3.4" transform="rotate(-18 14 11)" fill="#ffffff" opacity="0.85"/>
+    </svg>`;
+  }
+  function renderDsHeartSvg(active) {
+    const fill = active ? '#fb7185' : '#475569';
+    const stroke = active ? '#881337' : '#1e293b';
+    return `<svg class="ds-heart-svg ${active ? 'is-active' : ''}" viewBox="0 0 24 22" width="24" height="22" aria-hidden="true">
+      <path d="M12 20.2S2.5 14 2.5 7.2A5 5 0 0 1 12 4.8a5 5 0 0 1 9.5 2.4c0 6.8-9.5 13-9.5 13z" fill="${fill}" stroke="${stroke}" stroke-width="2"/>
+      ${active ? '<circle cx="8" cy="7.5" r="1.7" fill="#ffe4e6"/>' : ''}
+    </svg>`;
+  }
+  function renderDsTmDiscSvg(color = '#3b82f6') {
+    return `<svg class="ds-tm-disc" viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
+      <circle cx="16" cy="16" r="13.2" fill="${color}" stroke="#0f172a" stroke-width="2.2"/>
+      <path d="M7 10a11 11 0 0 1 14-4.5" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" opacity="0.55"/>
+      <path d="M10 25a11 11 0 0 0 15-8" fill="none" stroke="#0f172a" stroke-width="2" stroke-linecap="round" opacity="0.28"/>
+      <circle cx="16" cy="16" r="5.2" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.8"/>
+      <circle cx="16" cy="16" r="2.2" fill="#0f172a"/>
+    </svg>`;
+  }
+  function renderDsItemSvg(it) {
+    const id = it.id;
+    if (it.cat === 'ball') {
+      const top = id === 'great_ball' ? '#2563eb' : id === 'ultra_ball' ? '#1e293b' : id === 'master_ball' ? '#7c3aed' : '#e11d48';
+      const accent = id === 'great_ball'
+        ? '<path d="M5.5 9.5l5.5 3.6-1.8 2.4-5-3zM26.5 9.5l-5.5 3.6 1.8 2.4 5-3z" fill="#ef4444"/>'
+        : id === 'ultra_ball'
+          ? '<path d="M10.5 4.2h3v8.5h-3zM18.5 4.2h3v8.5h-3zM11 4.2h10v2.6H11z" fill="#facc15"/>'
+          : id === 'master_ball'
+            ? '<circle cx="9.5" cy="9.5" r="2.8" fill="#f472b6"/><circle cx="22.5" cy="9.5" r="2.8" fill="#f472b6"/><path d="M13 12V8l3 2.5L19 8v4" fill="none" stroke="#fff" stroke-width="1.6"/>'
+            : '<path d="M6.5 11.5a9.5 9.5 0 0 1 9.5-6.2" fill="none" stroke="#fda4af" stroke-width="2" stroke-linecap="round"/>';
+      return `<svg viewBox="0 0 32 32" width="28" height="28"><circle cx="16" cy="16" r="12.8" fill="#f8fafc"/><path d="M3.2 16a12.8 12.8 0 0 1 25.6 0z" fill="${top}"/>${accent}<line x1="3.2" y1="16" x2="28.8" y2="16" stroke="#0f172a" stroke-width="2.6"/><circle cx="16" cy="16" r="12.8" fill="none" stroke="#0f172a" stroke-width="2.2"/><circle cx="16" cy="16" r="4.2" fill="#fff" stroke="#0f172a" stroke-width="2"/></svg>`;
+    }
+    if (it.cat === 'med' || id === 'rare_candy') {
+      const col = id === 'revive' ? '#facc15' : id === 'full_restore' ? '#38bdf8' : id === 'rare_candy' ? '#60a5fa' : '#4ade80';
+      if (id === 'revive') return `<svg viewBox="0 0 32 32" width="28" height="28"><polygon points="16,3 25,16 16,29 7,16" fill="#fde047" stroke="#0f172a" stroke-width="2.2"/><polygon points="16,7 21,16 16,25 11,16" fill="#fef9c3"/></svg>`;
+      if (id === 'rare_candy') return `<svg viewBox="0 0 32 32" width="28" height="28"><path d="M5 10l6 6-6 6V10zm22 0l-6 6 6 6V10z" fill="#38bdf8" stroke="#0f172a" stroke-width="2"/><circle cx="16" cy="16" r="7.5" fill="#60a5fa" stroke="#0f172a" stroke-width="2"/><path d="M12.5 13.5a4.5 4.5 0 0 1 5.5-1" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>`;
+      return `<svg viewBox="0 0 32 32" width="28" height="28"><rect x="11" y="5" width="10" height="5" rx="2" fill="#e2e8f0" stroke="#0f172a" stroke-width="2"/><rect x="8" y="10" width="16" height="17" rx="4" fill="${col}" stroke="#0f172a" stroke-width="2.2"/><path d="M16 14v9M11.5 18.5h9" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round"/></svg>`;
+    }
+    if (it.cat === 'stone') {
+      const col = id === 'fire_stone' ? '#f97316' : id === 'water_stone' ? '#38bdf8' : id === 'thunder_stone' ? '#facc15' : id === 'fairy_stone' ? '#f472b6' : '#94a3b8';
+      return `<svg viewBox="0 0 32 32" width="28" height="28"><polygon points="16,3 27,11 23,28 9,28 5,11" fill="${col}" stroke="#0f172a" stroke-width="2.2"/><polygon points="16,7 22,12 19,23 13,23 10,12" fill="#ffffff" opacity="0.38"/></svg>`;
+    }
+    if (it.cat === 'held') {
+      const col = id === 'leftovers' ? '#4ade80' : id === 'life_orb' ? '#a855f7' : id === 'focus_sash' ? '#f43f5e' : id === 'choice_band' ? '#ef4444' : id === 'choice_specs' ? '#38bdf8' : '#fb923c';
+      return `<svg viewBox="0 0 32 32" width="28" height="28"><circle cx="16" cy="16" r="12" fill="${col}" stroke="#0f172a" stroke-width="2.2"/><circle cx="12.5" cy="12" r="3.5" fill="#fff" opacity="0.45"/><path d="M11 20l4-8 4 8" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    }
+    // Berry / Breed / Charm
+    const col = id === 'razz_berry' ? '#fb7185' : id === 'destiny_knot' ? '#ef4444' : id === 'shiny_charm' ? '#facc15' : '#94a3b8';
+    return `<svg viewBox="0 0 32 32" width="28" height="28"><circle cx="16" cy="17" r="10.5" fill="${col}" stroke="#0f172a" stroke-width="2.2"/><path d="M16 4l3 4h-6z" fill="#4ade80" stroke="#0f172a" stroke-width="1.5"/><circle cx="12.5" cy="14" r="2.6" fill="#fff" opacity="0.55"/></svg>`;
+  }
+
   function renderDaycareTab() {
     const allOwned = [...state.party, ...state.box];
     const egDict = isZh() ? catalog.eggGroups : (catalog.eggGroupsEn || catalog.eggGroups);
-    const renderSlot = (slotIdx, label) => {
+    const renderParentPen = (slotIdx, label, tagTxt) => {
       const uidVal = state.daycare.slots[slotIdx] || '';
       const chosen = allOwned.find((p) => p.uid === uidVal);
       const sp = chosen?.species;
-      return `<div class="daycare-slot"><div style="font-size:12px;font-weight:800">${label}</div>${
-        chosen ? `<img src="${chosen.shiny ? sp.artShiny : sp.art}" style="width:66px;height:66px;object-fit:contain;margin:4px auto" /><div style="font-size:12px;font-weight:750">${esc(spName(sp))} ${genderBadge(chosen.gender)} · ${chosen.perfectIvs}V</div><div style="font-size:10.5px;color:#526a6d">${L('eggGroupLabel')} ${sp.eggGroups.map((g) => egDict[g] || g).join(' / ')}</div>` : `<div style="padding:18px 0;color:#6c8285;font-size:12px">${L('emptySlot')}</div>`
-      }<select data-daycare-slot="${slotIdx}"><option value="">${L('noneOpt')}</option>${allOwned.map((p) => {
-        const gStr = p.gender === 'M' ? '♂' : p.gender === 'F' ? '♀' : L('genderNone');
-        return `<option value="${p.uid}" ${uidVal === p.uid ? 'selected' : ''}>${esc(spName(p.species))} ${gStr} Lv.${p.level} (${p.perfectIvs}V·${esc(isZh() ? p.natureZh : (p.natureEn || p.natureZh))})</option>`;
-      }).join('')}</select></div>`;
+      return `<div class="ds-nursery-slot ${chosen ? 'is-filled' : ''}">
+        <div class="ds-ns-head"><span>${label}</span><small>${tagTxt}</small></div>
+        <div class="ds-ns-stage">
+          ${chosen
+            ? `<span class="ds-ns-shadow"></span>
+               <img class="ds-ns-sprite ${slotIdx === 0 ? 'face-r' : ''}" src="${chosen.shiny ? sp.gifShiny : sp.gif}" onerror="this.onerror=null;this.src='${chosen.shiny ? sp.artShiny : sp.art}'" alt="${esc(spName(sp))}" />`
+            : `<div class="ds-ns-empty">${isZh() ? '空槽位' : 'EMPTY'}</div>`}
+        </div>
+        ${chosen
+          ? `<div class="ds-ns-meta"><b>${chosen.shiny ? '<span class="ds-star">★</span> ' : ''}${esc(spName(sp))} ${genderBadge(chosen.gender)}</b><span>Lv.${chosen.level} · ${chosen.perfectIvs}V</span></div>
+             <div class="ds-ns-eg">${sp.eggGroups.map((g) => `<span class="ds-eg-chip">${esc(egDict[g] || g)}</span>`).join('')}</div>`
+          : `<div class="ds-ns-meta muted">${isZh() ? '点击下方下拉栏寄放宝可梦' : 'Pick a Pokémon below'}</div>`}
+        <select class="ds-ns-select" data-daycare-slot="${slotIdx}"><option value="">${L('noneOpt')}</option>${allOwned.map((p) => {
+          const gStr = p.gender === 'M' ? '♂' : p.gender === 'F' ? '♀' : L('genderNone');
+          return `<option value="${p.uid}" ${uidVal === p.uid ? 'selected' : ''}>${esc(spName(p.species))} ${gStr} Lv.${p.level} (${p.perfectIvs}V·${esc(isZh() ? p.natureZh : (p.natureEn || p.natureZh))})</option>`;
+        }).join('')}</select>
+      </div>`;
     };
     const st = state.daycareStatus;
     const stText = st.ok ? (isZh() ? st.note : (st.noteEn || st.note)) : (isZh() ? st.reason : (st.reasonEn || st.reason));
-    return `<div class="section-card">
-      <div class="sec-title"><span>${L('daycareTitle')}</span><span style="font-size:11.5px;color:#0e5f4b">${state.hasFlameBody ? L('flameBodyOn') : L('flameBodyTip')}</span></div>
-      <div class="daycare-pair">${renderSlot(0, L('parentA'))}<div style="text-align:center;font-size:20px">💞</div>${renderSlot(1, L('parentB'))}</div>
-      <div class="daycare-status ${st.ok ? '' : 'warn'}">${st.ok ? `✅ ${esc(stText)} (${L('breedProgress')}: ${state.daycare.breedProgress}/4)` : `ℹ️ ${esc(stText)}`}</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button class="act-btn ${state.daycare.useDestinyKnot ? 'gold' : 'ghost'}" data-toggle-breed="destiny_knot" ${(state.bag.destiny_knot || 0) <= 0 ? 'disabled' : ''}>${L('knotLabel')}${(state.bag.destiny_knot || 0) <= 0 ? L('notOwned') : state.daycare.useDestinyKnot ? L('enabled') : L('disabled')}</button>
-        <button class="act-btn ${state.daycare.useEverstone ? 'gold' : 'ghost'}" data-toggle-breed="everstone" ${(state.bag.everstone || 0) <= 0 ? 'disabled' : ''}>${L('everstoneLabel')}${(state.bag.everstone || 0) <= 0 ? L('notOwned') : state.daycare.useEverstone ? L('enabled') : L('disabled')}</button>
+    const prog = state.daycare.breedProgress || 0;
+    const pipHtml = Array.from({ length: 4 }, (_, i) => `<i class="${i < prog ? 'lit' : ''}"></i>`).join('');
+
+    const eggBays = Array.from({ length: 4 }, (_, i) => {
+      const e = state.eggs[i];
+      if (!e) {
+        return `<div class="ds-egg-bay is-empty"><div class="ds-egg-cradle"></div><span>${isZh() ? `孵蛋槽 #${i + 1} · 空` : `Bay #${i + 1} · Empty`}</span></div>`;
+      }
+      const pct = Math.min(100, Math.round((e.steps / e.needSteps) * 100));
+      const bName = isZh() ? e.babyZh : (e.babyEn || catalog.species.find((s) => s.id === e.babyId)?.en || e.babyZh);
+      return `<div class="ds-egg-bay ${e.ready ? 'is-ready' : ''}">
+        <div class="ds-egg-art">${renderDsEggSvg(e.ready)}</div>
+        <div class="ds-egg-info">
+          <div class="ds-egg-name">${esc(bName)}${L('eggOf')} <span class="ds-egg-iv">${L('inheritedIvs', { n: e.inheritedCount })}</span></div>
+          <div class="ds-egg-track"><i style="width:${pct}%"></i></div>
+          <div class="ds-egg-foot">
+            <span>${e.steps} / ${e.needSteps} ${isZh() ? '步' : 'steps'}</span>
+            ${e.ready
+              ? `<button class="ds-cmd-btn gold sm" data-hatch="${e.id}">${L('hatchBtn')}</button>`
+              : `<span class="ds-egg-tag">${L('hatching')}</span>`}
+          </div>
+        </div>
+      </div>`;
+    }).join('');
+
+    return `<div class="ds-nursery-shell">
+      <div class="ds-nursery-topbar">
+        <div class="ds-nursery-title"><span class="ds-nursery-dot"></span><span>${isZh() ? '宝可梦培育屋 · 每 4 次提问产 1 颗蛋' : 'POKÉMON NURSERY · 1 EGG PER 4 PROMPTS'}</span></div>
+        <span class="ds-flame-pill ${state.hasFlameBody ? 'on' : ''}">${state.hasFlameBody ? (isZh() ? '火焰之躯 ×2 生效中' : 'Flame Body 2× ON') : (isZh() ? '带燃烧虫/火神蛾可×2孵蛋' : 'Flame Body = 2× Hatch')}</span>
+      </div>
+      <div class="ds-nursery-yard">
+        ${renderParentPen(0, isZh() ? '亲代 A' : 'PARENT A', isZh() ? '不变之石位' : 'Everstone')}
+        <div class="ds-nursery-center">
+          ${renderDsHeartSvg(st.ok)}
+          <div class="ds-breed-pips">${pipHtml}</div>
+          <span class="ds-breed-frac">${prog}/4</span>
+        </div>
+        ${renderParentPen(1, isZh() ? '亲代 B' : 'PARENT B', isZh() ? '百变怪通用' : 'Ditto OK')}
+      </div>
+      <div class="ds-nursery-dial ${st.ok ? 'ok' : ''}">
+        <span class="ds-dial-speaker">${isZh() ? '培育屋老爷爷' : 'NURSERY MAN'}</span>
+        <span>${esc(stText)}${st.ok ? (isZh() ? `（产蛋进度 ${prog}/4）` : ` (Egg progress ${prog}/4)`) : ''}</span>
+      </div>
+      <div class="ds-gear-bar">
+        <button class="ds-gear-btn ${state.daycare.useDestinyKnot ? 'active' : ''}" data-toggle-breed="destiny_knot" ${(state.bag.destiny_knot || 0) <= 0 ? 'disabled' : ''}>
+          <span class="ds-gear-dot knot"></span>
+          <span>${isZh() ? '红线 · 遗传5V' : 'Destiny Knot (5IV)'}</span>
+          <b>${(state.bag.destiny_knot || 0) <= 0 ? (isZh() ? '未购买' : 'Shop') : state.daycare.useDestinyKnot ? 'ON' : 'OFF'}</b>
+        </button>
+        <button class="ds-gear-btn ${state.daycare.useEverstone ? 'active' : ''}" data-toggle-breed="everstone" ${(state.bag.everstone || 0) <= 0 ? 'disabled' : ''}>
+          <span class="ds-gear-dot stone"></span>
+          <span>${isZh() ? '不变之石 · 传性格' : 'Everstone (Nature)'}</span>
+          <b>${(state.bag.everstone || 0) <= 0 ? (isZh() ? '未购买' : 'Shop') : state.daycare.useEverstone ? 'ON' : 'OFF'}</b>
+        </button>
       </div>
     </div>
-    <div class="section-card"><div class="sec-title"><span>${L('eggBoxTitle')} (${state.eggs.length}/4)</span></div>${
-      state.eggs.length === 0 ? `<div class="empty-box">${L('eggEmpty')}</div>` : state.eggs.map((e) => {
-        const pct = Math.min(100, Math.round((e.steps / e.needSteps) * 100));
-        const bName = isZh() ? e.babyZh : (e.babyEn || catalog.species.find((s) => s.id === e.babyId)?.en || e.babyZh);
-        return `<div class="egg-card ${e.ready ? 'ready' : ''}"><div style="font-size:32px">${e.ready ? '🐣' : '🥚'}</div><div style="flex:1"><div style="font-weight:800;font-size:14px">${esc(bName)}${L('eggOf')} <span class="rarity-tag">${L('inheritedIvs', { n: e.inheritedCount })}</span></div><div class="exp-bar"><i style="width:${pct}%"></i></div><div style="font-size:11.5px;color:#4b6367;margin-top:3px">${L('eggSteps')}: ${e.steps}/${e.needSteps}${e.ready ? L('eggReadyHint') : ''}</div></div>${e.ready ? `<button class="act-btn gold" data-hatch="${e.id}">${L('hatchBtn')}</button>` : `<span class="rarity-tag">${L('hatching')}</span>`}</div>`;
-      }).join('')
-    }</div>`;
+    <div class="ds-incubator-shell">
+      <div class="ds-pc-head">
+        <span>${isZh() ? '孵蛋保育舱' : 'EGG INCUBATOR'} (${state.eggs.length}/4)</span>
+        <span class="ds-pc-sub">${isZh() ? '每次手动提问累计步数，满步点击即可破壳' : 'Prompts advance egg steps — hatch when full'}</span>
+      </div>
+      <div class="ds-egg-grid">${eggBays}</div>
+    </div>`;
   }
 
   function renderShopTab() {
     const candies = state.bag.rare_candy || 0;
     const tms = catalog.tms || [];
     const movesMap = catalog.moves || {};
-    return `<div class="section-card"><div class="sec-title"><span>${L('shopTitle')}</span><span style="color:#92400e">${L('coinsNow')} ${state.coins}</span></div><div class="shop-grid">${Object.values(catalog.items).map((it) => {
-      const owned = state.bag[it.id] || 0;
-      const boughtCharm = it.id === 'shiny_charm' && owned > 0;
-      return `<div class="shop-item"><div class="shop-item-head"><span>${it.icon} ${esc(itemName(it))}</span><span class="rarity-tag">${L('owned')} ${owned}</span></div><small>${esc(itemDesc(it))}</small><button class="act-btn ${boughtCharm ? 'ghost' : 'gold'}" data-buy="${it.id}" ${boughtCharm || state.coins < it.price ? 'disabled' : ''}>${boughtCharm ? L('activeCharm') : `🪙 ${it.price} ${L('buy')}`}</button></div>`;
-    }).join('')}</div></div>
-    <div class="section-card"><div class="sec-title"><span>${L('tmShopTitle')} <small style="font-weight:600;font-size:11px;color:#64748b">${isZh() ? '(一次性消耗 · 迷宫道具球也可捡到)' : '(Single-use · Also found in Dungeon)'}</small></span><span style="color:#0f5d4e">🪙 ${state.coins} · ${L('candyNow')} ${candies}</span></div><div class="shop-grid">${tms.map((tm) => {
-      const mv = movesMap[tm.moveId] || { zh: tm.moveId, en: tm.moveId, icon: '💿', type: 'normal', power: 60 };
-      const owned = state.bag[tm.id] || 0;
-      const partyCan = state.party.filter((p) => tm.learners.includes(p.speciesId)).length;
-      const coinPrice = tm.price || 750;
-      return `<div class="shop-item"><div class="shop-item-head"><span>${tm.code} ${mv.icon}${esc(isZh() ? mv.zh : mv.en)}</span><span class="rarity-tag">${L('owned')} ${owned}</span></div><div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;margin:2px 0">${typePill(mv.type)}<span class="rarity-tag">${mv.cat === 'status' ? (isZh() ? '变化' : 'STAT') : `${isZh() ? '威力' : 'BP'} ${mv.power}`}</span><span class="rarity-tag" style="background:#e0f2fe;color:#075985">${L('tmPartyCan', { n: partyCan })}</span></div><small>${esc(isZh() ? tm.desc : tm.descEn)}</small><div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:2px"><button class="act-btn gold" data-buy-tm="${tm.id}" ${state.coins < coinPrice ? 'disabled' : ''}>🪙 ${coinPrice}</button><button class="act-btn ghost" data-exchange-tm="${tm.id}" ${candies < tm.candyCost ? 'disabled' : ''}>🍬 ×${tm.candyCost}</button></div></div>`;
-    }).join('')}</div></div>`;
+    const allItems = Object.values(catalog.items);
+    const supplyItems = allItems.filter((it) => it.cat !== 'held');
+    const heldItems = allItems.filter((it) => it.cat === 'held');
+
+    let shelfHtml = '';
+    if (shopPocket === 'tm') {
+      shelfHtml = `<div class="ds-mart-grid">${tms.map((tm) => {
+        const mv = movesMap[tm.moveId] || { zh: tm.moveId, en: tm.moveId, type: 'normal', power: 60 };
+        const tColor = (TYPES[mv.type] && TYPES[mv.type].color) || '#3b82f6';
+        const owned = state.bag[tm.id] || 0;
+        const partyCan = state.party.filter((p) => tm.learners.includes(p.speciesId)).length;
+        const coinPrice = tm.price || 750;
+        return `<div class="ds-mart-card is-tm" style="--tm-c:${tColor}">
+          <div class="ds-mc-top">
+            <div class="ds-mc-ico">${renderDsTmDiscSvg(tColor)}</div>
+            <div class="ds-mc-title">
+              <div class="ds-mc-name"><span class="ds-tm-code">${tm.code}</span> ${esc(isZh() ? mv.zh : mv.en)}</div>
+              <div class="ds-mc-tags">
+                ${typePill(mv.type)}
+                <span class="ds-mc-chip">${mv.cat === 'status' ? (isZh() ? '变化' : 'STAT') : `${isZh() ? '威力' : 'BP'} ${mv.power}`}</span>
+                <span class="ds-mc-chip ok">${isZh() ? `队伍 ${partyCan} 可学` : `${partyCan} can learn`}</span>
+              </div>
+            </div>
+            <span class="ds-mc-bag">×${owned}</span>
+          </div>
+          <div class="ds-mc-desc">${esc(isZh() ? tm.desc : tm.descEn)}</div>
+          <div class="ds-mc-actions dual">
+            <button class="ds-buy-btn coin" data-buy-tm="${tm.id}" ${state.coins < coinPrice ? 'disabled' : ''}>🪙 ${coinPrice}</button>
+            <button class="ds-buy-btn candy" data-exchange-tm="${tm.id}" ${candies < tm.candyCost ? 'disabled' : ''}>🍬 ×${tm.candyCost}</button>
+          </div>
+        </div>`;
+      }).join('')}</div>`;
+    } else {
+      const list = shopPocket === 'held' ? heldItems : supplyItems;
+      shelfHtml = `<div class="ds-mart-grid">${list.map((it) => {
+        const owned = state.bag[it.id] || 0;
+        const boughtCharm = it.id === 'shiny_charm' && owned > 0;
+        return `<div class="ds-mart-card">
+          <div class="ds-mc-top">
+            <div class="ds-mc-ico">${renderDsItemSvg(it)}</div>
+            <div class="ds-mc-title">
+              <div class="ds-mc-name">${esc(itemName(it))}</div>
+              <div class="ds-mc-desc">${esc(itemDesc(it))}</div>
+            </div>
+            <span class="ds-mc-bag">×${owned}</span>
+          </div>
+          <div class="ds-mc-actions">
+            <button class="ds-buy-btn ${boughtCharm ? 'owned' : 'coin'}" data-buy="${it.id}" ${boughtCharm || state.coins < it.price ? 'disabled' : ''}>${boughtCharm ? L('activeCharm') : `🪙 ${it.price} · ${L('buy')}`}</button>
+          </div>
+        </div>`;
+      }).join('')}</div>`;
+    }
+
+    return `<div class="ds-mart-shell">
+      <div class="ds-mart-awning"></div>
+      <div class="ds-mart-header">
+        <div class="ds-mart-brand">
+          <span class="ds-mart-badge">MART</span>
+          <div>
+            <div class="ds-mart-title">${isZh() ? '宝可梦友好商店' : 'POKÉ MART'}</div>
+            <div class="ds-mart-sub">${isZh() ? '一次性技能机可购可捡 · 对战道具在队伍页装备' : 'Single-use TMs & Held Items for Battle'}</div>
+          </div>
+        </div>
+        <div class="ds-mart-wallet">
+          <span>🪙 <b>${state.coins}</b></span>
+          <span>🍬 <b>${candies}</b></span>
+        </div>
+      </div>
+      <div class="ds-mart-pockets">
+        <button class="ds-pocket-btn" data-shop-pocket="supply" aria-pressed="${shopPocket === 'supply'}">${isZh() ? '精灵球与补给' : 'Balls & Meds'}</button>
+        <button class="ds-pocket-btn" data-shop-pocket="held" aria-pressed="${shopPocket === 'held'}">${isZh() ? '对战携带道具' : 'Held Items'} <small>${heldItems.length}</small></button>
+        <button class="ds-pocket-btn" data-shop-pocket="tm" aria-pressed="${shopPocket === 'tm'}">${isZh() ? '技能机专柜 TM' : 'TM Dept.'} <small>${tms.length}</small></button>
+      </div>
+      ${shelfHtml}
+    </div>`;
   }
 
   function renderDexTab() {
@@ -855,6 +1038,7 @@
     if (!btn || btn.disabled) return;
     const d = btn.dataset;
     if (d.tab) { activeTab = d.tab; render(); return; }
+    if (d.shopPocket) { shopPocket = d.shopPocket; animStage?.Sfx?.blip?.(); render(); return; }
     if (d.selectMon) { selectedMonUid = d.selectMon; animStage?.Sfx?.blip?.(); render(); return; }
     if (d.act === 'open-sponsor') { modal = { kind: 'sponsor' }; render(); return; }
     if (d.act === 'heal-party') {
