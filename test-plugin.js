@@ -199,7 +199,7 @@ function rpc(method, params = {}) {
     // 4a. Turn-based duel: Lv.12 Squirtle vs Lv.12 Squirtle (neutral mirror) -> both survive Turn 1, BOTH attack & HP persists!
     simState.party[0].level = 12;
     core.healParty(simState);
-    simState.wildQueue = [{ id: 'w_duel', speciesId: 7, level: 12, gender: 'M', nature: 'serious', ivs: { hp: 20, atk: 20, def: 20, spa: 20, spd: 20, spe: 20 }, shiny: false, fedBerry: false, weakened: false, throws: 0, zoneId: 'viridian_forest' }];
+    simState.wildQueue = [{ id: 'w_duel', speciesId: 7, level: 12, gender: 'M', nature: 'serious', moves: ['tackle'], ivs: { hp: 20, atk: 20, def: 20, spa: 20, spd: 20, spe: 20 }, shiny: false, fedBerry: false, weakened: false, throws: 0, zoneId: 'viridian_forest' }];
     const duelRes = core.battleWild(simState, 'w_duel', 'ko', 'tackle');
     assert.strictEqual(duelRes.ok, true);
     assert.strictEqual(duelRes.outcome, 'ongoing', 'Equal-level Tackle duel should continue to Turn 2');

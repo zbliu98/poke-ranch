@@ -21,7 +21,8 @@ body {
   background: radial-gradient(circle at 50% 0%, #24364a 0%, #101822 72%);
   padding: clamp(10px, 2vw, 22px) 8px 36px;
   color: var(--ink);
-  font: 14px/1.45 -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  font: 14px/1.5 "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1228,7 +1229,12 @@ body {
   text-align: left;
 }
 
-.pkmn-console { display: flex; flex-direction: column; width: 100%; }
+.pkmn-console {
+  display: flex; flex-direction: column; width: 100%;
+  font-family: 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+}
 
 .pkmn-scene {
   position: relative;
@@ -1314,11 +1320,11 @@ body {
 
 .pk-hud-row1 {
   display: flex; justify-content: space-between; align-items: baseline; gap: 6px;
-  font-weight: 900; font-size: 14.5px; color: #16232c; letter-spacing: 0.2px;
+  font-weight: 700; font-size: 13.5px; color: #16232c; letter-spacing: 0.02em;
 }
-.pk-name { display: inline-flex; align-items: center; }
-.pk-lv { font-size: 13px; font-weight: 900; color: #243844; font-variant-numeric: tabular-nums; }
-.pk-lv small { font-size: 10px; font-weight: 900; color: #546e7a; margin-right: 1px; }
+.pk-name { display: inline-flex; align-items: center; gap: 2px; }
+.pk-lv { font-size: 12px; font-weight: 700; color: #243844; font-variant-numeric: tabular-nums; }
+.pk-lv small { font-size: 10px; font-weight: 700; color: #546e7a; margin-right: 1px; }
 
 .pk-hp-wrap {
   display: flex; align-items: center; gap: 6px; margin-top: 5px;
@@ -1347,10 +1353,17 @@ body {
 
 .pk-hud-sub {
   display: flex; justify-content: space-between; align-items: center;
-  margin-top: 4px; font-size: 11.5px; font-weight: 850; color: #2d424d;
+  margin-top: 4px; font-size: 11px; font-weight: 700; color: #2d424d;
   font-variant-numeric: tabular-nums;
 }
-.pk-hp-digits { font-size: 12.5px; font-weight: 900; color: #16232c; letter-spacing: 0.4px; }
+.pk-hp-digits { font-size: 12px; font-weight: 700; color: #16232c; letter-spacing: 0.03em; }
+.pk-status-slot { display: inline-flex; align-items: center; gap: 4px; }
+.pk-tag-pill {
+  font-size: 9.5px; font-weight: 700; padding: 1px 6px; border-radius: 4px;
+  line-height: 1.3; letter-spacing: 0.03em;
+}
+.pk-tag-pill.low { background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; }
+.pk-tag-pill.berry { background: #fce7f3; color: #be185d; border: 1px solid #f9a8d4; }
 .pk-spe-mini { font-size: 10px; font-weight: 800; color: #0369a1; background: #e0f2fe; padding: 1px 6px; border-radius: 99px; }
 
 .pk-exp-row { display: flex; align-items: center; gap: 6px; margin-top: 5px; }
@@ -1414,30 +1427,134 @@ body {
   100% { transform: translate(0, 0); }
 }
 
+/* Authentic Compact 16-Bit Poké Ball & 5-Stage Capture Choreography */
 .pk-enemy-ball-slot {
-  position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; z-index: 7;
+  position: absolute; inset: 0; pointer-events: none; z-index: 7;
 }
-.pk-ball-throw { animation: pkBallThrow 0.48s cubic-bezier(0.25, 0.85, 0.3, 1) forwards; }
-@keyframes pkBallThrow {
-  0% { transform: translate(-270px, 130px) rotate(-360deg) scale(0.78); }
-  55% { transform: translate(-90px, -68px) rotate(-120deg) scale(1.12); }
-  100% { transform: translate(0, 4px) rotate(0deg) scale(0.88); }
+.pk-ball-stage {
+  position: absolute; left: 50%; bottom: 0; width: 0; height: 0;
 }
-.pk-ball-rest { transform: translate(0, 24px) scale(0.82); transition: transform 0.2s; }
-.pk-ball-wiggle { animation: pkBallWiggle 0.4s ease-in-out; }
-@keyframes pkBallWiggle {
-  0%, 100% { transform: translate(0, 24px) scale(0.82) rotate(0deg); }
-  28% { transform: translate(-8px, 24px) scale(0.82) rotate(-26deg); }
-  68% { transform: translate(8px, 24px) scale(0.82) rotate(24deg); }
+.pk-ball-gshadow {
+  position: absolute; left: -14px; bottom: -5px; width: 28px; height: 8px; border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(6, 12, 18, 0.65) 0%, rgba(6, 12, 18, 0.18) 65%, transparent 100%);
+  opacity: 0; transform: scale(0.4); transition: opacity 0.2s, transform 0.25s;
+}
+.pk-ball-gshadow.active { opacity: 1; transform: scale(1); }
+
+.pk-capture-beam {
+  position: absolute; left: -34px; bottom: -4px; width: 68px; height: 74px;
+  clip-path: polygon(44% 0%, 56% 0%, 100% 100%, 0% 100%);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(248, 113, 113, 0.72) 48%, rgba(239, 68, 68, 0.08) 100%);
+  opacity: 0; transform: scaleY(0.15); transform-origin: 50% 0%;
+  transition: opacity 0.14s ease-out, transform 0.2s ease-out;
+  filter: drop-shadow(0 0 8px rgba(248, 113, 113, 0.85));
+}
+.pk-capture-beam.active { opacity: 1; transform: scaleY(1); }
+
+.pk-ball-wrap {
+  position: absolute; left: -13px; bottom: 0; width: 26px; height: 26px;
+  transform-origin: 50% 92%;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.45));
+}
+.pk-ball-svg { display: block; width: 26px; height: 26px; }
+
+/* Stage 1: Smooth curved parabolic arc from trainer to overhead of wild Pokémon */
+.pk-ball-wrap.phase-throw {
+  animation: pkBallParabolic 0.45s linear forwards;
+}
+@keyframes pkBallParabolic {
+  0%   { transform: translate(-235px, 112px) rotate(-540deg) scale(1.22); }
+  22%  { transform: translate(-178px, -18px) rotate(-405deg) scale(1.16); }
+  48%  { transform: translate(-106px, -96px) rotate(-260deg) scale(1.06); }
+  74%  { transform: translate(-42px, -102px) rotate(-110deg) scale(0.98); }
+  100% { transform: translate(0px, -62px) rotate(0deg) scale(0.96); }
 }
 
-/* Bottom Authentic Modern Pokémon Console */
+/* Stage 2: Hovering open overhead while absorbing */
+.pk-ball-wrap.phase-open {
+  transform: translate(0px, -62px) scale(1.06);
+  filter: brightness(1.35) drop-shadow(0 0 10px rgba(254, 202, 202, 0.95));
+  transition: transform 0.14s ease-out, filter 0.14s ease-out;
+}
+
+/* Wild Pokémon sucked up cleanly into the floating Poké Ball */
+.anim-absorb-up { animation: monAbsorbUp 0.34s cubic-bezier(0.4, 0, 0.8, 1) forwards; }
+@keyframes monAbsorbUp {
+  0%   { transform: translateY(0) scale(1); filter: brightness(1); opacity: 1; }
+  38%  { transform: translateY(-18px) scale(0.85); filter: brightness(3.2) sepia(1) hue-rotate(-45deg) saturate(6); opacity: 0.95; }
+  100% { transform: translateY(-56px) scale(0.06); filter: brightness(5) sepia(1) hue-rotate(-45deg) saturate(8); opacity: 0; }
+}
+
+/* Stage 3: Gravity drop & crisp double bounce onto the stone disc */
+.pk-ball-wrap.phase-drop {
+  animation: pkBallBounce 0.46s cubic-bezier(0.28, 0.84, 0.42, 1) forwards;
+}
+@keyframes pkBallBounce {
+  0%   { transform: translate(0px, -62px) scale(0.96); }
+  40%  { transform: translate(0px, 0px) scale(1.06, 0.92); }
+  60%  { transform: translate(0px, -22px) scale(0.96, 1.05); }
+  78%  { transform: translate(0px, 0px) scale(1.04, 0.95); }
+  90%  { transform: translate(0px, -6px) scale(0.99, 1.02); }
+  100% { transform: translate(0px, 0px) scale(1); }
+}
+
+/* Stage 4: Ground-pivot wiggle resting squarely on the disc */
+.pk-ball-wrap.phase-rest { transform: translate(0px, 0px) scale(1); }
+.pk-ball-wrap.phase-wiggle { animation: pkBallGroundWiggle 0.44s ease-in-out; }
+@keyframes pkBallGroundWiggle {
+  0%   { transform: translate(0px, 0px) rotate(0deg); }
+  22%  { transform: translate(-3px, 0px) rotate(-22deg); }
+  48%  { transform: translate(0px, 0px) rotate(3deg); }
+  72%  { transform: translate(3px, 0px) rotate(20deg); }
+  100% { transform: translate(0px, 0px) rotate(0deg); }
+}
+
+/* Stage 5: Iconic NDS darkened locked click! */
+.pk-ball-wrap.phase-locked {
+  filter: brightness(0.84) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.55));
+  transition: filter 0.25s ease;
+}
+.pk-ball-wrap.phase-locked .pk-svg-btn-core {
+  fill: #4ade80;
+  filter: drop-shadow(0 0 3px #4ade80);
+}
+
+/* Crisp SVG 3-star capture burst (replaces raw emojis) */
+.pk-star-burst {
+  position: absolute; left: 0; bottom: 20px; pointer-events: none; z-index: 9;
+}
+.pk-star {
+  position: absolute; left: -7px; top: -7px;
+  animation: pkStarArc 0.72s cubic-bezier(0.18, 0.89, 0.32, 1.15) forwards;
+}
+.pk-star.s1 { --sx: -30px; --sy: -28px; animation-delay: 0s; }
+.pk-star.s2 { --sx: 0px;   --sy: -42px; animation-delay: 0.06s; }
+.pk-star.s3 { --sx: 30px;  --sy: -28px; animation-delay: 0.12s; }
+@keyframes pkStarArc {
+  0%   { transform: translate(0, 6px) scale(0.35) rotate(-30deg); opacity: 0; }
+  30%  { opacity: 1; }
+  75%  { opacity: 1; }
+  100% { transform: translate(var(--sx), var(--sy)) scale(1.08) rotate(25deg); opacity: 0; }
+}
+
+.pk-berry-orb {
+  position: absolute; left: 50%; bottom: 26px; width: 14px; height: 14px; margin-left: -7px;
+  border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fda4af, #e11d48);
+  border: 2px solid #4c0519; animation: pkBerryArc 0.44s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes pkBerryArc {
+  0%   { transform: translate(-180px, 85px) scale(1.1); opacity: 1; }
+  65%  { transform: translate(-20px, -32px) scale(1.15); opacity: 1; }
+  100% { transform: translate(0, 0) scale(0.3); opacity: 0; }
+}
+
+/* Bottom Authentic Nintendo DS Console Typography & Dialogue */
 .pkmn-bottom {
   background:
-    repeating-linear-gradient(-45deg, rgba(255,255,255,0.025) 0 6px, transparent 6px 12px),
+    repeating-linear-gradient(-45deg, rgba(255,255,255,0.022) 0 6px, transparent 6px 12px),
     linear-gradient(180deg, #1b2a34 0%, #111b22 100%);
-  padding: 12px;
-  min-height: 164px;
+  padding: 11px 12px;
+  min-height: 156px;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -1448,30 +1565,45 @@ body {
 }
 .pk-dialogue {
   position: relative;
-  background: linear-gradient(180deg, #1f3d4d 0%, #182f3c 100%);
-  border: 2.5px solid #f4f1e4;
-  outline: 2px solid #0e181f;
-  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.14), 0 4px 12px rgba(0, 0, 0, 0.35);
-  border-radius: 12px;
-  padding: 14px 16px;
-  color: #fffef8;
-  display: flex; flex-direction: column; justify-content: center;
-  min-height: 124px;
+  background: linear-gradient(180deg, #1c3948 0%, #152b37 100%);
+  border: 2px solid #e7e5d8;
+  outline: 2px solid #0d161d;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.12), 0 4px 12px rgba(0, 0, 0, 0.32);
+  border-radius: 10px;
+  padding: 13px 16px;
+  color: #f8fafc;
+  display: flex; flex-direction: column; justify-content: space-between; gap: 8px;
+  min-height: 118px;
 }
-.pk-dialogue.full { min-height: 128px; }
-.pk-dial-text { font-size: 15px; font-weight: 800; line-height: 1.5; text-shadow: 0 2px 0 rgba(0,0,0,0.45); }
-.pk-dial-sub { margin-top: 7px; font-size: 11.5px; color: #7dd3fc; font-weight: 700; }
+.pk-dialogue.full { min-height: 122px; }
+.pk-dial-body { display: flex; flex-direction: column; gap: 6px; justify-content: center; flex: 1; }
+.pk-dial-text {
+  font-size: 14px; font-weight: 600; line-height: 1.55; letter-spacing: 0.02em;
+  color: #f8fafc; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+.pk-dial-text b, .pk-hl { color: #fde68a; font-weight: 700; }
+.pk-dial-sub { margin-top: 2px; font-size: 11.5px; color: #93c5fd; font-weight: 500; letter-spacing: 0.01em; }
+.pk-dial-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pk-meta-tag {
+  font-size: 11.5px; font-weight: 600; color: #e0f2fe;
+  background: rgba(12, 28, 38, 0.55); border: 1px solid rgba(147, 197, 253, 0.28);
+  padding: 2px 9px; border-radius: 6px; letter-spacing: 0.02em;
+}
+.pk-dial-foot { display: flex; justify-content: flex-end; align-items: center; }
 .pk-blink-tri {
-  position: absolute; right: 14px; bottom: 10px; color: #fde047; font-size: 12px;
+  position: absolute; right: 14px; bottom: 10px; color: #fde047; font-size: 11px;
   animation: pkBlink 0.85s steps(2, start) infinite;
 }
 @keyframes pkBlink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
 .pk-end-btn {
-  margin-top: 10px; align-self: flex-end; padding: 7px 18px; border-radius: 99px;
-  border: 2px solid #162229; background: linear-gradient(180deg, #fde047, #f59e0b);
-  color: #162229; font-weight: 900; font-size: 13px; cursor: pointer;
-  box-shadow: 0 3px 0 #162229;
+  padding: 6px 16px; border-radius: 8px;
+  border: 2px solid #162229; background: linear-gradient(180deg, #fde047 0%, #f59e0b 100%);
+  color: #162229; font-weight: 700; font-size: 12.5px; letter-spacing: 0.03em; cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 2px 0 #0d161d;
+  transition: transform 0.08s ease, filter 0.12s ease;
 }
+.pk-end-btn:hover { filter: brightness(1.06); }
+.pk-end-btn:active { transform: translateY(1px); }
 
 .pk-cmd-grid {
   display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
@@ -1483,10 +1615,10 @@ body {
   position: relative; overflow: hidden;
   display: flex; align-items: center; justify-content: center; gap: 5px;
   border-radius: 10px; border: 2px solid rgba(10, 18, 24, 0.9);
-  color: #fff; font-weight: 900; font-size: 15px; letter-spacing: 0.6px;
-  text-shadow: 0 1.5px 2px rgba(0,0,0,0.42);
+  color: #fff; font-weight: 700; font-size: 14.5px; letter-spacing: 0.06em;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.42);
   box-shadow: inset 0 2px 0 rgba(255,255,255,0.34), inset 0 -4px 0 rgba(0,0,0,0.24), 0 3px 6px rgba(0,0,0,0.28);
-  cursor: pointer; min-height: 50px; transition: transform 0.1s, filter 0.1s;
+  cursor: pointer; min-height: 48px; transition: transform 0.1s, filter 0.1s;
 }
 .pk-cmd:hover { filter: brightness(1.08); transform: translateY(-1.5px); }
 .pk-cmd:active { transform: translateY(1px); }
@@ -1522,22 +1654,22 @@ body {
 }
 .pk-move-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .pk-mv-r1 { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
-.pk-mv-name { font-size: 13.5px; font-weight: 900; color: #16232c; }
-.pk-mv-pp { font-size: 11px; font-weight: 900; color: #334155; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.pk-mv-pp small { font-size: 9px; color: #64748b; }
+.pk-mv-name { font-size: 13px; font-weight: 700; color: #16232c; letter-spacing: 0.01em; }
+.pk-mv-pp { font-size: 11px; font-weight: 700; color: #334155; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pk-mv-pp small { font-size: 9px; color: #64748b; font-weight: 600; }
 .pk-mv-r2 { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .pk-cat-svg { display: inline-block; vertical-align: middle; flex-shrink: 0; }
 .pk-type-badge {
   display: inline-block; padding: 1.5px 6px; border-radius: 4px; color: #fff;
-  font-size: 9.5px; font-weight: 900; letter-spacing: 0.4px;
-  text-shadow: 0 1px 0 rgba(0,0,0,0.28);
+  font-size: 9.5px; font-weight: 700; letter-spacing: 0.04em;
+  text-shadow: 0 1px 0 rgba(0,0,0,0.25);
 }
-.pk-prio-chip { font-size: 9.5px; font-weight: 900; padding: 1px 5px; border-radius: 4px; background: #dbeafe; color: #1d4ed8; }
-.pk-fs-chip { font-size: 9.5px; font-weight: 900; padding: 1px 5px; border-radius: 4px; background: #e0e7ff; color: #3730a3; }
-.pk-eff-txt { font-size: 10.5px; font-weight: 900; margin-left: auto; }
-.pk-eff-txt.eff-super { color: #c2410c; }
+.pk-prio-chip { font-size: 9.5px; font-weight: 700; padding: 1px 5px; border-radius: 4px; background: #dbeafe; color: #1d4ed8; }
+.pk-fs-chip { font-size: 9.5px; font-weight: 700; padding: 1px 5px; border-radius: 4px; background: #e0e7ff; color: #3730a3; }
+.pk-eff-txt { font-size: 10.5px; font-weight: 600; margin-left: auto; }
+.pk-eff-txt.eff-super { color: #c2410c; font-weight: 700; }
 .pk-eff-txt.eff-weak { color: #64748b; }
-.pk-eff-txt.eff-zero { color: #dc2626; }
+.pk-eff-txt.eff-zero { color: #dc2626; font-weight: 700; }
 .pk-eff-txt.eff-norm { color: #475569; }
 
 .pk-move-side {
@@ -1545,14 +1677,14 @@ body {
   background: linear-gradient(180deg, #f8f7ee 0%, #eae7d5 100%);
   border: 2px solid #0f172a; border-radius: 10px; padding: 8px 10px;
 }
-.pk-side-row { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; font-weight: 800; color: #334852; margin-bottom: 3px; }
+.pk-side-row { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; font-weight: 600; color: #334852; margin-bottom: 3px; }
 .pk-hold-toggle {
-  display: flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 800; color: #16232c; cursor: pointer;
+  display: flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; color: #16232c; cursor: pointer;
 }
 .pk-back-btn {
   width: 100%; min-height: 30px; border-radius: 8px; border: 2px solid #0f172a;
   background: linear-gradient(180deg, #4299e1 0%, #2563eb 100%);
-  color: #fff; font-weight: 900; font-size: 12px; cursor: pointer;
+  color: #fff; font-weight: 700; font-size: 12px; letter-spacing: 0.04em; cursor: pointer;
   box-shadow: inset 0 1px 0 rgba(255,255,255,0.3);
 }
 .pk-back-btn.sm { width: auto; padding: 2px 10px; min-height: 24px; }

@@ -551,96 +551,270 @@
     ctx.restore();
   }
 
-  // Crisp outlined GBA FireRed / DS HeartGold style pixel-art Red-Cap Trainer
-  function drawPixelTrainer(ctx, cx, cy, tileSize, facing, stridePhase, inTallGrass) {
-    const s = tileSize / 18;
-    const ox = cx - tileSize * 0.52;
-    const oy = cy - tileSize * 0.72 + (stridePhase ? -1.4 * s : 0);
+  // Authentic 16×22 GBA FireRed / NDS HeartGold Red Trainer Pixel-Art Sprite Sheet (Cached Offscreen Canvases!)
+  const TRAINER_PAL = {
+    K: '#161926', // crisp dark navy outline
+    R: '#e53935', // signature red cap & jacket
+    r: '#b71c1c', // deep red shadow
+    p: '#ff7066', // bright cap highlight
+    W: '#f8fafc', // crisp white visor, tee & trim
+    w: '#cbd5e1', // cool white shadow
+    H: '#272235', // espresso-indigo anime hair
+    h: '#4a4063', // hair highlight
+    S: '#fde0be', // warm peach skin
+    s: '#e5b283', // soft chin/jaw shadow
+    c: '#f9a8a8', // subtle rosy cheek
+    E: '#141d2e', // expressive dark pupil
+    B: '#2d6cdf', // classic blue jeans
+    b: '#1d4596', // denim shadow
+    Y: '#e0911f', // adventurer backpack / brass buckle
+    y: '#9a5812', // backpack leather shadow
+  };
 
-    // Soft elliptical ground shadow
-    ctx.fillStyle = 'rgba(10, 20, 16, 0.42)';
+  // True 16x22 pixel-art grids (every row is strictly 16 chars)
+  const TRAINER_HEAD_DOWN = [
+    '.....KKKKKK.....',
+    '...KKppRRppKK...',
+    '..KpRRRRRRRRpK..',
+    '..KRRWWWWWWWRK..',
+    '.KKrrWWWWWWrrKK.',
+    '.KHHKKKKKKKKHHK.',
+    '.KHhHSSSSSSHhHK.',
+    '.KHHSSWSSWSSHHK.',
+    '..KSSSESSSESSK..',
+    '..KScSSSSSScSK..',
+    '...KKssssssKK...',
+  ];
+  const TRAINER_BODY_DOWN = {
+    0: [
+      '...KWRRWWWRWK...',
+      '..KRRRYWWYRRRK..',
+      '..KRrRYwwYRrRK..',
+      '..KSRRrWWrrRSK..',
+      '..KSSKBBBBKSSK..',
+      '...KKBBbBBBKK...',
+      '....KBBKKBBK....',
+      '....KbbKKbbK....',
+      '...KWWwKKwWWK...',
+      '...KRRrKKrRRK...',
+      '....KKK..KKK....',
+    ],
+    1: [
+      '...KWRRWWWRWK...',
+      '..KRRRYWWYRRRK..',
+      '.KSRrRYwwYRrRK..',
+      '.KSSRRrWWrrRSK..',
+      '..KK.KBBBBKSSK..',
+      '....KBBbBBBKK...',
+      '...KBBK.KBBK....',
+      '...KWWK.KbbK....',
+      '...KRRK..KWWK...',
+      '....KK...KRRK...',
+      '..........KKK...',
+    ],
+    2: [
+      '...KWRRWWWRWK...',
+      '..KRRRYWWYRRRK..',
+      '..KRrRYwwYRrRSK.',
+      '..KSRRrWWrrRSSK.',
+      '..KSSKBBBBK.KK..',
+      '...KKBBbBBBK....',
+      '....KBBK.KBBK...',
+      '....KbbK.KWWK...',
+      '...KWWK..KRRK...',
+      '...KRRK...KK....',
+      '...KKK..........',
+    ],
+  };
+
+  const TRAINER_HEAD_UP = [
+    '.....KKKKKK.....',
+    '...KKppRRppKK...',
+    '..KpRRRRRRRRpK..',
+    '..KRRRRRRRRRRK..',
+    '.KKrrrrrrrrrrKK.',
+    '.KHHHHHHHHHHHHK.',
+    '.KHhHHHHHHHHhHK.',
+    '.KHHHHHHHHHHHHK.',
+    '..KHHhHHHHhHHK..',
+    '..KKHHHHHHHHKK..',
+    '...KKKKKKKKKK...',
+  ];
+  const TRAINER_BODY_UP = {
+    0: [
+      '...KWRRRRRRWK...',
+      '..KRRKYYYYKRRK..',
+      '..KRrKYWWYKrrK..',
+      '..KSRKYYYYKRSK..',
+      '..KSSKyyyyKSSK..',
+      '...KKKBBBBKKK...',
+      '....KBBKKBBK....',
+      '....KbbKKbbK....',
+      '...KWWwKKwWWK...',
+      '...KRRrKKrRRK...',
+      '....KKK..KKK....',
+    ],
+    1: [
+      '...KWRRRRRRWK...',
+      '..KRRKYYYYKRRK..',
+      '.KSRrKYWWYKrrK..',
+      '.KSSKKYYYYKRSK..',
+      '..KK.KyyyyKSSK..',
+      '....KKBBBBKKK...',
+      '...KBBK.KBBK....',
+      '...KWWK.KbbK....',
+      '...KRRK..KWWK...',
+      '....KK...KRRK...',
+      '..........KKK...',
+    ],
+    2: [
+      '...KWRRRRRRWK...',
+      '..KRRKYYYYKRRK..',
+      '..KRrKYWWYKrrSK.',
+      '..KSRKYYYYKKSSK.',
+      '..KSSKyyyyK.KK..',
+      '...KKKBBBBKK....',
+      '....KBBK.KBBK...',
+      '....KbbK.KWWK...',
+      '...KWWK..KRRK...',
+      '...KRRK...KK....',
+      '...KKK..........',
+    ],
+  };
+
+  const TRAINER_HEAD_LEFT = [
+    '.....KKKKKK.....',
+    '...KKppRRppKK...',
+    '..KpRRRRRRRRK...',
+    '.KKWWWRRRRRRRK..',
+    'KWWrrrrRRRRRrKK.',
+    '.KKKKKKHHHHHHHK.',
+    '..KSSSHHhHHHHHK.',
+    '..KSWSSHHHHHHHK.',
+    '..KSESSsHHHHHK..',
+    '...KSSsSHHHKK...',
+    '....KKssKKK.....',
+  ];
+  const TRAINER_BODY_LEFT = {
+    0: [
+      '....KWRRRKYYK...',
+      '...KRRRRRKYyYK..',
+      '...KRRrRRKYyYK..',
+      '...KRRSSSKyyyK..',
+      '....KSSSKBKKK...',
+      '....KBBBBBBK....',
+      '....KBBbBBBK....',
+      '....KbbKbbK.....',
+      '...KWWwKWWwK....',
+      '...KRRrKRRrK....',
+      '....KKK.KKK.....',
+    ],
+    1: [
+      '....KWRRRKYYK...',
+      '...KRRRRRKYyYK..',
+      '..KSRRrRRKYyYK..',
+      '..KSSRRrRKyyyK..',
+      '...KK.KBBBKKK...',
+      '...KBBbBBBK.....',
+      '..KBBK..KBBK....',
+      '..KWWK...KbbK...',
+      '..KRRK...KWWK...',
+      '...KK....KRRK...',
+      '..........KKK...',
+    ],
+    2: [
+      '....KWRRRKYYK...',
+      '...KRRRRRKYyYK..',
+      '...KRRrRRKYyYK..',
+      '...KRRrSSKyyyK..',
+      '....KBBSSK.KK...',
+      '....KBBbBBK.....',
+      '...KBBK.KBBK....',
+      '...KbbK..KWWK...',
+      '..KWWK...KRRK...',
+      '..KRRK....KK....',
+      '..KKK...........',
+    ],
+  };
+
+  const trainerSpriteCache = new Map();
+  function getTrainerCanvas(facing, stridePhase) {
+    const dir = facing === 'up' || facing === 'left' || facing === 'right' ? facing : 'down';
+    const frame = stridePhase === 1 ? 1 : stridePhase === 2 ? 2 : 0;
+    const key = `${dir}:${frame}`;
+    if (trainerSpriteCache.has(key)) return trainerSpriteCache.get(key);
+    if (typeof document === 'undefined') return null;
+
+    const mirror = dir === 'right';
+    const head = dir === 'up' ? TRAINER_HEAD_UP : (dir === 'left' || dir === 'right') ? TRAINER_HEAD_LEFT : TRAINER_HEAD_DOWN;
+    const body = (dir === 'up' ? TRAINER_BODY_UP : (dir === 'left' || dir === 'right') ? TRAINER_BODY_LEFT : TRAINER_BODY_DOWN)[frame];
+    const rows = [...head, ...body];
+
+    const c = document.createElement('canvas');
+    c.width = 16;
+    c.height = 22;
+    const g = c.getContext('2d');
+    for (let y = 0; y < rows.length; y++) {
+      const line = rows[y];
+      for (let x = 0; x < 16; x++) {
+        const ch = line[x];
+        if (!ch || ch === '.') continue;
+        const col = TRAINER_PAL[ch];
+        if (!col) continue;
+        g.fillStyle = col;
+        g.fillRect(mirror ? 15 - x : x, y, 1, 1);
+      }
+    }
+    trainerSpriteCache.set(key, c);
+    return c;
+  }
+
+  function drawPixelTrainer(ctx, cx, cy, tileSize, facing, stridePhase, inTallGrass, grassTheme = null, tSec = 0) {
+    const spr = getTrainerCanvas(facing, stridePhase);
+    const drawW = Math.round(tileSize * 0.98);
+    const drawH = Math.round(drawW * (22 / 16));
+    const idleBob = stridePhase ? -Math.max(1, tileSize * 0.05) : Math.sin(tSec * 3.6) * 0.8;
+
+    // Soft elliptical ground shadow anchored right beneath sneakers
+    ctx.save();
+    ctx.fillStyle = 'rgba(8, 14, 22, 0.48)';
     ctx.beginPath();
-    ctx.ellipse(cx, cy + tileSize * 0.30, tileSize * 0.34, tileSize * 0.13, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy + tileSize * 0.30, drawW * 0.34, drawW * 0.12, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    const r = (x, y, w, h, c) => {
-      ctx.fillStyle = c;
-      ctx.fillRect(Math.round(ox + x * s), Math.round(oy + y * s), Math.ceil(w * s), Math.ceil(h * s));
-    };
-
-    // Dark pixel silhouette outline for authentic GBA sprite pop!
-    r(4, 0, 10, 1, '#18202c');
-    r(3, 1, 12, 8, '#18202c');
-    r(2, 9, 14, 7, '#18202c');
-    r(4, 15, 10, 5, '#18202c');
-
-    // Red Pokémon Trainer Cap + white half-ball emblem
-    r(5, 1, 8, 3, '#ef4444');
-    r(4, 3, 10, 2, '#b91c1c');
-    r(7, 2, 4, 1, '#ffffff');
-    r(8, 1, 2, 1, '#ffffff');
-
-    // Hair & expressive face
-    r(4, 5, 10, 4, '#1f2937');
-    if (facing === 'down') {
-      r(5, 6, 8, 3, '#fde6c4');
-      r(6, 7, 1, 2, '#111827');
-      r(11, 7, 1, 2, '#111827');
-      r(5, 8, 1, 1, '#fca5a5');
-      r(12, 8, 1, 1, '#fca5a5');
-    } else if (facing === 'left') {
-      r(4, 6, 5, 3, '#fde6c4');
-      r(5, 7, 1, 2, '#111827');
-    } else if (facing === 'right') {
-      r(9, 6, 5, 3, '#fde6c4');
-      r(12, 7, 1, 2, '#111827');
-    } else {
-      r(5, 8, 8, 1, '#fde6c4');
+    if (spr) {
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(
+        spr,
+        Math.round(cx - drawW * 0.5),
+        Math.round(cy + tileSize * 0.34 - drawH + idleBob),
+        drawW,
+        drawH
+      );
     }
 
-    // Trainer Red Jacket + White Collar + Adventurer Backpack
-    r(3, 10, 12, 5, '#dc2626');
-    r(4, 10, 10, 1, '#f8fafc');
-    if (facing === 'up') {
-      r(5, 10, 8, 5, '#b45309');
-      r(6, 11, 6, 3, '#d97706');
-      r(7, 11, 4, 1, '#fef08a');
-    } else {
-      r(6, 10, 6, 5, '#f8fafc');
-      r(8, 11, 2, 4, '#cbd5e1');
-    }
-    // Arms swinging slightly
-    r(3, stridePhase === 1 ? 11 : 12, 2, 3, '#fde6c4');
-    r(13, stridePhase === 2 ? 11 : 12, 2, 3, '#fde6c4');
-
-    // Blue jeans + sneakers (with 2-frame stride!)
-    const legL = stridePhase === 1 ? 14 : 15;
-    const legR = stridePhase === 2 ? 14 : 15;
-    r(5, legL, 3, 3, '#2563eb');
-    r(10, legR, 3, 3, '#2563eb');
-    r(5, legL + 2, 3, 2, '#f8fafc');
-    r(10, legR + 2, 3, 2, '#f8fafc');
-    r(5, legL + 3, 3, 1, '#dc2626');
-    r(10, legR + 3, 3, 1, '#dc2626');
-
-    // Authentic GBA detail: foreground grass blades cover trainer's feet when standing inside tall grass!
+    // Authentic GBA/DS detail: zone-tinted foreground grass blades cover trainer's sneakers in tall grass!
     if (inTallGrass) {
-      ctx.fillStyle = '#15803d';
+      const dark = grassTheme?.grassDark || '#15803d';
+      const light = grassTheme?.grassLight || '#4ade80';
+      const gy = cy + tileSize * 0.34;
+      ctx.fillStyle = dark;
       ctx.beginPath();
-      ctx.moveTo(cx - tileSize * 0.34, cy + tileSize * 0.34);
-      ctx.lineTo(cx - tileSize * 0.24, cy + tileSize * 0.04);
-      ctx.lineTo(cx - tileSize * 0.10, cy + tileSize * 0.34);
-      ctx.lineTo(cx, cy + tileSize * 0.02);
-      ctx.lineTo(cx + tileSize * 0.12, cy + tileSize * 0.34);
-      ctx.lineTo(cx + tileSize * 0.26, cy + tileSize * 0.06);
-      ctx.lineTo(cx + tileSize * 0.35, cy + tileSize * 0.34);
+      ctx.moveTo(cx - drawW * 0.36, gy);
+      ctx.lineTo(cx - drawW * 0.25, gy - drawW * 0.28);
+      ctx.lineTo(cx - drawW * 0.11, gy);
+      ctx.lineTo(cx, gy - drawW * 0.32);
+      ctx.lineTo(cx + drawW * 0.12, gy);
+      ctx.lineTo(cx + drawW * 0.26, gy - drawW * 0.26);
+      ctx.lineTo(cx + drawW * 0.36, gy);
       ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = '#4ade80';
-      ctx.fillRect(cx - tileSize * 0.25, cy + tileSize * 0.06, 2, 5);
-      ctx.fillRect(cx - 1, cy + tileSize * 0.04, 2, 5);
-      ctx.fillRect(cx + tileSize * 0.24, cy + tileSize * 0.08, 2, 5);
+      ctx.fillStyle = light;
+      ctx.fillRect(Math.round(cx - drawW * 0.26), Math.round(gy - drawW * 0.24), 2, 4);
+      ctx.fillRect(Math.round(cx - 1), Math.round(gy - drawW * 0.28), 2, 4);
+      ctx.fillRect(Math.round(cx + drawW * 0.24), Math.round(gy - drawW * 0.22), 2, 4);
     }
+    ctx.restore();
   }
 
   // === 4. Walkable 2D Overworld & Mystery Dungeon Controller ===
@@ -816,7 +990,7 @@
       ow.ty = mapData.spawn.y;
       ow.px = ow.tx;
       ow.py = ow.ty;
-      ow.facing = 'up';
+      ow.facing = 'down';
       ow.path = [];
       ow.moving = false;
       ow.wildSpots.clear();
@@ -1190,9 +1364,9 @@
         ctx.restore();
       }
 
-      // 5. Draw Outlined GBA Pixel-Art Trainer (waist-deep grass occlusion when in tall grass!)
+      // 5. Draw Authentic 16×22 GBA/NDS Red Trainer (zone-tinted grass occlusion when in tall grass!)
       const standingInGrass = mapData.grid[Math.round(ow.py)]?.[Math.round(ow.px)] === 2;
-      drawPixelTrainer(ctx, (ow.px + 0.5) * ts, (ow.py + 0.5) * ts, spriteSize, ow.facing, ow.moving ? ow.stride : 0, standingInGrass);
+      drawPixelTrainer(ctx, (ow.px + 0.5) * ts, (ow.py + 0.5) * ts, spriteSize, ow.facing, ow.moving ? ow.stride : 0, standingInGrass, th, tSec);
 
       // 6. Iconic "!" Exclamation Box above Trainer on encounter trigger!
       if (ow.alertSpot) {
