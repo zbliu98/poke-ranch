@@ -195,7 +195,10 @@ function formatUserMarkdown(summary, state, localWebActive, lang) {
         : `${summary.wild.shiny ? '✨ **Shiny ' : '🌿 Wild **'}${wsp.en}** Lv.${summary.wild.level} appeared`
     );
   }
-  if (summary.leadSummary) {
+  if (summary.coinGain) {
+    segs.push(`+🪙${summary.coinGain}`);
+  }
+  if (summary.leadSummary && summary.leadSummary.gain > 0) {
     const leadName = isZh ? summary.leadSummary.zh : (summary.leadSummary.en || summary.leadSummary.zh);
     segs.push(`${leadName} +${summary.leadSummary.gain} EXP (Lv.${summary.leadSummary.level})`);
   }

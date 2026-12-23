@@ -172,14 +172,16 @@ function rpc(method, params = {}) {
     const openEn = await rpc('tools/call', { name: 'open_ranch', arguments: {} });
     assert(openEn.result?.content?.[0]?.text?.includes('PokéRanch opened'), 'open_ranch must summarize in English when lang=en');
 
-    // 4. Test Zone EXP Multiplier + TRUE Turn-Based Speed & Priority Battle Engine
+    // 4. Test Zone Coin Multiplier + NO Passive Prompt EXP + TRUE Turn-Based Speed & Priority Battle Engine
     const core = require('./core/game-core.js');
     const simState = core.createInitialSave(7); // Squirtle (Water) Lv.5
+    const expBeforePrompts = simState.party[0].exp;
     simState.zoneId = 'viridian_forest';
     const t1 = core.processPromptTick(simState, { source: 'manual', chars: 20 });
-    simState.zoneId = 'paldea_crater'; // 2.8x EXP & 2.4x Coins
+    simState.zoneId = 'paldea_crater'; // 2.8x Battle EXP & 2.4x Coins
     const t2 = core.processPromptTick(simState, { source: 'manual', chars: 20 });
-    assert(t2.leadSummary.gain > t1.leadSummary.gain * 2, `Higher zone must scale EXP (${t2.leadSummary.gain} vs ${t1.leadSummary.gain})`);
+    assert.strictEqual(simState.party[0].exp, expBeforePrompts, 'Prompts must NOT grant passive EXP (only KO or Catch grants EXP!)');
+    assert.strictEqual(t2.leadSummary.gain, 0, 'Prompt leadSummary.gain must be 0');
     assert(t2.coinGain > t1.coinGain * 2, `Higher zone must scale Coins (${t2.coinGain} vs ${t1.coinGain})`);
 
     // 4a. Turn-based duel: Lv.12 Squirtle vs Lv.12 Squirtle (neutral mirror) -> both survive Turn 1, BOTH attack & HP persists!
@@ -189,6 +191,7 @@ function rpc(method, params = {}) {
     const duelRes = core.battleWild(simState, 'w_duel', 'ko', 'tackle');
     assert.strictEqual(duelRes.ok, true);
     assert.strictEqual(duelRes.outcome, 'ongoing', 'Equal-level Tackle duel should continue to Turn 2');
+    assert.strictEqual(duelRes.expGain, 0, 'Ongoing battle turn must NOT grant EXP before KO/Catch');
     assert.strictEqual(duelRes.turnAnim.actions.length, 2, 'Both Pokémon must attack in a turn when both survive!');
     assert(duelRes.turnAnim.wildEndHp < duelRes.turnAnim.wildStartHp && duelRes.turnAnim.leadEndHp < duelRes.turnAnim.leadStartHp, 'Both sides must take real HP damage');
     assert.strictEqual(simState.party[0].hp, duelRes.turnAnim.leadEndHp, 'Party lead HP must persist after battle turn!');
@@ -225,6 +228,7 @@ function rpc(method, params = {}) {
     assert.strictEqual(loseRes.ok, true);
     assert.strictEqual(loseRes.turnAnim.playerFirst, false, 'Lv.40 Mewtwo must outspeed Lv.5 Squirtle');
     assert.strictEqual(loseRes.outcome, 'fainted', 'Lv.5 Squirtle must faint with healthy teammate remaining');
+    assert.strictEqual(loseRes.expGain, 0, 'Fainting must grant 0 EXP');
     assert.strictEqual(simState.party[0].hp, 0, 'Fainted Lead must stay at 0 HP (no free auto-heal!)');
 
     // Re-engaging with 0 HP Lead MUST be blocked!
@@ -303,6 +307,7 @@ function rpc(method, params = {}) {
     const fsRes = core.battleWild(simState, 'w_fs', 'ko', 'false_swipe');
     assert.strictEqual(fsRes.ok, true);
     assert.strictEqual(fsRes.defeated, false, 'False Swipe must NEVER KO wild Pokémon');
+    assert.strictEqual(fsRes.expGain, 0, 'Weakening without KO/Catch must grant 0 EXP');
     assert.strictEqual(simState.wildQueue[0].hp, 1, 'False Swipe must leave wild Pokémon at exactly 1 HP');
     assert.strictEqual(simState.wildQueue[0].weakened, true);
     const afterChance = core.enrichStateForClient(simState).wildQueue[0].chances.poke_ball;
@@ -314,6 +319,15 @@ function rpc(method, params = {}) {
     assert.strictEqual(koRes.outcome, 'ko');
     assert.strictEqual(simState.wildQueue.length, 0, 'KO must remove defeated wild Pokémon');
     assert(koRes.expGain > 50, `KO must award high battle EXP, got ${koRes.expGain}`);
+
+    // Catching a wild Pokémon also grants Catch EXP to existing conscious party!
+    simState.bag.master_ball = 1;
+    simState.wildQueue = [{ id: 'w_catch_exp', speciesId: 25, level: 10, gender: 'F', nature: 'timid', ivs: { hp: 15, atk: 15, def: 15, spa: 15, spd: 15, spe: 15 }, shiny: false, fedBerry: false, weakened: false, throws: 0, zoneId: 'viridian_forest' }];
+    const leadExpBeforeCatch = simState.party[0].exp;
+    const catchRes = core.throwBall(simState, 'w_catch_exp', 'master_ball', false);
+    assert.strictEqual(catchRes.ok, true);
+    assert.strictEqual(catchRes.caught, true);
+    assert(catchRes.catchExp > 0 && simState.party[0].exp > leadExpBeforeCatch, 'Catching a wild Pokémon must grant EXP');
 
     // 5. Test cross-process Codex watcher atomic dedupe (2 concurrent watchers -> EXACTLY 1 tick!)
     const { createCodexWatcher } = require('./core/codex-watcher.js');

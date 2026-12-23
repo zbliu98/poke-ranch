@@ -674,41 +674,22 @@ function processPromptTick(state, meta = {}) {
   else if (source === 'gemini' || source === 'gemini-cli') state.stats.geminiPrompts += 1;
   else state.stats.manualPrompts += 1;
 
-  // Coins & EXP scaled by current Exploration Zone multiplier!
+  // Coins scaled by current Exploration Zone multiplier (EXP is strictly earned by defeating or catching wild Pokémon!)
   const zone = ZONES.find((z) => z.id === state.zoneId) || ZONES[0];
   const coinMult = zone.coinMult || 1.0;
-  const expMult = zone.expMult || 1.0;
 
   const coinGain = Math.round((25 + Math.min(20, Math.floor(chars / 35)) + (hasCode ? 10 : 0)) * coinMult);
   state.coins += coinGain;
 
-  // 1. Party EXP & Level-Ups
-  const baseExp = Math.round((32 + Math.min(26, Math.floor(chars / 25)) + (hasCode ? 8 : 0)) * expMult);
+  // 1. Cozy walk recovery (no passive EXP — battle or catch wild Pokémon to level up!)
   const levelUps = [];
   const evoAlerts = [];
   let leadSummary = null;
 
   state.party.forEach((poke, idx) => {
-    const gain = idx === 0 ? baseExp : Math.max(12, Math.round(baseExp * 0.6));
     const sp = SPECIES_BY_ID.get(poke.speciesId);
-    if (poke.level < 100) {
-      poke.exp += gain;
-      let leveled = false;
-      while (poke.level < 100 && poke.exp >= expToNext(poke.level)) {
-        poke.exp -= expToNext(poke.level);
-        poke.level += 1;
-        leveled = true;
-      }
-      if (leveled) {
-        levelUps.push({ uid: poke.uid, zh: poke.nickname || sp.zh, en: poke.nickname || sp.en, level: poke.level });
-        const evos = getEvoOptions(poke, state.bag).filter((e) => e.ready);
-        if (evos.length > 0) {
-          evoAlerts.push({ uid: poke.uid, zh: poke.nickname || sp.zh, en: poke.nickname || sp.en, toZh: evos[0].toZh, toEn: evos[0].toEn });
-        }
-      }
-    }
     if (idx === 0) {
-      leadSummary = { zh: poke.nickname || sp.zh, en: poke.nickname || sp.en, level: poke.level, gain };
+      leadSummary = { zh: poke.nickname || sp.zh, en: poke.nickname || sp.en, level: poke.level, gain: 0 };
     }
     // Cozy walk recovery: non-fainted party Pokémon recover 25% HP per prompt (fainted must visit Pokémon Center!)
     ensurePokemonHp(poke);
@@ -766,15 +747,7 @@ function processPromptTick(state, meta = {}) {
     const wsp = SPECIES_BY_ID.get(wild.speciesId);
     parts.push(`${wild.shiny ? '✨闪光 ' : '🌿 野生 '}${wsp.zh} Lv.${wild.level} 出没`);
   }
-  if (leadSummary) {
-    parts.push(`${leadSummary.zh} +${leadSummary.gain} EXP (Lv.${leadSummary.level})`);
-  }
-  if (levelUps.length > 0) {
-    parts.push(`🎉 ${levelUps.map((x) => `${x.zh}→Lv.${x.level}`).join('、')}`);
-  }
-  if (evoAlerts.length > 0) {
-    parts.push(`✨ ${evoAlerts[0].zh} 可进化为 ${evoAlerts[0].toZh}`);
-  }
+  parts.push(`+🪙${coinGain}`);
   if (laidEgg) {
     parts.push(`🥚 培育屋产下 ${laidEgg.babyZh} 蛋`);
   }
@@ -795,9 +768,7 @@ function processPromptTick(state, meta = {}) {
     const wsp = SPECIES_BY_ID.get(wild.speciesId);
     enParts.push(`${wild.shiny ? '✨ Shiny ' : '🌿 Wild '}${wsp.en} Lv.${wild.level} appeared`);
   }
-  if (leadSummary) enParts.push(`${leadSummary.en} +${leadSummary.gain} EXP (Lv.${leadSummary.level})`);
-  if (levelUps.length > 0) enParts.push(`🎉 ${levelUps.map((x) => `${x.en}→Lv.${x.level}`).join(', ')}`);
-  if (evoAlerts.length > 0) enParts.push(`✨ ${evoAlerts[0].en} can evolve into ${evoAlerts[0].toEn}!`);
+  enParts.push(`+🪙${coinGain}`);
   if (laidEgg) enParts.push(`🥚 ${laidEgg.babyEn} Egg laid`);
   if (readyEggs.length > 0) enParts.push(`🐣 ${readyEggs[0].babyEn || SPECIES_BY_ID.get(readyEggs[0].babyId)?.en} Egg ready!`);
   else if (state.eggs.length > 0) enParts.push(`🥚 Egg ${state.eggs[0].steps}/${state.eggs[0].needSteps}`);
@@ -887,6 +858,7 @@ function awardPartyExp(state, leadExp, shareRatio = 0.5) {
   const levelUps = [];
   const evoAlerts = [];
   state.party.forEach((poke, idx) => {
+    if (ensurePokemonHp(poke) <= 0) return; // Fainted Pokémon do not gain EXP
     const gain = idx === 0 ? leadExp : Math.max(10, Math.round(leadExp * shareRatio));
     const sp = SPECIES_BY_ID.get(poke.speciesId);
     if (poke.level < 100) {
@@ -1202,13 +1174,12 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
   if (newlyWeakened) wild.weakened = true;
 
   if (wild.hp <= 0) {
-    // WILD FAINTED -> KO VICTORY!
+    // WILD FAINTED -> KO VICTORY! (Full battle EXP!)
     outcome = 'ko';
-    const alreadyGotChipExp = Boolean(wild.weakenRewarded);
     state.wildQueue.splice(wildIdx, 1);
     state.stats.totalDefeated = (state.stats.totalDefeated || 0) + 1;
-    expGain = Math.round(baseBattleExp * (alreadyGotChipExp ? 1.5 : 2.2));
-    coinBonus = Math.round(baseCoin * (alreadyGotChipExp ? 1.2 : 1.8));
+    expGain = Math.round(baseBattleExp * 2.2);
+    coinBonus = Math.round(baseCoin * 1.8);
     state.coins += coinBonus;
     const lvRes = awardPartyExp(state, expGain, 0.6);
     levelUps = lvRes.levelUps;
@@ -1220,20 +1191,13 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
     msgEn = `💥 Turn ${wild.activeBattle.turn}: ${leadEn} KO'd Wild ${wildSp.en} Lv.${wild.level} with ${playerMove.en}! +${expGain} EXP · +${coinBonus} Coins${lvNoteEn}`;
     pushLog(state, 'battle', msg, msgEn);
   } else if (lead.hp <= 0) {
-    // LEAD FAINTED -> Persistent 0 HP! Check if any healthy teammates remain!
+    // LEAD FAINTED -> Persistent 0 HP, 0 EXP! Check if any healthy teammates remain!
     lead.hp = 0;
     lead.status = null;
     const turnNum = wild.activeBattle.turn;
     wild.activeBattle = null;
     const hasHealthyTeammate = state.party.some((p) => ensurePokemonHp(p) > 0);
-    expGain = 14;
-    if (lead.level < 100) {
-      lead.exp += expGain;
-      while (lead.level < 100 && lead.exp >= expToNext(lead.level)) {
-        lead.exp -= expToNext(lead.level);
-        lead.level += 1;
-      }
-    }
+    expGain = 0;
     if (!hasHealthyTeammate) {
       // Classic Pokémon Whiteout! Lose 15% Coins & rush to Pokémon Center!
       outcome = 'whiteout';
@@ -1249,17 +1213,7 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
     }
     pushLog(state, 'battle', msg, msgEn);
   } else {
-    // ONGOING TURN -> Both survived! Award one-time chip bonus if freshly weakened!
-    if (wild.weakened && !wild.weakenRewarded) {
-      wild.weakenRewarded = true;
-      expGain = Math.round(baseBattleExp * 0.7);
-      coinBonus = Math.round(baseCoin * 0.6);
-      state.coins += coinBonus;
-      const lvRes = awardPartyExp(state, expGain, 0.5);
-      levelUps = lvRes.levelUps;
-      evoAlerts = lvRes.evoAlerts;
-      for (const p of state.party) ensurePokemonHp(p);
-    }
+    // ONGOING TURN -> Both survived! No EXP until KO or Capture!
     const leadAct = actions.find((a) => a.side === 'lead');
     const wildAct = actions.find((a) => a.side === 'wild');
     msg = `⚔️ 第${wild.activeBattle.turn}回合（${speedReasonZh}）：${leadZh} ${playerMove.zh} -${leadAct?.damage || 0}HP ｜ ${wildSp.zh} ${wildMove.zh} -${wildAct?.damage || 0}HP${wild.weakened ? ' · 💥已红血虚弱!' : ''}`;
@@ -1364,17 +1318,18 @@ function throwBall(state, wildId, ballId, inBattle = false) {
       metSource: `wild:${wild.zoneId}`,
     });
     ensurePokemonHp(owned);
+    const bonusCoins = sp.rarity === 'legendary' ? 300 : sp.rarity === 'epic' ? 140 : 60;
+    state.coins += bonusCoins;
+    const zone = ZONES.find((z) => z.id === (wild.zoneId || state.zoneId)) || ZONES[0];
+    const catchExp = Math.round(calcBaseBattleExp(wild, sp, zone) * 0.6);
+    // Award catch EXP to existing conscious party BEFORE adding the newly caught Pokémon!
+    awardPartyExp(state, catchExp, 0.4);
+    for (const p of state.party) ensurePokemonHp(p);
     const dest = state.party.length < 6 ? 'party' : 'box';
     state[dest].push(owned);
     state.stats.totalCaught += 1;
     if (owned.shiny) state.stats.shinyCount += 1;
     markPokedex(state, sp.id, { caught: true, shiny: owned.shiny });
-    const bonusCoins = sp.rarity === 'legendary' ? 300 : sp.rarity === 'epic' ? 140 : 60;
-    state.coins += bonusCoins;
-    const zone = ZONES.find((z) => z.id === (wild.zoneId || state.zoneId)) || ZONES[0];
-    const catchExp = Math.round(calcBaseBattleExp(wild, sp, zone) * 0.6);
-    awardPartyExp(state, catchExp, 0.4);
-    for (const p of state.party) ensurePokemonHp(p);
     const vCount = countPerfectIvs(owned.ivs);
     const msg = `🎉 用${ball.zh}成功收服 ${owned.shiny ? '✨闪光 ' : ''}${sp.zh} (Lv.${owned.level}, ${vCount}V)！+${catchExp} EXP · +${bonusCoins} 金币`;
     const msgEn = `🎉 Caught ${owned.shiny ? '✨ Shiny ' : ''}${sp.en} (Lv.${owned.level}, ${vCount}V) with ${ball.en}! +${catchExp} EXP · +${bonusCoins} Coins`;
@@ -1764,7 +1719,7 @@ function enrichStateForClient(state) {
         leadLvBonus: Boolean(lead && lead.level >= w.level),
         battlePreview: evaluateBattleMatchup(lead, w),
         moveMatchups,
-        koExpPreview: Math.round(baseBattleExp * (w.weakenRewarded ? 1.5 : 2.2)),
+        koExpPreview: Math.round(baseBattleExp * 2.2),
         chances: {
           poke_ball: Math.round(calcCatchChance(w, 'poke_ball', lead) * 100),
           great_ball: Math.round(calcCatchChance(w, 'great_ball', lead) * 100),
