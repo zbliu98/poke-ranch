@@ -2764,3 +2764,85 @@ body {
 .pk-ds-item-ico.revive { background: #fde047; color: #451a03; }
 .pk-ds-item-ico.berry { background: #fb7185; color: #fff; }
 .pk-shiny-star { color: #f59e0b; font-size: 13px; margin-right: 2px; }
+
+/* === Upgrade 2 & 3: Held Item Selector, NDS Ability Banner, Weather FX, Stat Boost Pills & Hit-Stop Camera === */
+.ds-mini-tag.held { background: #fef3c7; color: #92400e; padding: 0 4px; border-radius: 5px; font-size: 10px; }
+.ds-held-row {
+  display: flex; align-items: center; gap: 6px; margin-top: 6px;
+  padding: 5px 8px; border-radius: 8px; background: rgba(10, 25, 38, 0.55);
+  border: 1.5px solid rgba(125, 211, 252, 0.28);
+}
+.ds-held-lbl { font-size: 10.5px; font-weight: 850; color: #bae6fd; white-space: nowrap; }
+.ds-held-select {
+  flex: 1; min-width: 0; font-size: 11px; font-weight: 750; color: #f8fafc;
+  background: #0f2536; border: 1px solid #38bdf8; border-radius: 6px; padding: 3px 6px; cursor: pointer;
+}
+
+.pk-weather-hud {
+  position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 6;
+  padding: 3px 10px; border-radius: 99px; font-size: 11px; font-weight: 900;
+  color: #f8fafc; background: rgba(15, 23, 42, 0.82); border: 1.5px solid rgba(255, 255, 255, 0.45);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35); opacity: 0; pointer-events: none; transition: opacity 0.25s;
+}
+.pk-weather-hud.show { opacity: 1; }
+
+.pk-weather-fx { position: absolute; inset: 0; pointer-events: none; z-index: 3; overflow: hidden; opacity: 0; transition: opacity 0.4s; }
+.pk-weather-fx.rain {
+  opacity: 0.55;
+  background-image: repeating-linear-gradient(108deg, rgba(147, 197, 253, 0.7) 0 1.5px, transparent 1.5px 22px);
+  background-size: 120% 120%; animation: pkRainFall 0.42s linear infinite;
+}
+.pk-weather-fx.sun {
+  opacity: 0.45;
+  background: radial-gradient(circle at 75% 12%, rgba(254, 240, 138, 0.85), rgba(251, 146, 60, 0.22) 48%, transparent 72%);
+}
+.pk-weather-fx.sand {
+  opacity: 0.52;
+  background-image: repeating-linear-gradient(12deg, rgba(251, 191, 36, 0.36) 0 3px, transparent 3px 18px);
+  animation: pkSandBlow 0.55s linear infinite;
+}
+.pk-weather-fx.snow {
+  opacity: 0.58;
+  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.9) 1.5px, transparent 2.5px);
+  background-size: 28px 28px; animation: pkSnowFall 1.8s linear infinite;
+}
+@keyframes pkRainFall { from { background-position: 0 0; } to { background-position: -32px 64px; } }
+@keyframes pkSandBlow { from { background-position: 0 0; } to { background-position: -64px 12px; } }
+@keyframes pkSnowFall { from { background-position: 0 0; } to { background-position: -18px 56px; } }
+
+.pk-ability-banner {
+  position: absolute; top: 82px; z-index: 9; min-width: 175px; max-width: 260px;
+  padding: 6px 12px; border: 2px solid #0f172a; color: #f8fafc; pointer-events: none;
+  background: linear-gradient(105deg, #0f172a 0%, #1e3a5f 60%, #2563eb 100%);
+  box-shadow: 0 5px 16px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  display: flex; flex-direction: column; gap: 1px;
+  opacity: 0; transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s;
+}
+.pk-ability-banner.side-lead { left: 0; border-left: none; border-radius: 0 10px 10px 0; transform: translateX(-110%); }
+.pk-ability-banner.side-wild { right: 0; border-right: none; border-radius: 10px 0 0 10px; background: linear-gradient(105deg, #991b1b 0%, #450a0a 100%); transform: translateX(110%); }
+.pk-ability-banner.show { opacity: 1; transform: translateX(0); }
+.pk-ab-kicker { font-size: 9.5px; font-weight: 800; color: #fde047; letter-spacing: 0.4px; }
+.pk-ability-banner b { font-size: 12.5px; font-weight: 900; }
+.pk-ability-banner small { font-size: 10px; color: #e2e8f0; line-height: 1.25; }
+
+.pk-boost-row { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px; min-height: 0; }
+.pk-boost-row.inline { margin-top: 0; margin-right: auto; }
+.pk-boost-pill {
+  font-size: 9.5px; font-weight: 900; padding: 1px 5px; border-radius: 5px;
+  border: 1px solid rgba(15, 23, 42, 0.45); line-height: 1.2;
+}
+.pk-boost-pill.up { background: #dcfce7; color: #166534; }
+.pk-boost-pill.dn { background: #fee2e2; color: #991b1b; }
+
+.pk-move-btn.eff-status { background: linear-gradient(180deg, #f8fafc 0%, #e2e8f0 100%); }
+.pk-eff-txt.eff-status { color: #475569; }
+
+.pkmn-scene { transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
+.pkmn-scene.pk-cam-zoom { transform: scale(1.045); }
+.pkmn-scene.pk-hitstop { filter: contrast(1.32) brightness(1.18); }
+
+.ow-map-wrap { position: relative; }
+.ow-pixi-overlay {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  pointer-events: none; z-index: 3; border-radius: inherit;
+}

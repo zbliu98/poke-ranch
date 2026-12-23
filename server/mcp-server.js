@@ -139,6 +139,9 @@ function runAction(args = {}) {
     case 'teach_tm':
       result = core.teachTm(state, args.uid, args.tmId, Number(args.slotIndex) || 0);
       break;
+    case 'equip_item':
+      result = core.equipHeldItem(state, args.uid, args.itemId || null);
+      break;
     case 'choose_starter':
       result = core.chooseStarter(state, args.speciesId);
       break;

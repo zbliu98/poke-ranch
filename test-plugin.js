@@ -314,6 +314,8 @@ function rpc(method, params = {}) {
     assert(afterChance > beforeChance, `1-HP catch chance (${afterChance}%) must beat full-HP (${beforeChance}%)`);
 
     // Finishing KO removes wild Pokémon & grants massive KO EXP!
+    // (Clear any paralysis inflicted by Pikachu's real @pkmn/sim Static ability during False Swipe contact so test is deterministic)
+    simState.party[0].status = null;
     const koRes = core.battleWild(simState, 'w_fs', 'ko', 'surf');
     assert.strictEqual(koRes.ok, true);
     assert.strictEqual(koRes.outcome, 'ko');
@@ -456,6 +458,63 @@ function rpc(method, params = {}) {
 
     const colRes = core.collectMapPickup(pkState, pkState.mapPickups[0].id);
     assert.strictEqual(colRes.ok, true, 'Collecting a floor pickup must succeed');
+
+    // 10. Test Upgrade 1 (rot.js Shadowcasting FOV Wall Occlusion) & Upgrade 2 (@pkmn/sim Official Battle Engine + Held Items)
+    const rotLite = require('./core/vendor/rot-lite.js');
+    assert(rotLite?.FOV?.PreciseShadowcasting, 'rot-lite.js must export ROT.FOV.PreciseShadowcasting');
+    // Build a simple synthetic room separated by a solid wall at x=5: origin (2,5) must see wall (5,5) but NOT (7,5) behind wall!
+    const synGrid = Array.from({ length: 11 }, (_, y) =>
+      Array.from({ length: 11 }, (_, x) => (x === 5 ? 3 : 0))
+    );
+    const fovVis = overworld.computeShadowcastFov({ cols: 11, rows: 11, grid: synGrid }, 2, 5, 7);
+    assert(fovVis.has('2,5') && fovVis.has('4,5') && fovVis.has('5,5'), 'FOV must include origin, floor in front, and wall face');
+    assert(!fovVis.has('7,5'), 'rot.js PreciseShadowcasting MUST block vision behind a solid wall!');
+
+    // @pkmn/sim Live Battle Mechanics: Held Item equip + Mimikyu Disguise + Leftovers heal + Swords Dance +2 Atk + Tyranitar Sand Stream!
+    const simBattleState = core.createInitialSave(7);
+    const azu = core.createPokemonInstance(184, { level: 30, nature: 'adamant', minIv: 25 }); // Azumarill (Huge Power)
+    azu.moves = ['waterfall', 'play_rough', 'swords_dance', 'aqua_jet'];
+    simBattleState.party = [azu];
+    simBattleState.bag.leftovers = 1;
+    const eqRes = core.equipHeldItem(simBattleState, azu.uid, 'leftovers');
+    assert.strictEqual(eqRes.ok, true, 'equipHeldItem leftovers must succeed');
+    assert.strictEqual(azu.heldItem, 'leftovers');
+    assert.strictEqual(simBattleState.bag.leftovers, 0);
+
+    simBattleState.wildQueue = [{
+      id: 'w_mimikyu', speciesId: 778, level: 25, gender: 'F', nature: 'jolly',
+      ivs: { hp: 20, atk: 20, def: 20, spa: 20, spd: 20, spe: 20 },
+      shiny: false, fedBerry: false, weakened: false, throws: 0, zoneId: 'cerulean_cave',
+    }];
+    // Turn 1: Waterfall hits Mimikyu -> Disguise busts!
+    const mimiT1 = core.battleWild(simBattleState, 'w_mimikyu', 'ko', 'waterfall');
+    assert.strictEqual(mimiT1.ok, true);
+    assert.strictEqual(mimiT1.engine, '@pkmn/sim', 'Battle must run on official @pkmn/sim engine');
+    assert(mimiT1.turnAnim.abilityEvents.some((e) => e.abilityEn === 'Disguise'), 'Mimikyu Disguise must trigger in @pkmn/sim!');
+    assert.strictEqual(simBattleState.wildQueue[0].activeBattle.wildDisguiseBroken, true, 'Mimikyu Disguise broken flag must persist');
+
+    // Turn 2: Swords Dance raises Azumarill Atk by +2!
+    const mimiT2 = core.battleWild(simBattleState, 'w_mimikyu', 'ko', 'swords_dance');
+    assert.strictEqual(mimiT2.ok, true);
+    assert.strictEqual(mimiT2.turnAnim.leadBoosts.atk, 2, 'Swords Dance must boost lead Atk by +2 stages!');
+
+    // Turn 1 Weather Ability: Tyranitar Sand Stream summons Sandstorm!
+    const ttar = core.createPokemonInstance(248, { level: 55, nature: 'adamant', minIv: 25 });
+    simBattleState.party = [ttar, azu];
+    simBattleState.wildQueue = [{
+      id: 'w_snorlax', speciesId: 143, level: 50, gender: 'M', nature: 'careful',
+      ivs: { hp: 20, atk: 20, def: 20, spa: 20, spd: 20, spe: 20 },
+      shiny: false, fedBerry: false, weakened: false, throws: 0, zoneId: 'victory_road',
+    }];
+    const sandT1 = core.battleWild(simBattleState, 'w_snorlax', 'ko', 'crunch');
+    assert.strictEqual(sandT1.ok, true);
+    assert.strictEqual(sandT1.turnAnim.weather, 'Sandstorm', 'Tyranitar Sand Stream must summon Sandstorm on Turn 1!');
+
+    // Unequip returns Held Item to bag
+    const uneqRes = core.equipHeldItem(simBattleState, azu.uid, null);
+    assert.strictEqual(uneqRes.ok, true);
+    assert.strictEqual(azu.heldItem, null);
+    assert.strictEqual(simBattleState.bag.leftovers, 1);
 
     console.log('ALL POKE-RANCH PLUGIN & MCP APP TESTS PASSED!');
   } finally {

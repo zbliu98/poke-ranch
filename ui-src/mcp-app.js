@@ -8,6 +8,8 @@ import {
 import i18n from '../core/i18n.js';
 import '../core/vfx-particles.js';
 import '../core/sprite-anim.js';
+import '../core/vendor/rot-lite.js';
+import '../core/tileset-16bit.js';
 import '../core/dungeon-gen.js';
 import overworld from '../core/overworld-map.js';
 import animStage from '../core/anim-stage.js';
@@ -379,11 +381,27 @@ function renderDsSummaryPanel(p, inParty, isLead) {
   }).join('');
   const moveCarts = (p.moveDetails || []).map((m) => {
     const tInfo = TYPES[m.type] || { zh: m.type, en: m.type, color: '#64748b' };
+    const pwrTxt = m.cat === 'status' ? (isZh() ? '变化' : 'STAT') : m.power;
     return `<div class="ds-move-cart" style="--mv-c:${tInfo.color}">
       <span class="ds-mv-name">${esc(isZh() ? m.zh : m.en)}</span>
-      <span class="ds-mv-meta"><span class="ds-mv-type" style="background:${tInfo.color}">${isZh() ? tInfo.zh : tInfo.en}</span><b>${m.power}</b></span>
+      <span class="ds-mv-meta"><span class="ds-mv-type" style="background:${tInfo.color}">${isZh() ? tInfo.zh : tInfo.en}</span><b>${pwrTxt}</b></span>
     </div>`;
   }).join('');
+  const heldCatalog = Object.values(catalog.items || {}).filter((it) => it.cat === 'held');
+  const heldOpts = heldCatalog
+    .filter((it) => it.id === p.heldItem || (state.bag[it.id] || 0) > 0)
+    .map((it) => {
+      const cnt = state.bag[it.id] || 0;
+      const suffix = it.id === p.heldItem ? (isZh() ? ' (已携带)' : ' (Equipped)') : ` ×${cnt}`;
+      return `<option value="${it.id}" ${p.heldItem === it.id ? 'selected' : ''}>${it.icon} ${esc(isZh() ? it.zh : it.en)}${suffix}</option>`;
+    }).join('');
+  const heldRowHtml = `<div class="ds-held-row">
+    <span class="ds-held-lbl">🎒 ${isZh() ? '携带道具' : 'HELD'}</span>
+    <select class="ds-held-select" data-equip-mon="${p.uid}">
+      <option value="">${isZh() ? '— 无（商店可购）—' : '— None (Shop) —'}</option>
+      ${heldOpts}
+    </select>
+  </div>`;
 
   return `<div class="ds-summary-panel">
     <div class="ds-sum-left">
@@ -397,6 +415,7 @@ function renderDsSummaryPanel(p, inParty, isLead) {
         </div>
       </div>
       <div class="ds-sum-moves">${moveCarts}</div>
+      ${heldRowHtml}
     </div>
     <div class="ds-sum-right">
       <div class="ds-iv-box">
@@ -792,7 +811,9 @@ appEl.addEventListener('click', (e) => {
 
 appEl.addEventListener('change', (e) => {
   const sel = e.target.closest('select[data-daycare-slot]');
-  if (sel) callAction({ type: 'set_daycare', slot: Number(sel.dataset.daycareSlot), uid: sel.value || null });
+  if (sel) { callAction({ type: 'set_daycare', slot: Number(sel.dataset.daycareSlot), uid: sel.value || null }); return; }
+  const eq = e.target.closest('select[data-equip-mon]');
+  if (eq) callAction({ type: 'equip_item', uid: eq.dataset.equipMon, itemId: eq.value || null });
 });
 
 app.ontoolresult = (result) => {

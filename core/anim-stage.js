@@ -256,6 +256,24 @@
   const SVG_POKEBALL_WATERMARK = `<svg class="pk-btn-wm" viewBox="0 0 60 60" width="54" height="54"><circle cx="30" cy="30" r="24" fill="none" stroke="currentColor" stroke-width="5"/><line x1="6" y1="30" x2="54" y2="30" stroke="currentColor" stroke-width="5"/><circle cx="30" cy="30" r="8" fill="none" stroke="currentColor" stroke-width="5"/></svg>`;
   const SVG_CAT_PHYS = `<svg class="pk-cat-svg" viewBox="0 0 28 18" width="24" height="15" title="Physical"><rect x="1" y="1" width="26" height="16" rx="4" fill="#dc2626" stroke="#7f1d1d" stroke-width="1.5"/><path d="M14 3l2.2 3.4 4-1.3-1.4 3.8 3.2 2.4-3.8 1.2.4 3.9-3.6-2-3.6 2 .4-3.9-3.8-1.2 3.2-2.4-1.4-3.8 4 1.3z" fill="#fde047"/></svg>`;
   const SVG_CAT_SPEC = `<svg class="pk-cat-svg" viewBox="0 0 28 18" width="24" height="15" title="Special"><rect x="1" y="1" width="26" height="16" rx="4" fill="#2563eb" stroke="#1e3a8a" stroke-width="1.5"/><ellipse cx="14" cy="9" rx="9" ry="5" fill="none" stroke="#93c5fd" stroke-width="1.6"/><ellipse cx="14" cy="9" rx="5.2" ry="2.8" fill="none" stroke="#dbeafe" stroke-width="1.5"/><circle cx="14" cy="9" r="1.6" fill="#fff"/></svg>`;
+  const SVG_CAT_STATUS = `<svg class="pk-cat-svg" viewBox="0 0 28 18" width="24" height="15" title="Status"><rect x="1" y="1" width="26" height="16" rx="4" fill="#64748b" stroke="#334155" stroke-width="1.5"/><circle cx="14" cy="9" r="5.2" fill="#e2e8f0" stroke="#334155" stroke-width="1.2"/><path d="M14 3.8a5.2 5.2 0 0 1 0 10.4a2.6 2.6 0 0 1 0-5.2a2.6 2.6 0 0 0 0-5.2z" fill="#475569"/></svg>`;
+
+  function catIconHtml(cat) {
+    return cat === 'spec' ? SVG_CAT_SPEC : cat === 'status' ? SVG_CAT_STATUS : SVG_CAT_PHYS;
+  }
+
+  function boostPillsHtml(boosts, isZh) {
+    if (!boosts) return '';
+    const labels = isZh
+      ? { atk: '攻', def: '防', spa: '特攻', spd: '特防', spe: '速' }
+      : { atk: 'ATK', def: 'DEF', spa: 'SPA', spd: 'SPD', spe: 'SPE' };
+    const chips = [];
+    for (const [k, v] of Object.entries(boosts)) {
+      if (!v) continue;
+      chips.push(`<span class="pk-boost-pill ${v > 0 ? 'up' : 'dn'}">${labels[k] || k}${v > 0 ? `+${v}` : v}</span>`);
+    }
+    return chips.join('');
+  }
 
   function renderBattleBackdropSvg(zoneId) {
     if (zoneId === 'cerulean_cave') {
@@ -584,6 +602,9 @@
       <div class="pkmn-console">
         <div class="pkmn-scene zone-${zoneId}" id="pk-scene">
           ${renderBattleBackdropHtml(zoneId, assetBase)}
+          <div id="pk-weather-fx" class="pk-weather-fx ${wild.weatherInfo?.cls || ''}"></div>
+          <div id="pk-weather-hud" class="pk-weather-hud ${wild.weatherInfo ? 'show' : ''}">${wild.weatherInfo ? esc(isZh ? wild.weatherInfo.zh : wild.weatherInfo.en) : ''}</div>
+          <div id="pk-ability-banner" class="pk-ability-banner"></div>
 
           <div class="pkmn-hud enemy-hud pk-slide-l" id="pk-enemy-hud">
             <div class="pk-hud-inner">
@@ -599,6 +620,7 @@
                 <span id="pk-wild-hp-num" class="pk-hp-mini-num">${wildInitHp} / ${wildMaxHp}</span>
                 <span id="pk-wild-status">${statusPillHtml(wild.status, isZh)}${wild.fedBerry ? ' 🍓' : ''}${wild.weakened ? (isZh ? ' 红血' : ' LOW') : ''}</span>
               </div>
+              <div id="pk-wild-boosts" class="pk-boost-row">${boostPillsHtml(wild.wildBoosts, isZh)}</div>
             </div>
           </div>
 
@@ -638,6 +660,7 @@
                 <div class="pk-hp-track"><div class="pk-hp-fill ${hpBarColorClass(leadInitHp, leadMaxHp)}" id="pk-lead-hp" style="width:${Math.round((leadInitHp / leadMaxHp) * 100)}%"></div></div>
               </div>
               <div class="pk-hud-sub pk-player-hp-row">
+                <span id="pk-lead-boosts" class="pk-boost-row inline">${boostPillsHtml(wild.leadBoosts, isZh)}</span>
                 <span class="pk-hp-digits" id="pk-lead-hp-num">${leadInitHp} / ${leadMaxHp}</span>
               </div>
               <div class="pk-exp-row">
@@ -677,6 +700,34 @@
     const playerFxSlot = el.querySelector('#pk-player-fx-slot');
     const bottomEl = el.querySelector('#pk-bottom');
     const partyStripEl = el.querySelector('.pk-party-strip');
+    const weatherFxEl = el.querySelector('#pk-weather-fx');
+    const weatherHudEl = el.querySelector('#pk-weather-hud');
+    const abilityBannerEl = el.querySelector('#pk-ability-banner');
+    const leadBoostsEl = el.querySelector('#pk-lead-boosts');
+    const wildBoostsEl = el.querySelector('#pk-wild-boosts');
+
+    function showAbilityBanner(side, title, sub) {
+      if (!abilityBannerEl) return;
+      Sfx.blip();
+      abilityBannerEl.className = `pk-ability-banner show side-${side}`;
+      abilityBannerEl.innerHTML = `<span class="pk-ab-kicker">${side === 'lead' ? esc(getLeadName()) : esc(getWildName())}</span><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}`;
+      after(1450, () => {
+        if (abilityBannerEl) abilityBannerEl.classList.remove('show');
+      });
+    }
+
+    function setWeatherUi(wInfo) {
+      if (weatherFxEl) weatherFxEl.className = `pk-weather-fx ${wInfo?.cls || ''}`;
+      if (weatherHudEl) {
+        weatherHudEl.textContent = wInfo ? (isZh ? wInfo.zh : wInfo.en) : '';
+        weatherHudEl.classList.toggle('show', Boolean(wInfo));
+      }
+    }
+
+    function refreshBoostsUi(lb, wb) {
+      if (leadBoostsEl) leadBoostsEl.innerHTML = boostPillsHtml(lb, isZh);
+      if (wildBoostsEl) wildBoostsEl.innerHTML = boostPillsHtml(wb, isZh);
+    }
 
     function playShinyBurst(side, onDone) {
       const slot = side === 'player' ? playerFxSlot : ballSlot;
@@ -809,7 +860,9 @@
       if (menu === 'fight') {
         const moves = wild.moveMatchups || [];
         const activeMv = moves.find((m) => m.id === hoveredMoveId) || moves[0];
-        const effLabel = (eff) => {
+        const effLabel = (m) => {
+          if (m.cat === 'status') return isZh ? '变化/强化' : 'Status';
+          const eff = m.eff;
           if (eff === 0) return isZh ? '没有效果' : 'No effect';
           if (eff >= 4) return isZh ? '四倍克制!' : '4× Super!';
           if (eff >= 2) return isZh ? '效果拔群!' : 'Super effective!';
@@ -817,7 +870,7 @@
           return isZh ? '效果一般' : 'Effective';
         };
         const moveCards = moves.map((m, idx) => {
-          const effCls = m.eff === 0 ? 'eff-zero' : m.eff >= 2 ? 'eff-super' : m.eff < 1 ? 'eff-weak' : 'eff-norm';
+          const effCls = m.cat === 'status' ? 'eff-status' : m.eff === 0 ? 'eff-zero' : m.eff >= 2 ? 'eff-super' : m.eff < 1 ? 'eff-weak' : 'eff-norm';
           const outOfPp = (m.pp ?? 15) <= 0;
           const tInfo = TYPE_LABELS[m.type] || [m.type, String(m.type).toUpperCase(), '#64748b'];
           return `<button class="pk-move-btn ${effCls}" style="--mv-c:${tInfo[2]}" data-pick-move="${m.id}" ${outOfPp ? 'disabled' : ''}>
@@ -827,10 +880,10 @@
             </div>
             <div class="pk-mv-r2">
               ${typeLabelHtml(m.type, isZh)}
-              ${m.cat === 'spec' ? SVG_CAT_SPEC : SVG_CAT_PHYS}
+              ${catIconHtml(m.cat)}
               ${m.priority ? `<span class="pk-prio-chip">${isZh ? `先制+${m.priority}` : `+${m.priority}`}</span>` : ''}
               ${m.falseSwipe ? `<span class="pk-fs-chip">1HP</span>` : ''}
-              <span class="pk-eff-txt ${effCls}">${effLabel(m.eff)}</span>
+              <span class="pk-eff-txt ${effCls}">${effLabel(m)}</span>
             </div>
           </button>`;
         }).join('');
@@ -841,8 +894,8 @@
             <div class="pk-side-info" id="pk-side-info">
               ${activeMv ? `
                 <div class="pk-side-row"><span>${isZh ? '属性' : 'TYPE'}</span>${typeLabelHtml(activeMv.type, isZh)}</div>
-                <div class="pk-side-row"><span>${isZh ? '分类' : 'CAT'}</span>${activeMv.cat === 'spec' ? SVG_CAT_SPEC : SVG_CAT_PHYS}</div>
-                <div class="pk-side-row"><span>${isZh ? '威力' : 'PWR'}</span><b>${activeMv.power}</b></div>
+                <div class="pk-side-row"><span>${isZh ? '分类' : 'CAT'}</span>${catIconHtml(activeMv.cat)}</div>
+                <div class="pk-side-row"><span>${isZh ? '威力' : 'PWR'}</span><b>${activeMv.cat === 'status' ? '—' : activeMv.power}</b></div>
               ` : ''}
             </div>
             <label class="pk-hold-toggle" title="${isZh ? '开启后攻击必留 1 HP 方便丢球抓怪' : 'Leave 1 HP for catching'}">
@@ -965,6 +1018,17 @@
       const mvName = isZh ? act.move.zh : act.move.en;
       const prioStr = act.priority ? (isZh ? `（先制+${act.priority}）` : ` (Priority +${act.priority})`) : '';
 
+      // Paralyzed / Asleep turn skip
+      if (act.cant) {
+        setNarration(`⚡ <b>${esc(atkName)}</b> ${esc(isZh ? act.cantZh : act.cantEn)}`);
+        atkImg.classList.add('anim-hit');
+        after(760, () => {
+          atkImg.classList.remove('anim-hit');
+          onFinish();
+        });
+        return;
+      }
+
       setNarration(`<b>${esc(atkName)}</b>${prioStr} ${isZh ? '使出了' : 'used'} <b>${act.move.icon} ${esc(mvName)}</b>！`);
       Sfx.launch();
       atkImg.classList.add(isLeadAtk ? 'pk-lunge-r' : 'pk-lunge-l');
@@ -977,25 +1041,74 @@
       }
       if (act.move.vfx === 'quake') scene.classList.add('anim-shake');
 
+      const isBigHit = act.damage > 0 && (act.eff >= 2 || act.crit);
+      if (isBigHit) scene.classList.add('pk-cam-zoom');
+
       after(420, () => {
-        if (act.eff === 0 || act.damage === 0) {
+        if (act.abilityNoteZh) {
+          showAbilityBanner(isLeadAtk ? 'wild' : 'lead', isZh ? '特性发动!' : 'ABILITY!', isZh ? act.abilityNoteZh : act.abilityNoteEn);
+        }
+        const hasBoosts = (act.boostNotesZh && act.boostNotesZh.length > 0);
+        const hasHeal = act.healAmount > 0;
+        const isStatusMove = act.move.cat === 'status' || (act.damage === 0 && (hasBoosts || hasHeal || act.inflictedStatus));
+
+        if (isStatusMove) {
+          if (hasHeal) {
+            Sfx.heal();
+            setHpUi(isLeadAtk ? 'lead' : 'wild', act.hpAfter, act.maxHp);
+            popSlot.innerHTML = `<div class="reward-pop">💚 +${act.healAmount} HP!</div>`;
+          } else if (hasBoosts) {
+            Sfx.blip();
+            const txt = (isZh ? act.boostNotesZh : act.boostNotesEn).join(' · ');
+            popSlot.innerHTML = `<div class="reward-pop">⬆️ ${esc(txt)}</div>`;
+          } else if (act.inflictedStatus) {
+            Sfx.hit(1, false);
+            popSlot.innerHTML = `<div class="eff-pop super">⚡ ${act.inflictedStatus}!</div>`;
+          } else if (act.missed) {
+            Sfx.hit(0, false);
+            popSlot.innerHTML = `<div class="eff-pop resist">${isZh ? '招式没有命中！' : 'But it failed!'}</div>`;
+          } else {
+            popSlot.innerHTML = `<div class="eff-pop resist">${isZh ? '状态变化！' : 'Status effect!'}</div>`;
+          }
+          return;
+        }
+
+        if (act.missed) {
+          Sfx.hit(0, false);
+          popSlot.innerHTML = `<div class="eff-pop resist">${isZh ? '没有命中！' : 'Attack missed!'}</div>`;
+        } else if (act.eff === 0 || (act.damage === 0 && !act.abilityNoteZh)) {
           Sfx.hit(0, false);
           popSlot.innerHTML = `<div class="eff-pop resist">${act.move.id === 'splash' ? (isZh ? '💦 什么也没发生…' : '💦 Nothing happened…') : (isZh ? '没有效果！' : "It doesn't affect…")}</div>`;
         } else {
-          Sfx.hit(act.eff, act.crit);
-          defImg.classList.add('anim-hit');
-          scene.classList.add('anim-shake');
-          setHpUi(isLeadAtk ? 'wild' : 'lead', act.hpAfter, act.maxHp);
-          const critStr = act.crit ? (isZh ? ' ⚡要害!' : ' ⚡CRIT!') : '';
-          const effStr = act.eff >= 4 ? (isZh ? ' 四倍克制!' : ' 4× Super!') : act.eff >= 2 ? (isZh ? ' 效果拔群!' : ' Super Effective!') : act.eff < 1 ? (isZh ? ' 效果不好' : ' Resisted') : '';
-          const stStr = act.inflictedStatus ? ` · ${act.inflictedStatus}!` : '';
-          const heldStr = act.heldAt1 ? (isZh ? ' · 留1HP!' : ' · Held 1HP!') : '';
-          popSlot.innerHTML = `<div class="eff-pop ${act.eff >= 2 || act.crit ? 'super' : 'resist'}">-${act.damage} HP${critStr}${effStr}${stStr}${heldStr}</div>`;
+          const applyImpact = () => {
+            Sfx.hit(act.eff, act.crit);
+            defImg.classList.add('anim-hit');
+            scene.classList.add('anim-shake');
+            setHpUi(isLeadAtk ? 'wild' : 'lead', act.hpAfter, act.maxHp);
+            const critStr = act.crit ? (isZh ? ' ⚡要害!' : ' ⚡CRIT!') : '';
+            const effStr = act.eff >= 4 ? (isZh ? ' 四倍克制!' : ' 4× Super!') : act.eff >= 2 ? (isZh ? ' 效果拔群!' : ' Super Effective!') : act.eff < 1 ? (isZh ? ' 效果不好' : ' Resisted') : '';
+            const stStr = act.inflictedStatus ? ` · ${act.inflictedStatus}!` : '';
+            const heldStr = act.heldAt1 ? (isZh ? ' · 留1HP!' : ' · Held 1HP!') : '';
+            const abStr = act.abilityNoteZh && act.damage === 0 ? (isZh ? '🎭 画皮抵挡!' : '🎭 Disguise!') : `-${act.damage} HP`;
+            popSlot.innerHTML = `<div class="eff-pop ${act.eff >= 2 || act.crit ? 'super' : 'resist'}">${abStr}${critStr}${effStr}${stStr}${heldStr}</div>`;
+          };
+          // Hit-stop freeze frame (75ms) on Super Effective or Critical Hits!
+          if (isBigHit) {
+            scene.classList.add('pk-hitstop');
+            flashEl.classList.add('active');
+            after(75, () => {
+              scene.classList.remove('pk-hitstop');
+              flashEl.classList.remove('active');
+              applyImpact();
+            });
+          } else {
+            applyImpact();
+          }
         }
       });
 
-      after(920, () => {
-        scene.classList.remove('anim-shake');
+      after(980, () => {
+        scene.classList.remove('anim-shake', 'pk-cam-zoom', 'pk-hitstop');
         atkImg.classList.remove('pk-lunge-r', 'pk-lunge-l');
         defImg.classList.remove('anim-hit');
         vfxSlot.innerHTML = '';
@@ -1017,8 +1130,8 @@
       if (mv && sideInfo) {
         sideInfo.innerHTML = `
           <div class="pk-side-row"><span>${isZh ? '属性' : 'TYPE'}</span>${typeLabelHtml(mv.type, isZh)}</div>
-          <div class="pk-side-row"><span>${isZh ? '分类' : 'CAT'}</span>${mv.cat === 'spec' ? SVG_CAT_SPEC : SVG_CAT_PHYS}</div>
-          <div class="pk-side-row"><span>${isZh ? '威力' : 'PWR'}</span><b>${mv.power}</b></div>`;
+          <div class="pk-side-row"><span>${isZh ? '分类' : 'CAT'}</span>${catIconHtml(mv.cat)}</div>
+          <div class="pk-side-row"><span>${isZh ? '威力' : 'PWR'}</span><b>${mv.cat === 'status' ? '—' : mv.power}</b></div>`;
       }
     });
 
@@ -1340,6 +1453,13 @@
           return;
         }
         const ta = res.turnAnim;
+        setWeatherUi(ta.weatherInfo);
+        // Show turn-start switch-in ability banners (e.g., Intimidate, Drizzle, Drought, Sand Stream)
+        const introAbilities = (ta.abilityEvents || []).filter((ab) => ab.abilityEn !== 'Disguise');
+        if (introAbilities.length > 0) {
+          const ab0 = introAbilities[0];
+          showAbilityBanner(ab0.side, isZh ? `特性·${ab0.abilityZh}` : ab0.abilityEn, isZh ? ab0.textZh : ab0.textEn);
+        }
         setNarration(`⚡ <b>${esc(isZh ? ta.speedReasonZh : ta.speedReasonEn)}</b>`);
 
         const finishTurn = () => {
@@ -1353,6 +1473,8 @@
           wildStatusEl.innerHTML = `${statusPillHtml(ta.wildStatus, isZh)}${wild.fedBerry ? ' 🍓' : ''}${wild.weakened ? (isZh ? ' 红血' : ' LOW') : ''}`;
           const leadStEl = el.querySelector('#pk-lead-status');
           if (leadStEl) leadStEl.innerHTML = statusPillHtml(ta.leadStatus, isZh);
+          refreshBoostsUi(ta.leadBoosts, ta.wildBoosts);
+          setWeatherUi(ta.weatherInfo);
           refreshPartyStrip();
 
           if (ta.outcome === 'ko') {
@@ -1388,10 +1510,20 @@
             const tk = ticks[idx];
             const isWildTick = tk.side === 'wild';
             setHpUi(isWildTick ? 'wild' : 'lead', tk.hpAfter, tk.maxHp);
-            setNarration(isZh
-              ? `${tk.status === 'BRN' ? '🔥 灼伤' : '☠️ 中毒'} 造成了 <b>-${tk.damage} HP</b> 持续伤害！`
-              : `${tk.status === 'BRN' ? '🔥 Burn' : '☠️ Poison'} dealt <b>-${tk.damage} HP</b>!`);
-            after(600, () => runAt(idx + 1));
+            if (tk.status === 'HEAL') {
+              Sfx.heal();
+              const gain = Math.abs(tk.damage);
+              setNarration(isZh
+                ? `${esc(tk.labelZh || '🍎 道具')} 回复了 <b>+${gain} HP</b>！`
+                : `${esc(tk.labelEn || '🍎 Item')} restored <b>+${gain} HP</b>!`);
+            } else {
+              const tagZh = tk.status === 'BRN' ? '🔥 灼伤' : tk.status === 'PSN' ? '☠️ 中毒' : tk.status === 'ORB' ? '🔮 生命宝珠反伤' : tk.status === 'SAND' ? '🏜️ 沙暴' : tk.status === 'ROUGH' ? '🦈 粗糙皮肤' : '💥 反作用力';
+              const tagEn = tk.status === 'BRN' ? '🔥 Burn' : tk.status === 'PSN' ? '☠️ Poison' : tk.status === 'ORB' ? '🔮 Life Orb recoil' : tk.status === 'SAND' ? '🏜️ Sandstorm' : tk.status === 'ROUGH' ? '🦈 Rough Skin' : '💥 Recoil';
+              setNarration(isZh
+                ? `${tagZh} 造成了 <b>-${tk.damage} HP</b>！`
+                : `${tagEn} dealt <b>-${tk.damage} HP</b>!`);
+            }
+            after(620, () => runAt(idx + 1));
           };
           runAt(0);
         };

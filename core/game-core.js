@@ -6,6 +6,13 @@ const crypto = require('crypto');
 const { NATURES, SPECIES_BY_ID, ZONES, BAG_ITEMS, STARTER_IDS } = require('./species-data.js');
 const { getTypeEffectiveness } = require('./type-chart.js');
 const { MOVES, TM_LIST, TM_BY_ID, getDefaultMoves, canLearnTm, getMove } = require('./moves-data.js');
+let _pkmnBattle = null;
+function getPkmnBattle() {
+  if (_pkmnBattle === null) {
+    try { _pkmnBattle = require('./pkmn-battle.js'); } catch { _pkmnBattle = { isAvailable: false }; }
+  }
+  return _pkmnBattle;
+}
 
 const SAVE_PATH = process.env.POKE_RANCH_SAVE || path.join(os.homedir(), '.poke-ranch', 'save.json');
 const SAVE_DIR = path.dirname(SAVE_PATH);
@@ -1141,6 +1148,19 @@ function evaluateMoveScore(lead, wild, moveId) {
   const leadStats = calcBattleStats(lead);
   const wildStats = ensureWildBattleState(wild);
   const mv = getMove(moveId);
+  if (mv.cat === 'status') {
+    return {
+      move: mv,
+      eff: 1,
+      stab: false,
+      estDmg: 0,
+      pctOfWild: 0,
+      priority: mv.priority || 0,
+      favored: false,
+      close: false,
+      alreadyTried: false,
+    };
+  }
   const eff = getTypeEffectiveness(mv.type, wildSp.types);
   const stab = leadSp.types.includes(mv.type);
   const isSpec = mv.cat === 'spec';
@@ -1163,9 +1183,9 @@ function evaluateMoveScore(lead, wild, moveId) {
   };
 }
 
-// TRUE TURN-BASED POKÉMON BATTLE ROUND:
+// TRUE TURN-BASED POKÉMON BATTLE ROUND (Powered by official @pkmn/sim engine):
+//   - Authentic Gen 9 Abilities, Held Items, Stat Boosts, Weather, Status/Setup Moves
 //   - Real Speed (Spe) + Move Priority (+1/+2) determines who strikes first
-//   - Both Pokémon take turns dealing real stat/Nature/IV/STAB/Type damage
 //   - Wild Pokémon keeps persistent HP across turns & catch attempts
 //   - False Swipe (点到为止) or holdBack caps wild HP at 1 HP for catching!
 function battleWild(state, wildId, mode = 'ko', moveId = null) {
@@ -1189,16 +1209,23 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
   }
   const wildStats = ensureWildBattleState(wild);
 
-  // Resume or initialize turn counter & PP for this lead (HP is strictly persistent on lead.hp!)
+  // Resume or initialize turn counter, PP, boosts & weather for this lead (HP is strictly persistent on lead.hp!)
   if (!wild.activeBattle || wild.activeBattle.leadUid !== lead.uid) {
     wild.activeBattle = {
       leadUid: lead.uid,
       turn: 0,
       pp: {},
+      leadBoosts: { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+      wildBoosts: { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+      weather: wild.activeBattle?.weather || null,
+      weatherInfo: wild.activeBattle?.weatherInfo || null,
+      wildDisguiseBroken: Boolean(wild.activeBattle?.wildDisguiseBroken),
+      leadDisguiseBroken: false,
     };
   }
   if (!wild.activeBattle.pp) wild.activeBattle.pp = {};
-  wild.activeBattle.turn += 1;
+  const prevTurn = wild.activeBattle.turn || 0;
+  wild.activeBattle.turn = prevTurn + 1;
 
   // Pick player move (validated against lead's 4 moves)
   let chosenMoveId = moveId && leadMoves.includes(moveId) ? moveId : null;
@@ -1213,6 +1240,7 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
   const playerMove = getMove(chosenMoveId);
   const curPp = wild.activeBattle.pp[playerMove.id] ?? playerMove.pp;
   if (curPp <= 0) {
+    wild.activeBattle.turn = prevTurn;
     return {
       ok: false,
       error: `${playerMove.zh} 的 PP 已用完，请选择其他招式！`,
@@ -1223,107 +1251,139 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
   const holdBack = Boolean(playerMove.falseSwipe || mode === 'weaken');
   const wildMove = pickWildMove(wild, wildStats, lead, leadStats);
 
-  // Authentic Speed + Priority turn order! (Paralysis PAR halves effective Speed!)
   const leadEffSpe = lead.status === 'PAR' ? Math.max(1, Math.floor(leadStats.spe * 0.5)) : leadStats.spe;
   const wildEffSpe = wild.status === 'PAR' ? Math.max(1, Math.floor(wildStats.spe * 0.5)) : wildStats.spe;
-  const pPrio = playerMove.priority || 0;
-  const wPrio = wildMove.priority || 0;
+  const leadStartHp = lead.hp;
+  const wildStartHp = wild.hp;
+
+  // Execute authentic turn via official @pkmn/sim engine (lazy-loaded so hooks stay ~15ms fast!)
+  let simRes = null;
+  const pkmnBattle = getPkmnBattle();
+  if (pkmnBattle.isAvailable) {
+    try {
+      simRes = pkmnBattle.simulateTurn({
+        lead,
+        leadSp,
+        leadMoves,
+        leadMoveId: playerMove.id,
+        wild,
+        wildSp,
+        wildMoves: wild.moves && wild.moves.length ? wild.moves : getDefaultMoves(wild.speciesId),
+        wildMoveId: wildMove.id,
+        holdBack,
+        activeBattle: { ...wild.activeBattle, turn: prevTurn },
+      });
+    } catch {
+      simRes = null;
+    }
+  }
+
   let playerFirst;
   let speedReasonZh;
   let speedReasonEn;
-  if (pPrio !== wPrio) {
-    playerFirst = pPrio > wPrio;
-    speedReasonZh = playerFirst ? `先制 +${pPrio}` : `对方先制 +${wPrio}`;
-    speedReasonEn = playerFirst ? `Priority +${pPrio}` : `Foe Priority +${wPrio}`;
-  } else if (leadEffSpe !== wildEffSpe) {
-    playerFirst = leadEffSpe > wildEffSpe;
-    speedReasonZh = playerFirst ? `速度先手 (${leadEffSpe} > ${wildEffSpe})` : `对方速度更快 (${wildEffSpe} > ${leadEffSpe})`;
-    speedReasonEn = playerFirst ? `Faster (${leadEffSpe} > ${wildEffSpe} Spe)` : `Foe faster (${wildEffSpe} > ${leadEffSpe} Spe)`;
+  let actions = [];
+  let statusTicks = [];
+  let abilityEvents = [];
+  let itemEvents = [];
+  let weather = wild.activeBattle.weather || null;
+  let weatherInfo = wild.activeBattle.weatherInfo || null;
+  let engineName = 'local';
+
+  if (simRes) {
+    engineName = simRes.engine;
+    playerFirst = simRes.playerFirst;
+    speedReasonZh = simRes.speedReasonZh;
+    speedReasonEn = simRes.speedReasonEn;
+    actions = simRes.actions;
+    statusTicks = simRes.statusTicks;
+    abilityEvents = simRes.abilityEvents || [];
+    itemEvents = simRes.itemEvents || [];
+    lead.hp = simRes.leadEndHp;
+    lead.maxHp = simRes.leadMaxHp;
+    lead.status = simRes.leadStatus;
+    wild.hp = simRes.wildEndHp;
+    wild.maxHp = simRes.wildMaxHp;
+    wild.status = simRes.wildStatus;
+    wild.activeBattle.leadBoosts = simRes.leadBoosts;
+    wild.activeBattle.wildBoosts = simRes.wildBoosts;
+    wild.activeBattle.weather = simRes.weather;
+    wild.activeBattle.weatherInfo = simRes.weatherInfo;
+    wild.activeBattle.leadDisguiseBroken = simRes.leadDisguiseBroken;
+    wild.activeBattle.wildDisguiseBroken = simRes.wildDisguiseBroken;
+    weather = simRes.weather;
+    weatherInfo = simRes.weatherInfo;
   } else {
-    playerFirst = Math.random() < 0.5;
-    speedReasonZh = `同速拼先手 (${leadEffSpe})`;
-    speedReasonEn = `Speed tie (${leadEffSpe} Spe)`;
-  }
-
-  const leadStartHp = lead.hp;
-  const wildStartHp = wild.hp;
-  const actions = [];
-
-  const runLeadAttack = () => {
-    const res = calcTurnDamage(lead, leadStats, wild, wildStats, playerMove);
-    const hpBefore = wild.hp;
-    let rawAfter = Math.max(0, hpBefore - res.damage);
-    let heldAt1 = false;
-    if (holdBack && rawAfter === 0 && hpBefore >= 1 && res.damage > 0) {
-      rawAfter = 1;
-      heldAt1 = true;
+    // Fallback local turn resolution
+    const pPrio = playerMove.priority || 0;
+    const wPrio = wildMove.priority || 0;
+    if (pPrio !== wPrio) {
+      playerFirst = pPrio > wPrio;
+      speedReasonZh = playerFirst ? `先制 +${pPrio}` : `对方先制 +${wPrio}`;
+      speedReasonEn = playerFirst ? `Priority +${pPrio}` : `Foe Priority +${wPrio}`;
+    } else if (leadEffSpe !== wildEffSpe) {
+      playerFirst = leadEffSpe > wildEffSpe;
+      speedReasonZh = playerFirst ? `速度先手 (${leadEffSpe} > ${wildEffSpe})` : `对方速度更快 (${wildEffSpe} > ${leadEffSpe})`;
+      speedReasonEn = playerFirst ? `Faster (${leadEffSpe} > ${wildEffSpe} Spe)` : `Foe faster (${wildEffSpe} > ${leadEffSpe} Spe)`;
+    } else {
+      playerFirst = Math.random() < 0.5;
+      speedReasonZh = `同速拼先手 (${leadEffSpe})`;
+      speedReasonEn = `Speed tie (${leadEffSpe} Spe)`;
     }
-    const actualDmg = hpBefore - rawAfter;
-    wild.hp = rawAfter;
-    const inflictedStatus = wild.hp > 0 && res.eff > 0 ? rollMoveStatus(playerMove, wildSp, wild.status) : null;
-    if (inflictedStatus) wild.status = inflictedStatus;
-    actions.push({
-      side: 'lead',
-      move: playerMove,
-      damage: actualDmg,
-      eff: res.eff,
-      stab: res.stab,
-      crit: res.crit,
-      inflictedStatus,
-      hpBefore,
-      hpAfter: wild.hp,
-      maxHp: wild.maxHp,
-      heldAt1,
-      priority: pPrio,
-    });
-  };
 
-  const runWildAttack = () => {
-    const res = calcTurnDamage(wild, wildStats, lead, leadStats, wildMove);
-    const hpBefore = lead.hp;
-    const hpAfter = Math.max(0, hpBefore - res.damage);
-    lead.hp = hpAfter;
-    const inflictedStatus = hpAfter > 0 && res.eff > 0 ? rollMoveStatus(wildMove, leadSp, lead.status) : null;
-    if (inflictedStatus) lead.status = inflictedStatus;
-    actions.push({
-      side: 'wild',
-      move: wildMove,
-      damage: hpBefore - hpAfter,
-      eff: res.eff,
-      stab: res.stab,
-      crit: res.crit,
-      inflictedStatus,
-      hpBefore,
-      hpAfter,
-      maxHp: lead.maxHp,
-      heldAt1: false,
-      priority: wPrio,
-    });
-  };
+    const runLeadAttack = () => {
+      const res = calcTurnDamage(lead, leadStats, wild, wildStats, playerMove);
+      const hpBefore = wild.hp;
+      let rawAfter = Math.max(0, hpBefore - res.damage);
+      let heldAt1 = false;
+      if (holdBack && rawAfter === 0 && hpBefore >= 1 && res.damage > 0) {
+        rawAfter = 1;
+        heldAt1 = true;
+      }
+      const actualDmg = hpBefore - rawAfter;
+      wild.hp = rawAfter;
+      const inflictedStatus = wild.hp > 0 && res.eff > 0 ? rollMoveStatus(playerMove, wildSp, wild.status) : null;
+      if (inflictedStatus) wild.status = inflictedStatus;
+      actions.push({
+        side: 'lead', move: playerMove, damage: actualDmg, eff: res.eff, stab: res.stab, crit: res.crit,
+        inflictedStatus, hpBefore, hpAfter: wild.hp, maxHp: wild.maxHp, heldAt1, priority: pPrio,
+      });
+    };
 
-  if (playerFirst) {
-    runLeadAttack();
-    if (wild.hp > 0) runWildAttack();
-  } else {
-    runWildAttack();
-    if (lead.hp > 0) runLeadAttack();
-  }
+    const runWildAttack = () => {
+      const res = calcTurnDamage(wild, wildStats, lead, leadStats, wildMove);
+      const hpBefore = lead.hp;
+      const hpAfter = Math.max(0, hpBefore - res.damage);
+      lead.hp = hpAfter;
+      const inflictedStatus = hpAfter > 0 && res.eff > 0 ? rollMoveStatus(wildMove, leadSp, lead.status) : null;
+      if (inflictedStatus) lead.status = inflictedStatus;
+      actions.push({
+        side: 'wild', move: wildMove, damage: hpBefore - hpAfter, eff: res.eff, stab: res.stab, crit: res.crit,
+        inflictedStatus, hpBefore, hpAfter, maxHp: lead.maxHp, heldAt1: false, priority: wPrio,
+      });
+    };
 
-  // End-of-turn Burn (BRN) / Poison (PSN) chip damage!
-  const statusTicks = [];
-  if (wild.hp > 0 && (wild.status === 'BRN' || wild.status === 'PSN')) {
-    const chip = Math.max(1, Math.floor(wild.maxHp / 10));
-    const afterChip = holdBack ? Math.max(1, wild.hp - chip) : Math.max(0, wild.hp - chip);
-    const dealt = wild.hp - afterChip;
-    wild.hp = afterChip;
-    if (dealt > 0) statusTicks.push({ side: 'wild', status: wild.status, damage: dealt, hpAfter: wild.hp, maxHp: wild.maxHp });
-  }
-  if (wild.hp > 0 && lead.hp > 0 && (lead.status === 'BRN' || lead.status === 'PSN')) {
-    const chip = Math.max(1, Math.floor(lead.maxHp / 10));
-    const afterChip = Math.max(0, lead.hp - chip);
-    const dealt = lead.hp - afterChip;
-    lead.hp = afterChip;
-    if (dealt > 0) statusTicks.push({ side: 'lead', status: lead.status, damage: dealt, hpAfter: lead.hp, maxHp: lead.maxHp });
+    if (playerFirst) {
+      runLeadAttack();
+      if (wild.hp > 0) runWildAttack();
+    } else {
+      runWildAttack();
+      if (lead.hp > 0) runLeadAttack();
+    }
+
+    if (wild.hp > 0 && (wild.status === 'BRN' || wild.status === 'PSN')) {
+      const chip = Math.max(1, Math.floor(wild.maxHp / 10));
+      const afterChip = holdBack ? Math.max(1, wild.hp - chip) : Math.max(0, wild.hp - chip);
+      const dealt = wild.hp - afterChip;
+      wild.hp = afterChip;
+      if (dealt > 0) statusTicks.push({ side: 'wild', status: wild.status, damage: dealt, hpAfter: wild.hp, maxHp: wild.maxHp });
+    }
+    if (wild.hp > 0 && lead.hp > 0 && (lead.status === 'BRN' || lead.status === 'PSN')) {
+      const chip = Math.max(1, Math.floor(lead.maxHp / 10));
+      const afterChip = Math.max(0, lead.hp - chip);
+      const dealt = lead.hp - afterChip;
+      lead.hp = afterChip;
+      if (dealt > 0) statusTicks.push({ side: 'lead', status: lead.status, damage: dealt, hpAfter: lead.hp, maxHp: lead.maxHp });
+    }
   }
 
   const zone = ZONES.find((z) => z.id === (wild.zoneId || state.zoneId)) || ZONES[0];
@@ -1393,6 +1453,7 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
 
   return {
     ok: true,
+    engine: engineName,
     mode: holdBack ? 'weaken' : 'ko',
     outcome,
     won: outcome === 'ko' || (outcome === 'ongoing' && wild.weakened),
@@ -1404,6 +1465,7 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
     levelUps,
     evoAlerts,
     turnAnim: {
+      engine: engineName,
       wildId: wild.id,
       turn: wild.activeBattle ? wild.activeBattle.turn : 1,
       playerFirst,
@@ -1416,6 +1478,9 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
       leadZh,
       leadEn,
       leadLevel: lead.level,
+      leadAbilityZh: leadSp.ability?.zh || '',
+      leadAbilityEn: leadSp.ability?.en || '',
+      leadHeldItem: lead.heldItem || null,
       leadStartHp,
       leadEndHp: lead.hp,
       leadMaxHp: lead.maxHp,
@@ -1424,12 +1489,20 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
       wildZh: wildSp.zh,
       wildEn: wildSp.en,
       wildLevel: wild.level,
+      wildAbilityZh: wildSp.ability?.zh || '',
+      wildAbilityEn: wildSp.ability?.en || '',
       wildStartHp,
       wildEndHp: wild.hp,
       wildMaxHp: wild.maxHp,
       weakened: Boolean(wild.weakened),
       wildStatus: wild.status || null,
       leadStatus: lead.status || null,
+      leadBoosts: wild.activeBattle?.leadBoosts || { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+      wildBoosts: wild.activeBattle?.wildBoosts || { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+      weather,
+      weatherInfo,
+      abilityEvents,
+      itemEvents,
       actions,
       statusTicks,
       outcome,
@@ -1765,6 +1838,46 @@ function teachTm(state, targetUid, tmId, slotIndex = 0) {
   return { ok: true, pokemon: poke, message: msg, messageEn: msgEn };
 }
 
+function equipHeldItem(state, targetUid, itemId) {
+  const found = findOwned(state, targetUid);
+  if (!found) return { ok: false, error: '未找到该宝可梦', errorEn: 'Pokémon not found' };
+  const poke = found.poke;
+  const sp = SPECIES_BY_ID.get(poke.speciesId);
+
+  // Unequip
+  if (!itemId) {
+    const prev = poke.heldItem;
+    if (!prev) return { ok: true, pokemon: poke };
+    poke.heldItem = null;
+    state.bag[prev] = (state.bag[prev] || 0) + 1;
+    const prevItem = BAG_ITEMS[prev];
+    const msg = `🎒 ${poke.nickname || sp.zh} 卸下了 ${prevItem?.icon || ''}${prevItem?.zh || prev}`;
+    const msgEn = `🎒 ${poke.nickname || sp.en} unequipped ${prevItem?.icon || ''}${prevItem?.en || prev}`;
+    pushLog(state, 'item', msg, msgEn);
+    return { ok: true, pokemon: poke, message: msg, messageEn: msgEn };
+  }
+
+  const item = BAG_ITEMS[itemId];
+  if (!item || item.cat !== 'held') {
+    return { ok: false, error: '该物品不是可携带的战斗道具', errorEn: 'That item is not a competitive held item' };
+  }
+  if (poke.heldItem === itemId) return { ok: true, pokemon: poke };
+  if ((state.bag[itemId] || 0) <= 0) {
+    return { ok: false, error: `背包中没有 ${item.zh}，可在商店购买`, errorEn: `No ${item.en} in Bag — buy one in the Shop` };
+  }
+
+  // Return previous held item back to bag before equipping new one
+  if (poke.heldItem) {
+    state.bag[poke.heldItem] = (state.bag[poke.heldItem] || 0) + 1;
+  }
+  state.bag[itemId] -= 1;
+  poke.heldItem = itemId;
+  const msg = `🎒 ${poke.nickname || sp.zh} 携带了 ${item.icon}${item.zh}！`;
+  const msgEn = `🎒 ${poke.nickname || sp.en} is now holding ${item.icon}${item.en}!`;
+  pushLog(state, 'item', msg, msgEn);
+  return { ok: true, pokemon: poke, message: msg, messageEn: msgEn };
+}
+
 function chooseStarter(state, speciesId) {
   const id = Number(speciesId);
   if (!STARTER_IDS.includes(id)) return { ok: false, error: '无效御三家', errorEn: 'Invalid starter Pokémon' };
@@ -1812,6 +1925,8 @@ function enrichStateForClient(state) {
       hp: p.hp,
       maxHp: p.maxHp,
       status: p.status || null,
+      heldItem: p.heldItem || null,
+      heldItemInfo: p.heldItem ? (BAG_ITEMS[p.heldItem] || null) : null,
       battleStats: bStats,
       moves: moveIds,
       moveDetails: moveIds.map((id) => getMove(id)),
@@ -1888,6 +2003,13 @@ function enrichStateForClient(state) {
         leadSpe: leadStats ? (lead.status === 'PAR' ? Math.max(1, Math.floor(leadStats.spe * 0.5)) : leadStats.spe) : 0,
         leadHp: activeLeadHp,
         leadMaxHp: lead ? lead.maxHp : 0,
+        leadAbilityZh: lead ? (SPECIES_BY_ID.get(lead.speciesId)?.ability?.zh || '') : '',
+        leadAbilityEn: lead ? (SPECIES_BY_ID.get(lead.speciesId)?.ability?.en || '') : '',
+        leadHeldItem: lead ? (lead.heldItem || null) : null,
+        leadBoosts: (w.activeBattle && lead && w.activeBattle.leadUid === lead.uid && w.activeBattle.leadBoosts) || { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+        wildBoosts: (w.activeBattle && w.activeBattle.wildBoosts) || { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+        weather: w.activeBattle?.weather || null,
+        weatherInfo: w.activeBattle?.weatherInfo || null,
         battleTurn: w.activeBattle && lead && w.activeBattle.leadUid === lead.uid ? w.activeBattle.turn : 0,
         leadLvBonus: Boolean(lead && lead.level >= w.level),
         battlePreview: evaluateBattleMatchup(lead, w),
@@ -1941,6 +2063,7 @@ module.exports = {
   buyItem,
   exchangeTm,
   teachTm,
+  equipHeldItem,
   chooseStarter,
   releasePokemon,
   canBreedPair,

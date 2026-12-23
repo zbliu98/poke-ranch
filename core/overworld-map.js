@@ -312,13 +312,49 @@
     },
   };
 
-  function renderDungeonTilemap(ctx, mapData, cw, ch, tSec, explored, px, py, stairsUnlocked = true) {
-    const pal = DUNGEON_PALETTES[mapData.zoneId] || DUNGEON_PALETTES.viridian_forest;
+  function computeShadowcastFov(mapData, cx, cy, radius = 7) {
+    const visible = new Set();
+    const ROT = (typeof global !== 'undefined' && global.RanchRot)
+      || (typeof require === 'function' ? (() => { try { return require('./vendor/rot-lite.js'); } catch { return null; } })() : null);
+
+    if (ROT?.FOV?.PreciseShadowcasting) {
+      const fov = new ROT.FOV.PreciseShadowcasting((x, y) => {
+        if (x < 0 || y < 0 || x >= mapData.cols || y >= mapData.rows) return false;
+        return mapData.grid[y][x] !== 3;
+      });
+      fov.compute(cx, cy, radius, (x, y) => {
+        if (x >= 0 && y >= 0 && x < mapData.cols && y < mapData.rows) {
+          visible.add(`${x},${y}`);
+        }
+      });
+      return visible;
+    }
+
+    // Fallback radial visibility if rot-lite not loaded
+    for (let dy = -radius; dy <= radius; dy++) {
+      for (let dx = -radius; dx <= radius; dx++) {
+        if (dx * dx + dy * dy <= radius * radius) {
+          const nx = cx + dx;
+          const ny = cy + dy;
+          if (nx >= 0 && ny >= 0 && nx < mapData.cols && ny < mapData.rows) visible.add(`${nx},${ny}`);
+        }
+      }
+    }
+    return visible;
+  }
+
+  function renderDungeonTilemap(ctx, mapData, cw, ch, tSec, explored, visible, px, py, stairsUnlocked = true) {
+    const TS = (typeof global !== 'undefined' && global.RanchTileset)
+      || (typeof require === 'function' ? (() => { try { return require('./tileset-16bit.js'); } catch { return null; } })() : null);
+    const atlas = TS ? TS.getZoneTileset(mapData.zoneId) : null;
+    const pal = atlas?.palette || DUNGEON_PALETTES[mapData.zoneId] || DUNGEON_PALETTES.viridian_forest;
     const cols = mapData.cols;
     const rows = mapData.rows;
     const ts = cw / cols;
+    const grassFrameIdx = Math.floor(tSec * 2.2) % 2;
 
-    ctx.fillStyle = pal.wallFace;
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = pal.wallTopLo || pal.wallFace;
     ctx.fillRect(0, 0, cw, ch);
 
     for (let y = 0; y < rows; y++) {
@@ -330,101 +366,74 @@
         const rh = Math.ceil(ts) + 0.5;
 
         if (t === 3) {
-          // 2.5D Auto-Tiled Wall: elevated cap + visible south cliff face when floor lies below!
           const southOpen = y + 1 < rows && mapData.grid[y + 1][x] !== 3;
-          ctx.fillStyle = pal.wallTop;
-          ctx.fillRect(rx, ry, rw, rh);
-          if (southOpen) {
-            ctx.fillStyle = pal.wallFace;
-            ctx.fillRect(rx, ry + ts * 0.62, rw, ts * 0.42);
-            ctx.fillStyle = pal.wallRim;
-            ctx.fillRect(rx, ry + ts * 0.54, rw, Math.max(2, ts * 0.12));
-          } else if ((x + y) % 3 === 0) {
-            ctx.fillStyle = 'rgba(255,255,255,0.04)';
-            ctx.fillRect(rx + 2, ry + 2, ts - 4, ts - 4);
-          }
-          if ((x * 7 + y * 13) % 5 === 0) {
-            ctx.fillStyle = 'rgba(0,0,0,0.16)';
-            ctx.fillRect(rx + 3, ry + 4, ts * 0.4, 2);
+          if (atlas) {
+            ctx.drawImage(southOpen ? atlas.wallFace : atlas.wallTop, rx, ry, rw, rh);
+            // 4-bit auto-tile crisp rim highlight on edges bordering walkable rooms/corridors!
+            const bm = mapData.bitmask?.[y]?.[x] ?? 15;
+            ctx.fillStyle = pal.wallTopHi;
+            if ((bm & 1) === 0) ctx.fillRect(rx, ry, rw, 2); // North edge exposed
+            if ((bm & 8) === 0) ctx.fillRect(rx, ry, 2, rh); // West edge exposed
+            if ((bm & 2) === 0) ctx.fillRect(rx + rw - 2, ry, 2, rh); // East edge exposed
+          } else {
+            ctx.fillStyle = southOpen ? pal.wallFace : pal.wallTop;
+            ctx.fillRect(rx, ry, rw, rh);
           }
           continue;
         }
 
-        // Floor / Stone Corridor / Tall Grass / Stairs
-        if (t === 0) {
-          ctx.fillStyle = pal.path;
-          ctx.fillRect(rx, ry, rw, rh);
-          ctx.fillStyle = pal.pathEdge;
-          if ((x + y) % 2 === 0) ctx.fillRect(rx + 2, ry + 2, ts - 4, 1.5);
+        if (atlas) {
+          if (t === 0) {
+            ctx.drawImage(atlas.pathVariants[(x + y) & 1], rx, ry, rw, rh);
+          } else if (t === 2) {
+            ctx.drawImage(atlas.grassFrames[grassFrameIdx], rx, ry, rw, rh);
+          } else if (t === 5) {
+            ctx.drawImage(stairsUnlocked ? atlas.stairsOpen : atlas.stairsLocked, rx, ry, rw, rh);
+          } else {
+            const vIdx = ((x * 7 + y * 13) & 3);
+            ctx.drawImage(atlas.floorVariants[vIdx], rx, ry, rw, rh);
+          }
         } else {
-          ctx.fillStyle = (x + y) % 2 === 0 ? pal.floorA : pal.floorB;
+          ctx.fillStyle = t === 0 ? pal.path : ((x + y) % 2 === 0 ? pal.floorA : pal.floorB);
           ctx.fillRect(rx, ry, rw, rh);
         }
 
-        // Soft top drop shadow cast by north wall onto floor!
+        // Soft 2.5D top drop shadow cast by north wall onto floor
         if (y > 0 && mapData.grid[y - 1][x] === 3) {
-          ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.30)';
           ctx.fillRect(rx, ry, rw, ts * 0.28);
         }
 
-        // Swaying 16-bit Tall Grass Tuft
-        if (t === 2) {
-          const sway = Math.sin(tSec * 2.6 + x * 0.8 + y) * 1.2;
-          ctx.fillStyle = pal.grassBase;
-          ctx.fillRect(rx + 1, ry + ts * 0.35, ts - 2, ts * 0.62);
-          ctx.fillStyle = pal.grassMid;
-          ctx.beginPath();
-          ctx.moveTo(rx + 2, ry + ts - 2);
-          ctx.lineTo(rx + ts * 0.28 + sway, ry + ts * 0.22);
-          ctx.lineTo(rx + ts * 0.5, ry + ts - 2);
-          ctx.lineTo(rx + ts * 0.72 + sway, ry + ts * 0.18);
-          ctx.lineTo(rx + ts - 2, ry + ts - 2);
-          ctx.closePath();
-          ctx.fill();
-          ctx.fillStyle = pal.grassTip;
-          ctx.fillRect(rx + ts * 0.26 + sway, ry + ts * 0.26, 2, 3);
-          ctx.fillRect(rx + ts * 0.70 + sway, ry + ts * 0.22, 2, 3);
-        }
-
-        // Floor Exit Stairs (Golden glowing when unlocked by a prompt; iron-grated when locked!)
-        if (t === 5) {
+        // Golden pulsing halo on unlocked exit stairs
+        if (t === 5 && stairsUnlocked) {
           const pulse = 0.65 + 0.35 * Math.sin(tSec * 5);
-          ctx.fillStyle = '#0f172a';
-          ctx.fillRect(rx + 1, ry + 1, ts - 2, ts - 2);
-          for (let s = 0; s < 4; s++) {
-            ctx.fillStyle = stairsUnlocked ? (s % 2 === 0 ? '#cbd5e1' : '#f8fafc') : (s % 2 === 0 ? '#475569' : '#64748b');
-            ctx.fillRect(rx + 2 + s * 1.5, ry + 2 + s * (ts * 0.21), ts - 4 - s * 3, Math.max(2, ts * 0.16));
-          }
-          if (stairsUnlocked) {
-            const sx = rx + ts * 0.5;
-            const sy = ry + ts * 0.5;
-            const halo = ctx.createRadialGradient(sx, sy, 2, sx, sy, ts * 1.15);
-            halo.addColorStop(0, `rgba(254, 240, 138, ${(0.34 * pulse).toFixed(2)})`);
-            halo.addColorStop(1, 'rgba(254, 240, 138, 0)');
-            ctx.fillStyle = halo;
-            ctx.beginPath();
-            ctx.arc(sx, sy, ts * 1.15, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          ctx.strokeStyle = stairsUnlocked ? `rgba(254, 240, 138, ${pulse.toFixed(2)})` : 'rgba(148, 163, 184, 0.5)';
-          ctx.lineWidth = 2;
-          ctx.strokeRect(rx + 1, ry + 1, ts - 2, ts - 2);
+          const sx = rx + ts * 0.5;
+          const sy = ry + ts * 0.5;
+          const halo = ctx.createRadialGradient(sx, sy, 2, sx, sy, ts * 1.25);
+          halo.addColorStop(0, `rgba(254, 240, 138, ${(0.42 * pulse).toFixed(2)})`);
+          halo.addColorStop(1, 'rgba(254, 240, 138, 0)');
+          ctx.fillStyle = halo;
+          ctx.beginPath();
+          ctx.arc(sx, sy, ts * 1.25, 0, Math.PI * 2);
+          ctx.fill();
         }
       }
     }
 
-    // Wall-mounted flickering room torches / glowing crystals for rich BSP room ambiance!
+    // Wall-mounted flickering room torches / glowing crystals (only visible in explored/lit rooms!)
     if (Array.isArray(mapData.props)) {
       for (const pr of mapData.props) {
+        const k = `${pr.x},${pr.y}`;
+        if (explored && !explored.has(k) && (!visible || !visible.has(k))) continue;
         const fx = (pr.x + 0.5) * ts;
-        const fy = (pr.y + 0.62) * ts;
+        const fy = (pr.y + 0.64) * ts;
         const flick = 0.72 + 0.28 * Math.sin(tSec * 9 + pr.x * 3.1 + pr.y);
-        const g = ctx.createRadialGradient(fx, fy, 1, fx, fy, ts * 1.1);
-        g.addColorStop(0, `${pal.accent}55`);
+        const g = ctx.createRadialGradient(fx, fy, 1, fx, fy, ts * 1.25);
+        g.addColorStop(0, `${pal.accent}66`);
         g.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc(fx, fy, ts * 1.1, 0, Math.PI * 2);
+        ctx.arc(fx, fy, ts * 1.25, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = pal.accent;
         ctx.globalAlpha = flick;
@@ -433,25 +442,25 @@
       }
     }
 
-    // Soft Pokémon Mystery Dungeon exploration shading + warm lantern glow around Trainer!
+    // Authentic rot.js PreciseShadowcasting 3-Tier Fog of War (Visible / Explored Memory / Unexplored Shroud!)
     if (explored) {
       for (let y = 0; y < rows; y++) {
         for (let x = 0; x < cols; x++) {
-          const d = Math.hypot(x - px, y - py);
-          if (d <= 5.2) continue;
-          const seen = explored.has(`${x},${y}`);
-          ctx.fillStyle = seen ? 'rgba(8, 14, 24, 0.14)' : 'rgba(7, 11, 20, 0.44)';
+          const k = `${x},${y}`;
+          if (visible && visible.has(k)) continue;
+          const seen = explored.has(k);
+          ctx.fillStyle = seen ? 'rgba(7, 13, 24, 0.42)' : 'rgba(5, 9, 17, 0.84)';
           ctx.fillRect(Math.floor(x * ts), Math.floor(y * ts), Math.ceil(ts) + 0.5, Math.ceil(ts) + 0.5);
         }
       }
       const lx = (px + 0.5) * ts;
       const ly = (py + 0.5) * ts;
-      const lantern = ctx.createRadialGradient(lx, ly, ts * 0.4, lx, ly, ts * 5.2);
-      lantern.addColorStop(0, 'rgba(254, 240, 138, 0.14)');
+      const lantern = ctx.createRadialGradient(lx, ly, ts * 0.4, lx, ly, ts * 4.8);
+      lantern.addColorStop(0, 'rgba(254, 240, 138, 0.16)');
       lantern.addColorStop(1, 'rgba(254, 240, 138, 0)');
       ctx.fillStyle = lantern;
       ctx.beginPath();
-      ctx.arc(lx, ly, ts * 5.2, 0, Math.PI * 2);
+      ctx.arc(lx, ly, ts * 4.8, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -641,6 +650,7 @@
     mode: 'route',
     dungeonData: null,
     explored: new Set(),
+    visible: new Set(),
     tx: 15,
     ty: 14,
     px: 15,
@@ -666,18 +676,10 @@
     cleanupKey: null,
   };
 
-  function revealAround(cx, cy, cols, rows, radius = 5) {
-    for (let dy = -radius; dy <= radius; dy++) {
-      for (let dx = -radius; dx <= radius; dx++) {
-        if (dx * dx + dy * dy <= radius * radius) {
-          const nx = cx + dx;
-          const ny = cy + dy;
-          if (nx >= 0 && ny >= 0 && nx < cols && ny < rows) {
-            ow.explored.add(`${nx},${ny}`);
-          }
-        }
-      }
-    }
+  function revealAround(cx, cy, mapData, radius = 7) {
+    const vis = computeShadowcastFov(mapData, cx, cy, radius);
+    ow.visible = vis;
+    for (const k of vis) ow.explored.add(k);
   }
 
   function syncWildSpots(mapData, wildQueue) {
@@ -821,9 +823,10 @@
       ow.pickupSpots.clear();
       ow.collectingIds.clear();
       ow.explored = new Set();
+      ow.visible = new Set();
       ow.busyEncounter = false;
       ow.alertSpot = null;
-      revealAround(ow.tx, ow.ty, mapData.cols, mapData.rows, 5);
+      revealAround(ow.tx, ow.ty, mapData, 7);
     }
     ow.busyEncounter = false;
     ow.alertSpot = null;
@@ -1035,7 +1038,7 @@
           ow.px = ow.tx;
           ow.py = ow.ty;
           ow.moving = false;
-          revealAround(ow.tx, ow.ty, mapData.cols, mapData.rows, 5);
+          revealAround(ow.tx, ow.ty, mapData, 7);
           const hitSpecial = checkPickupAt(ow.tx, ow.ty) || checkStairsAt(ow.tx, ow.ty) || checkWildAt(ow.tx, ow.ty);
           if (!hitSpecial && ow.path.length > 0) {
             const nxt = ow.path.shift();
@@ -1073,8 +1076,27 @@
       const th = mapData.theme;
       const tSec = now * 0.001;
 
-      // 1. Render 16-bit Auto-Tiled BSP Room Mystery Dungeon!
-      renderDungeonTilemap(ctx, mapData, cw, ch, tSec, ow.explored, ow.px, ow.py, floorCredits > 0);
+      // 1. Render 16-bit Auto-Tiled BSP Room Mystery Dungeon with rot.js Shadowcasting FOV!
+      renderDungeonTilemap(ctx, mapData, cw, ch, tSec, ow.explored, ow.visible, ow.px, ow.py, floorCredits > 0);
+
+      // 1b. Optional PixiJS v8 WebGL Additive GPU Lighting & Atmospheric Motes overlay (zero-overhead fallback when unavailable)
+      const pixiEngine = (typeof window !== 'undefined' && window.RanchPixiDungeon) || global.RanchPixiDungeon;
+      if (pixiEngine && typeof pixiEngine.renderLightingFrame === 'function') {
+        pixiEngine.renderLightingFrame(canvas, {
+          mapData,
+          cw,
+          ch,
+          ts,
+          tSec,
+          explored: ow.explored,
+          visible: ow.visible,
+          px: ow.px,
+          py: ow.py,
+          stairsUnlocked: floorCredits > 0,
+          pickupSpots: ow.pickupSpots,
+          mapPickups,
+        });
+      }
 
       // 3. Blocked-terrain bump feedback ping (no visible A* trail line on map!)
       if (ow.blockedPing) {
@@ -1099,17 +1121,19 @@
         }
       }
 
-      // 3b. Draw Overworld Maze Collectibles (Ground Poké Balls, Rare Gold Balls & Hidden Dowsing Sparkles!)
+      // 3b. Draw Overworld Maze Collectibles (only visible once Shadowcasting FOV discovers their tile!)
       for (const pk of mapPickups || []) {
         const pos = ow.pickupSpots.get(pk.id);
         if (!pos) continue;
+        if (!ow.explored.has(`${pos.x},${pos.y}`)) continue;
         drawMapPickup(ctx, pk.kind, (pos.x + 0.5) * ts, (pos.y + 0.52) * ts, ts, tSec);
       }
 
-      // 4. Draw Rustling Tall-Grass Encounter Spots (spoiler-free, seamlessly layered onto the 16-bit map!)
+      // 4. Draw Rustling Tall-Grass Encounter Spots (revealed once explored in Shadowcasting FOV!)
       for (const w of wildQueue || []) {
         const pos = ow.wildSpots.get(w.id);
         if (!pos) continue;
+        if (!ow.explored.has(`${pos.x},${pos.y}`)) continue;
         const cx = (pos.x + 0.5) * ts;
         const cy = (pos.y + 0.5) * ts;
         const isShiny = Boolean(w.shiny);
@@ -1810,6 +1834,7 @@
   const api = {
     fbm2D,
     findPathAStar,
+    computeShadowcastFov,
     generateZoneMap,
     mountWalkableGrass,
     mountLivingPasture,

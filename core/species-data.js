@@ -304,6 +304,13 @@
     fire_stone:   { id: 'fire_stone',   zh: '火之石',   en: 'Fire Stone',    icon: '🔥', cat: 'stone', stone: 'fire',    price: 380, desc: '让六尾/伊布进化为九尾/火伊布', descEn: 'Evolves Vulpix / Eevee' },
     fairy_stone:  { id: 'fairy_stone',  zh: '妖精石',   en: 'Fairy Stone',   icon: '🎀', cat: 'stone', stone: 'fairy',   price: 380, desc: '让伊布进化为仙子伊布', descEn: 'Evolves Eevee into Sylveon' },
     metal_coat:   { id: 'metal_coat',   zh: '金属膜',   en: 'Metal Coat',    icon: '⚙️', cat: 'stone', stone: 'metal',   price: 420, desc: '让飞天螳螂进化为巨钳螳螂', descEn: 'Evolves Scyther into Scizor' },
+    // Competitive Held Items (powered by @pkmn/sim!)
+    leftovers:    { id: 'leftovers',    zh: '吃剩的东西', en: 'Leftovers',     icon: '🍎', cat: 'held', heldName: 'Leftovers',     price: 500, desc: '携带道具：每回合结束自动回复 1/16 最大 HP', descEn: 'Held item: Restores 1/16 max HP at end of every turn' },
+    life_orb:     { id: 'life_orb',     zh: '生命宝珠',   en: 'Life Orb',      icon: '🔮', cat: 'held', heldName: 'Life Orb',      price: 620, desc: '携带道具：招式威力 ×1.3，每次攻击扣 10% HP', descEn: 'Held item: Boosts move damage 1.3× (costs 10% HP per attack)' },
+    focus_sash:   { id: 'focus_sash',   zh: '气势披带',   en: 'Focus Sash',    icon: '🎀', cat: 'held', heldName: 'Focus Sash',    price: 480, desc: '携带道具：满血受到致命一击时必定留住 1 HP', descEn: 'Held item: Survives a fatal hit from full HP with 1 HP' },
+    choice_band:  { id: 'choice_band',  zh: '讲究头带',   en: 'Choice Band',   icon: '🥊', cat: 'held', heldName: 'Choice Band',   price: 650, desc: '携带道具：物理攻击威力提升 1.5 倍！', descEn: 'Held item: Boosts Physical Attack by 1.5×!' },
+    choice_specs: { id: 'choice_specs', zh: '讲究眼镜',   en: 'Choice Specs',  icon: '👓', cat: 'held', heldName: 'Choice Specs',  price: 650, desc: '携带道具：特殊攻击威力提升 1.5 倍！', descEn: 'Held item: Boosts Special Attack by 1.5×!' },
+    sitrus_berry: { id: 'sitrus_berry', zh: '文柚果',     en: 'Sitrus Berry',  icon: '🍊', cat: 'held', heldName: 'Sitrus Berry',  price: 260, desc: '携带道具：HP 低于一半时自动吃下回复 25% HP', descEn: 'Held item: Auto-heals 25% HP when below half health' },
   };
 
   const STARTER_IDS = [4, 1, 7, 25, 133];

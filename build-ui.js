@@ -1,6 +1,9 @@
 #!/usr/bin/env node
-// Bundles ui-src/mcp-app.js (@modelcontextprotocol/ext-apps) + ranch/styles.css into
-// a single self-contained server/mcp-app.html for Antigravity MCP Apps.
+// Bundles:
+//   1) core/vendor/rot-lite.js   (rot-js PreciseShadowcasting FOV + AStar — 0 runtime deps!)
+//   2) core/vendor/pkmn-sim.cjs  (@pkmn/sim Showdown battle engine — 0 runtime deps!)
+//   3) web/vendor/pixi-lite.js   (PixiJS v8 WebGL renderer — 0 runtime deps!)
+//   4) server/mcp-app.html       (Self-contained Antigravity MCP App HTML)
 const fs = require('fs');
 const path = require('path');
 const esbuild = require('esbuild');
@@ -9,7 +12,68 @@ const ROOT = __dirname;
 const CSS_PATH = path.join(ROOT, 'web/styles.css');
 const OUT_HTML = path.join(ROOT, 'server/mcp-app.html');
 
+async function buildVendors() {
+  fs.mkdirSync(path.join(ROOT, 'core/vendor'), { recursive: true });
+  fs.mkdirSync(path.join(ROOT, 'web/vendor'), { recursive: true });
+
+  // 1. rot-js lite (works in both Browser <script> + ESBuild bundle + Node require!)
+  const rotBuilt = await esbuild.build({
+    stdin: {
+      contents: `import { FOV, Path } from 'rot-js'; export { FOV, Path };`,
+      resolveDir: ROOT,
+      loader: 'js',
+    },
+    bundle: true,
+    minify: true,
+    format: 'iife',
+    globalName: 'RanchRot',
+    target: ['es2020'],
+    write: false,
+  });
+  const rotFooter = `\nif (typeof module !== 'undefined' && module.exports) module.exports = RanchRot;\nif (typeof globalThis !== 'undefined') globalThis.RanchRot = RanchRot;\n`;
+  fs.writeFileSync(path.join(ROOT, 'core/vendor/rot-lite.js'), rotBuilt.outputFiles[0].text + rotFooter, 'utf8');
+
+  // 2. @pkmn/sim Node bundle (only rebuild if missing or older than package.json)
+  const simOut = path.join(ROOT, 'core/vendor/pkmn-sim.cjs');
+  const pkgMtime = fs.statSync(path.join(ROOT, 'package.json')).mtimeMs;
+  if (!fs.existsSync(simOut) || fs.statSync(simOut).mtimeMs < pkgMtime) {
+    await esbuild.build({
+      stdin: {
+        contents: `export { Battle, Dex, toID } from '@pkmn/sim';`,
+        resolveDir: ROOT,
+        loader: 'js',
+      },
+      bundle: true,
+      minify: true,
+      platform: 'node',
+      format: 'cjs',
+      target: ['node18'],
+      outfile: simOut,
+    });
+  }
+
+  // 3. PixiJS v8 WebGL browser bundle (only rebuild if missing or older than package.json)
+  const pixiOut = path.join(ROOT, 'web/vendor/pixi-lite.js');
+  if (!fs.existsSync(pixiOut) || fs.statSync(pixiOut).mtimeMs < pkgMtime) {
+    await esbuild.build({
+      stdin: {
+        contents: `import { Application, Container, Graphics, Sprite, Texture, CanvasSource, Text, BlurFilter } from 'pixi.js';
+window.RanchPixi = { Application, Container, Graphics, Sprite, Texture, CanvasSource, Text, BlurFilter };`,
+        resolveDir: ROOT,
+        loader: 'js',
+      },
+      bundle: true,
+      minify: true,
+      format: 'iife',
+      target: ['es2020'],
+      outfile: pixiOut,
+    });
+  }
+}
+
 async function build() {
+  await buildVendors();
+
   const result = await esbuild.build({
     entryPoints: [path.join(ROOT, 'ui-src/mcp-app.js')],
     bundle: true,

@@ -431,6 +431,7 @@
             ${isLead ? `<span class="ds-mini-tag lead">${L('leadBadge')}</span>` : ''}
             ${fainted ? `<span class="ds-mini-tag fnt">${L('faintedTag')}</span>` : ''}
             ${p.status ? `<span class="pk-status-pill" style="background:${p.status === 'BRN' ? '#ea580c' : p.status === 'PAR' ? '#ca8a04' : '#9333ea'}">${p.status}</span>` : ''}
+            ${p.heldItemInfo ? `<span class="ds-mini-tag held" title="${esc(isZh() ? p.heldItemInfo.zh : p.heldItemInfo.en)}">${p.heldItemInfo.icon}</span>` : ''}
             ${readyEvo ? `<span class="ds-mini-tag evo">EVO!</span>` : ''}
           </span>
           <span class="ds-hp-digits">${curHp} / ${maxHp}</span>
@@ -459,11 +460,27 @@
     }).join('');
     const moveCarts = (p.moveDetails || []).map((m) => {
       const tInfo = TYPES[m.type] || { zh: m.type, color: '#64748b' };
+      const pwrTxt = m.cat === 'status' ? (isZh() ? '变化' : 'STAT') : m.power;
       return `<div class="ds-move-cart" style="--mv-c:${tInfo.color}">
         <span class="ds-mv-name">${esc(isZh() ? m.zh : m.en)}</span>
-        <span class="ds-mv-meta"><span class="ds-mv-type" style="background:${tInfo.color}">${isZh() ? tInfo.zh : (TYPES_EN[m.type] || m.type)}</span><b>${m.power}</b></span>
+        <span class="ds-mv-meta"><span class="ds-mv-type" style="background:${tInfo.color}">${isZh() ? tInfo.zh : (TYPES_EN[m.type] || m.type)}</span><b>${pwrTxt}</b></span>
       </div>`;
     }).join('');
+    const heldCatalog = Object.values(catalog.items || {}).filter((it) => it.cat === 'held');
+    const heldOpts = heldCatalog
+      .filter((it) => it.id === p.heldItem || (state.bag[it.id] || 0) > 0)
+      .map((it) => {
+        const cnt = state.bag[it.id] || 0;
+        const suffix = it.id === p.heldItem ? (isZh() ? ' (已携带)' : ' (Equipped)') : ` ×${cnt}`;
+        return `<option value="${it.id}" ${p.heldItem === it.id ? 'selected' : ''}>${it.icon} ${esc(isZh() ? it.zh : it.en)}${suffix}</option>`;
+      }).join('');
+    const heldRowHtml = `<div class="ds-held-row">
+      <span class="ds-held-lbl">🎒 ${isZh() ? '携带道具' : 'HELD ITEM'}</span>
+      <select class="ds-held-select" data-equip-mon="${p.uid}">
+        <option value="">${isZh() ? '— 无（商店可购对战道具）—' : '— None (Buy in Shop) —'}</option>
+        ${heldOpts}
+      </select>
+    </div>`;
 
     return `<div class="ds-summary-panel">
       <div class="ds-sum-left">
@@ -477,6 +494,7 @@
           </div>
         </div>
         <div class="ds-sum-moves">${moveCarts}</div>
+        ${heldRowHtml}
       </div>
       <div class="ds-sum-right">
         <div class="ds-iv-box">
@@ -898,7 +916,9 @@
 
   appEl.addEventListener('change', (e) => {
     const sel = e.target.closest('select[data-daycare-slot]');
-    if (sel) sendAction({ type: 'set_daycare', slot: Number(sel.dataset.daycareSlot), uid: sel.value || null });
+    if (sel) { sendAction({ type: 'set_daycare', slot: Number(sel.dataset.daycareSlot), uid: sel.value || null }); return; }
+    const eq = e.target.closest('select[data-equip-mon]');
+    if (eq) sendAction({ type: 'equip_item', uid: eq.dataset.equipMon, itemId: eq.value || null });
   });
 
   init();

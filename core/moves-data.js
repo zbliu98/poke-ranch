@@ -98,6 +98,16 @@
     play_rough:    { id: 'play_rough',    zh: '嬉闹',     en: 'Play Rough',     type: 'fairy',    cat: 'phys', power: 90,  icon: '🎀', color: '#f472b6', vfx: 'orb' },
     dazzling_gleam:{ id: 'dazzling_gleam',zh: '魔法闪耀', en: 'Dazzling Gleam', type: 'fairy',    cat: 'spec', power: 85,  icon: '✨', color: '#f472b6', vfx: 'ring' },
     moonblast:     { id: 'moonblast',     zh: '月亮之力', en: 'Moonblast',      type: 'fairy',    cat: 'spec', power: 95,  icon: '🌙', color: '#ec4899', vfx: 'ring' },
+
+    // Authentic Status / Setup / Recovery Moves (powered by @pkmn/sim!)
+    swords_dance:  { id: 'swords_dance',  zh: '剑舞',     en: 'Swords Dance',   type: 'normal',   cat: 'status', power: 0, pp: 20, icon: '⚔️', color: '#f59e0b', vfx: 'ring' },
+    dragon_dance:  { id: 'dragon_dance',  zh: '龙之舞',   en: 'Dragon Dance',   type: 'dragon',   cat: 'status', power: 0, pp: 20, icon: '🐉', color: '#6366f1', vfx: 'ring' },
+    calm_mind:     { id: 'calm_mind',     zh: '冥想',     en: 'Calm Mind',      type: 'psychic',  cat: 'status', power: 0, pp: 20, icon: '🧘', color: '#ec4899', vfx: 'ring' },
+    thunder_wave:  { id: 'thunder_wave',  zh: '电磁波',   en: 'Thunder Wave',   type: 'electric', cat: 'status', power: 0, pp: 20, icon: '⚡', color: '#eab308', vfx: 'bolt' },
+    will_o_wisp:   { id: 'will_o_wisp',   zh: '鬼火',     en: 'Will-O-Wisp',    type: 'fire',     cat: 'status', power: 0, pp: 15, icon: '🔥', color: '#ea580c', vfx: 'orb' },
+    toxic:         { id: 'toxic',         zh: '剧毒',     en: 'Toxic',          type: 'poison',   cat: 'status', power: 0, pp: 10, icon: '☠️', color: '#9333ea', vfx: 'orb' },
+    sleep_powder:  { id: 'sleep_powder',  zh: '催眠粉',   en: 'Sleep Powder',   type: 'grass',    cat: 'status', power: 0, pp: 15, icon: '🌿', color: '#22c55e', vfx: 'ring' },
+    recover:       { id: 'recover',       zh: '自我再生', en: 'Recover',        type: 'normal',   cat: 'status', power: 0, pp: 10, icon: '💚', color: '#10b981', vfx: 'ring' },
   };
 
   // Authentic default 4-move loadouts per species ID (all 67 species)
@@ -269,6 +279,36 @@
       desc: '虫系灵巧物攻(威力70)，克制超能/草/恶！',
       descEn: 'Agile Bug physical (70 BP), hits Psychic, Grass & Dark!',
       learners: [25, 26, 123, 145, 212, 257, 384, 636, 637, 656, 657, 658, 886, 887],
+    },
+    {
+      id: 'tm_swords_dance', code: 'TM75', moveId: 'swords_dance', candyCost: 2,
+      desc: '强化神技！大幅提升物攻 +2 级，暴力推队核心！',
+      descEn: 'Setup staple! Sharply raises Attack by +2 stages.',
+      learners: [1, 2, 3, 4, 5, 6, 123, 212, 255, 256, 257, 443, 444, 445, 447, 448, 778],
+    },
+    {
+      id: 'tm_dragon_dance', code: 'TM100', moveId: 'dragon_dance', candyCost: 2,
+      desc: '龙系强化神技！同时提升物攻 +1、速度 +1！',
+      descEn: 'Signature setup! Raises both Attack and Speed by +1 stage.',
+      learners: [4, 5, 6, 130, 147, 148, 149, 246, 247, 248, 384, 886, 887],
+    },
+    {
+      id: 'tm_calm_mind', code: 'TM04', moveId: 'calm_mind', candyCost: 2,
+      desc: '特攻强化技！同时提升特攻 +1、特防 +1！',
+      descEn: 'Special setup! Raises Sp. Atk and Sp. Def by +1 stage.',
+      learners: [37, 38, 150, 196, 280, 281, 282, 448, 637, 700],
+    },
+    {
+      id: 'tm_thunder_wave', code: 'TM73', moveId: 'thunder_wave', candyCost: 1,
+      desc: '让对手陷入麻痹（速度减半+抓怪更轻松）！',
+      descEn: 'Paralyzes the foe (halves Speed & makes catching easier)!',
+      learners: [25, 26, 94, 130, 135, 145, 147, 148, 149, 150, 196, 248, 280, 281, 282, 376, 384, 778, 887],
+    },
+    {
+      id: 'tm_will_o_wisp', code: 'TM61', moveId: 'will_o_wisp', candyCost: 1,
+      desc: '让对手陷入灼伤（每回合扣血且物攻减半）！',
+      descEn: 'Burns the foe (halves physical damage & deals residual HP)!',
+      learners: [4, 5, 6, 37, 38, 92, 93, 94, 136, 150, 255, 256, 257, 280, 281, 282, 636, 637, 778, 886, 887],
     },
   ];
 

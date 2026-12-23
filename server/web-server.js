@@ -236,6 +236,7 @@ const server = http.createServer(async (req, res) => {
         case 'buy_item': result = core.buyItem(state, body.itemId); break;
         case 'exchange_tm': result = core.exchangeTm(state, body.tmId); break;
         case 'teach_tm': result = core.teachTm(state, body.uid, body.tmId, Number(body.slotIndex) || 0); break;
+        case 'equip_item': result = core.equipHeldItem(state, body.uid, body.itemId || null); break;
         case 'choose_starter': result = core.chooseStarter(state, body.speciesId); break;
         case 'release': result = core.releasePokemon(state, body.uid); break;
         case 'set_lang':
@@ -261,6 +262,9 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/i18n.js') return serveStaticFile(res, path.join(CORE_DIR, 'i18n.js'));
     if (pathname === '/vfx-particles.js') return serveStaticFile(res, path.join(CORE_DIR, 'vfx-particles.js'));
     if (pathname === '/sprite-anim.js') return serveStaticFile(res, path.join(CORE_DIR, 'sprite-anim.js'));
+    if (pathname === '/rot-lite.js') return serveStaticFile(res, path.join(CORE_DIR, 'vendor', 'rot-lite.js'));
+    if (pathname === '/tileset-16bit.js') return serveStaticFile(res, path.join(CORE_DIR, 'tileset-16bit.js'));
+    if (pathname === '/pixi-dungeon.js') return serveStaticFile(res, path.join(CORE_DIR, 'pixi-dungeon.js'));
     if (pathname === '/dungeon-gen.js') return serveStaticFile(res, path.join(CORE_DIR, 'dungeon-gen.js'));
     if (pathname === '/overworld-map.js') return serveStaticFile(res, path.join(CORE_DIR, 'overworld-map.js'));
     if (pathname === '/anim-stage.js') return serveStaticFile(res, path.join(CORE_DIR, 'anim-stage.js'));
