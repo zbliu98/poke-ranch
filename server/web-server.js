@@ -238,6 +238,7 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/type-chart.js') return serveStaticFile(res, path.join(CORE_DIR, 'type-chart.js'));
     if (pathname === '/i18n.js') return serveStaticFile(res, path.join(CORE_DIR, 'i18n.js'));
     if (pathname === '/vfx-particles.js') return serveStaticFile(res, path.join(CORE_DIR, 'vfx-particles.js'));
+    if (pathname === '/sprite-anim.js') return serveStaticFile(res, path.join(CORE_DIR, 'sprite-anim.js'));
     if (pathname === '/overworld-map.js') return serveStaticFile(res, path.join(CORE_DIR, 'overworld-map.js'));
     if (pathname === '/anim-stage.js') return serveStaticFile(res, path.join(CORE_DIR, 'anim-stage.js'));
     if (pathname.startsWith('/assets/')) {

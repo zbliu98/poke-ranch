@@ -208,8 +208,9 @@
     const zone = catalog.zones.find((z) => z.id === state.zoneId) || catalog.zones[0];
     const mons = state.party.map((p) => {
       const sp = p.species;
-      return `<div class="pas-mon ${p.shiny ? 'shiny-glow' : ''}" data-pas-uid="${p.uid}" title="${esc(spName(sp))} Lv.${p.level} (${isZh() ? '点击互动 · 双击进队伍' : 'Click to pet · Double-click for Party'})">
+      return `<div class="pas-mon ${p.shiny ? 'shiny-glow' : ''}" data-pas-uid="${p.uid}" title="${esc(spName(sp))} Lv.${p.level} (${isZh() ? '点击摸头互动 · 双击进队伍' : 'Click to pet · Double-click for Party'})">
         <span class="pas-emote"></span>
+        <span class="pas-shadow"></span>
         <img src="${p.shiny ? sp.gifShiny : sp.gif}" onerror="this.onerror=null;this.src='${p.shiny ? sp.artShiny : sp.art}'" alt="${esc(spName(sp))}" />
         <span class="mini-lv">${p.shiny ? '✨' : ''}${esc(spName(sp))} Lv.${p.level}</span>
       </div>`;
@@ -222,8 +223,9 @@
     return `<div class="pasture pasture-roam-stage" id="pasture-stage" style="background-image:url('/assets/bg-pasture.jpg')" title="${isZh() ? '点击草地呼唤宝可梦跑过来！' : 'Click lawn to call Pokémon over!'}">
       <div class="pasture-head" style="position:relative;z-index:20">
         <span class="zone-tag">${zone.icon} ${esc(zoneName(zone))} (Lv.${zone.minLv}–${zone.maxLv} · EXP ×${zone.expMult || 1})</span>
-        <span class="arena-link" style="cursor:default">${isZh() ? '🐾 点击草地呼唤宝可梦' : '🐾 Click lawn to call'}</span>
+        <span class="arena-link" style="cursor:default">${isZh() ? '🐾 点击宝可梦互动 / 点击草地呼唤' : '🐾 Pet Pokémon / Click lawn'}</span>
       </div>
+      <canvas class="pas-fx-canvas" id="pas-fx-canvas"></canvas>
       <div class="pas-beacon" id="pas-beacon">✨</div>
       <div class="pas-roam-layer">${mons}</div>
       ${eggs ? `<div class="pas-nest">${eggs}</div>` : ''}
@@ -542,6 +544,7 @@
       if (pasEl) {
         owEngine.mountLivingPasture(pasEl, {
           party: state.party,
+          sfx: (window.RanchAnim || animStage)?.Sfx,
           onJumpParty: () => { activeTab = 'party'; render(); },
         });
       }

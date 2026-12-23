@@ -7,6 +7,7 @@ import {
 } from '@modelcontextprotocol/ext-apps';
 import i18n from '../core/i18n.js';
 import '../core/vfx-particles.js';
+import '../core/sprite-anim.js';
 import overworld from '../core/overworld-map.js';
 import animStage from '../core/anim-stage.js';
 
@@ -175,6 +176,7 @@ function renderPasture() {
     const sp = p.species;
     return `<div class="pas-mon ${p.shiny ? 'shiny-glow' : ''}" data-pas-uid="${p.uid}" title="${esc(spName(sp))} Lv.${p.level}">
       <span class="pas-emote"></span>
+      <span class="pas-shadow"></span>
       <img src="${p.shiny ? sp.gifShiny : sp.gif}" onerror="this.onerror=null;this.src='${p.shiny ? sp.artShiny : sp.art}'" alt="${esc(spName(sp))}" />
       <span class="mini-lv">${p.shiny ? '✨' : ''}${esc(spName(sp))} Lv.${p.level}</span>
     </div>`;
@@ -189,6 +191,7 @@ function renderPasture() {
       <span class="zone-tag">${zone.icon} ${esc(zoneName(zone))} (Lv.${zone.minLv}–${zone.maxLv} · EXP ×${zone.expMult || 1})</span>
       <button class="refresh-pill" data-act="refresh">${L('refresh')}</button>
     </div>
+    <canvas class="pas-fx-canvas" id="pas-fx-canvas"></canvas>
     <div class="pas-beacon" id="pas-beacon">✨</div>
     <div class="pas-roam-layer">${mons}</div>
     ${eggs ? `<div class="pas-nest">${eggs}</div>` : ''}
@@ -504,6 +507,7 @@ function render() {
   if (pasEl) {
     overworld.mountLivingPasture(pasEl, {
       party: state.party,
+      sfx: animStage?.Sfx,
       onJumpParty: () => { activeTab = 'party'; render(); },
     });
   }

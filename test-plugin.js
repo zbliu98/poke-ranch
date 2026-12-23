@@ -402,6 +402,23 @@ function rpc(method, params = {}) {
     assert.strictEqual(pc.grid[9][12], 3, 'Paldea central boulder must block movement');
     assert.strictEqual(pc.grid[13][23], 4, 'Paldea crystal lake must block movement');
 
+    // 8. Test 2D Sprite Animation & Spring-Damper Cross-Fade Framework (core/sprite-anim.js)
+    const spriteAnim = require('./core/sprite-anim.js');
+    assert(Object.keys(spriteAnim.CLIPS).length >= 10, 'SpriteAnim must provide at least 10 animation clips');
+    assert.strictEqual(spriteAnim.classifyArchetype({ speciesId: 25, species: { types: ['electric'] } }), 'hopper');
+    assert.strictEqual(spriteAnim.classifyArchetype({ speciesId: 94, species: { types: ['ghost', 'poison'] } }), 'floater');
+    assert.strictEqual(spriteAnim.classifyArchetype({ speciesId: 143, species: { types: ['normal'] } }), 'heavy');
+    const anim = spriteAnim.createAnimator({ speciesId: 25, species: { types: ['electric'] } });
+    spriteAnim.transitionClip(anim, 'jump_joy', 0.2, { spin: true, duration: 1.0 });
+    spriteAnim.squashImpulse(anim, 0.25);
+    let maxLift = 0;
+    for (let i = 0; i < 40; i++) {
+      const pose = spriteAnim.evaluateAnimator(anim, 0.025, 1);
+      if (-pose.ty > maxLift) maxLift = -pose.ty;
+      assert(Number.isFinite(pose.sx) && Number.isFinite(pose.sy) && Number.isFinite(pose.rot));
+    }
+    assert(maxLift > 12, `jump_joy clip must lift sprite clearly off the ground, got ${maxLift}`);
+
     console.log('ALL POKE-RANCH PLUGIN & MCP APP TESTS PASSED!');
   } finally {
     child.kill('SIGTERM');

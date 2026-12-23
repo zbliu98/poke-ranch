@@ -807,49 +807,283 @@
   }
 
   const pas = {
-    agents: new Map(), // uid -> { x, y, path, flip, wait, hop, emote, emoteTimer }
+    agents: new Map(), // uid -> rich FSM agent powered by RanchSpriteAnim
     rafId: 0,
+    fx: null,
   };
 
-  function mountLivingPasture(stageEl, { party, onJumpParty }) {
+  // Elliptical personal space matching real sprite + name-pill aspect ratio (prevents overlapping!)
+  const SEP_RX = 2.65;
+  const SEP_RY = 1.42;
+
+  function gridToStagePct(gx, gy) {
+    const leftPct = Math.max(7, Math.min(86, ((gx + 0.5) / PAS_COLS) * 100));
+    const topPct = 55 + (gy / (PAS_ROWS - 1)) * 31;
+    return { leftPct, topPct };
+  }
+
+  function mountLivingPasture(stageEl, { party, onJumpParty, sfx }) {
     if (!stageEl) return () => {};
     if (pas.rafId) cancelAnimationFrame(pas.rafId);
+
+    const SA = (typeof global !== 'undefined' && global.RanchSpriteAnim)
+      || (typeof require === 'function' ? (() => { try { return require('./sprite-anim.js'); } catch { return null; } })() : null);
+
+    if (!pas.fx && SA?.createPastureFx) pas.fx = SA.createPastureFx();
+    const fxCanvas = stageEl.querySelector('#pas-fx-canvas');
+    const fxCtx = fxCanvas ? fxCanvas.getContext('2d') : null;
 
     const alive = new Set((party || []).map((p) => p.uid));
     for (const k of Array.from(pas.agents.keys())) {
       if (!alive.has(k)) pas.agents.delete(k);
     }
 
-    // Spread initial spawns cleanly across the open sunlit lawn!
-    const slots = [[2.2, 1.4], [5.0, 2.8], [7.6, 1.2], [10.0, 2.9], [3.6, 3.6], [8.8, 3.7]];
+    // Widely spaced initial spawns across the sunlit meadow (zero overlap, clear of pond & fence!)
+    const slots = [
+      [2.2, 0.7], [6.6, 3.4], [10.4, 0.6],
+      [3.0, 3.6], [8.6, 2.2], [13.8, 0.5],
+    ];
     (party || []).forEach((p, idx) => {
-      if (!pas.agents.has(p.uid)) {
+      const existing = pas.agents.get(p.uid);
+      if (!existing) {
         const [sx, sy] = slots[idx % slots.length];
+        const anim = SA ? SA.createAnimator(p) : null;
         pas.agents.set(p.uid, {
-          x: sx, y: sy,
+          uid: p.uid,
+          pokemon: p,
+          x: sx,
+          y: sy,
           path: [],
           flip: idx % 2 === 1,
-          wait: 30 + idx * 28,
-          hop: 0,
+          state: 'idle',
+          stateTimer: 0.7 + idx * 0.55 + Math.random() * 1.1,
+          partnerUid: null,
+          speakerIdx: 0,
           emote: '',
           emoteTimer: 0,
+          fxCooldown: 0,
+          onArrive: null,
+          pendingDest: null,
+          anim,
         });
+      } else {
+        existing.pokemon = p;
+        if (SA && existing.anim) existing.anim.arch = SA.classifyArchetype(p);
       }
     });
 
-    function randomWalkableCell(selfUid) {
-      for (let t = 0; t < 28; t++) {
+    function agentPx(ag) {
+      const cw = stageEl.clientWidth || 580;
+      const ch = stageEl.clientHeight || 224;
+      const { leftPct, topPct } = gridToStagePct(ag.x, ag.y);
+      return { x: (leftPct / 100) * cw, y: (topPct / 100) * ch };
+    }
+
+    function isCrowded(selfUid, gx, gy, scale = 1.0) {
+      for (const [uid, ag] of pas.agents.entries()) {
+        if (uid === selfUid) continue;
+        const d = Math.hypot((ag.x - gx) / (SEP_RX * scale), (ag.y - gy) / (SEP_RY * scale));
+        if (d < 1.0) return true;
+      }
+      return false;
+    }
+
+    function randomWalkableCell(selfUid, preferPond = false) {
+      if (preferPond) {
+        const shoreCells = [{ x: 9, y: 2 }, { x: 9, y: 3 }, { x: 10, y: 1 }, { x: 8, y: 3 }];
+        for (const c of shoreCells) {
+          if (isPastureWalkable(c.x, c.y) && !isCrowded(selfUid, c.x, c.y, 0.85)) return c;
+        }
+      }
+      for (let t = 0; t < 36; t++) {
         const gx = 1 + Math.floor(Math.random() * (PAS_COLS - 3));
         const gy = Math.floor(Math.random() * PAS_ROWS);
         if (!isPastureWalkable(gx, gy)) continue;
-        // Pick a destination spaced nicely away from other Pokémon!
-        let crowded = false;
-        for (const [uid, ag] of pas.agents.entries()) {
-          if (uid !== selfUid && Math.hypot(ag.x - gx, ag.y - gy) < 2.2) { crowded = true; break; }
-        }
-        if (!crowded || t > 18) return { x: gx, y: gy };
+        if (!isCrowded(selfUid, gx, gy, t < 24 ? 1.0 : 0.7)) return { x: gx, y: gy };
       }
-      return { x: 5, y: 2 };
+      return { x: 4, y: 2 };
+    }
+
+    function setEmote(ag, text, sec = 1.5) {
+      ag.emote = text;
+      ag.emoteTimer = sec;
+    }
+
+    function enterState(ag, nextState, duration, opts = {}) {
+      // Cleanly detach any old social partner if leaving chat/chase
+      if ((ag.state === 'chat_social' || ag.state === 'chase_play') && ag.partnerUid && ag.partnerUid !== opts.partnerUid) {
+        const prevPartner = pas.agents.get(ag.partnerUid);
+        if (prevPartner && prevPartner.partnerUid === ag.uid) {
+          prevPartner.partnerUid = null;
+          if (prevPartner.state === 'chat_social' || prevPartner.state === 'chase_play') {
+            prevPartner.state = 'idle';
+            prevPartner.stateTimer = 0.8;
+            if (SA && prevPartner.anim) SA.transitionClip(prevPartner.anim, 'idle', 0.25);
+          }
+        }
+        ag.partnerUid = null;
+      }
+      ag.state = nextState;
+      ag.stateTimer = duration;
+      ag.fxCooldown = 0;
+      if (opts.partnerUid !== undefined) ag.partnerUid = opts.partnerUid;
+      if (opts.speakerIdx !== undefined) ag.speakerIdx = opts.speakerIdx;
+      if (opts.onArrive !== undefined) ag.onArrive = opts.onArrive;
+      if (SA && ag.anim) {
+        const clipName = opts.clip || (
+          nextState === 'walk' ? 'walk'
+            : nextState === 'zoomies' || nextState === 'chase_play' ? 'zoomies'
+              : nextState === 'sleep' ? 'sleep'
+                : nextState === 'jump_joy' ? 'jump_joy'
+                  : nextState === 'sniff_forage' ? 'sniff_forage'
+                    : nextState === 'chat_social' ? 'chat_social'
+                      : nextState === 'pond_gaze' ? 'pond_gaze'
+                        : nextState === 'crouch_alert' ? 'crouch_alert'
+                          : nextState === 'pet_react' ? 'pet_react'
+                            : nextState === 'startle' ? 'startle'
+                              : 'idle'
+        );
+        SA.transitionClip(ag.anim, clipName, opts.blendDur ?? 0.22, opts.clipMeta || null);
+      }
+    }
+
+    function tryStartSocial(ag) {
+      const entries = Array.from(pas.agents.values());
+      const candidates = entries.filter((other) => (
+        other.uid !== ag.uid
+        && (other.state === 'idle' || other.state === 'walk')
+        && !other.partnerUid
+        && Math.hypot(other.x - ag.x, other.y - ag.y) <= 5.2
+      ));
+      if (!candidates.length) return false;
+      const other = candidates[Math.floor(Math.random() * candidates.length)];
+
+      // 35% playful chase tag, 65% face-to-face friendly chat!
+      if (Math.random() < 0.35) {
+        const runDest = randomWalkableCell(ag.uid, false);
+        const path = findPathAStar(isPastureWalkable, PAS_COLS, PAS_ROWS, Math.round(ag.x), Math.round(ag.y), runDest.x, runDest.y, true);
+        if (path.length >= 3) {
+          ag.path = path;
+          other.path = [];
+          enterState(ag, 'zoomies', 3.4, { partnerUid: other.uid, clip: 'zoomies' });
+          enterState(other, 'chase_play', 3.4, { partnerUid: ag.uid, clip: 'zoomies' });
+          setEmote(ag, '😆', 2.4);
+          setEmote(other, '🎵', 2.4);
+          return true;
+        }
+      }
+
+      // Face-to-face chat: make sure they aren't too close before chatting!
+      const dx = other.x - ag.x;
+      ag.flip = dx > 0;
+      other.flip = dx <= 0;
+      ag.path = [];
+      other.path = [];
+      const chatDur = 3.0 + Math.random() * 1.4;
+      const emo = ['💕', '🎵', '😄', '✨'][Math.floor(Math.random() * 4)];
+      enterState(ag, 'chat_social', chatDur, { partnerUid: other.uid, speakerIdx: 0, clipMeta: { speakerIdx: 0 } });
+      enterState(other, 'chat_social', chatDur, { partnerUid: ag.uid, speakerIdx: 1, clipMeta: { speakerIdx: 1 } });
+      setEmote(ag, emo, chatDur);
+      setEmote(other, emo, chatDur);
+      if (pas.fx) {
+        const pa = agentPx(ag);
+        const pb = agentPx(other);
+        pas.fx.burstHearts((pa.x + pb.x) * 0.5, (pa.y + pb.y) * 0.5 - 8, 3);
+      }
+      return true;
+    }
+
+    function chooseNextBehavior(ag) {
+      const sp = ag.pokemon?.species || {};
+      const types = sp.types || [];
+      const isWater = types.includes('water');
+      const isSnorlax = Number(ag.pokemon?.speciesId || sp.id) === 143;
+
+      // Opportunistic social chat / chase with a nearby friend!
+      if (Math.random() < 0.24 && tryStartSocial(ag)) return;
+
+      const r = Math.random();
+      if (r < (isSnorlax ? 0.34 : 0.15)) {
+        // Cozy nap with floating Zzz!
+        ag.path = [];
+        enterState(ag, 'sleep', 4.2 + Math.random() * 2.8, { blendDur: 0.34 });
+        setEmote(ag, '💤', 1.4);
+      } else if (r < (isWater ? 0.44 : 0.27)) {
+        // Stroll to the pond bank and splash / watch ripples!
+        const shore = randomWalkableCell(ag.uid, true);
+        const path = findPathAStar(isPastureWalkable, PAS_COLS, PAS_ROWS, Math.round(ag.x), Math.round(ag.y), shore.x, shore.y, true);
+        if (path.length > 0) {
+          ag.path = path;
+          enterState(ag, 'walk', 6, {
+            onArrive: () => {
+              ag.flip = true; // Face right toward the lily pond!
+              enterState(ag, 'pond_gaze', 2.8 + Math.random() * 1.4, { blendDur: 0.25 });
+              setEmote(ag, isWater ? '💧🎵' : '💧', 2.4);
+            },
+          });
+        } else {
+          ag.flip = true;
+          enterState(ag, 'pond_gaze', 2.6);
+          setEmote(ag, '💧', 2.2);
+        }
+      } else if (r < 0.43) {
+        // Low-nose grass sniffing & berry foraging!
+        ag.path = [];
+        enterState(ag, 'sniff_forage', 2.3 + Math.random() * 1.1, { blendDur: 0.22 });
+        setEmote(ag, '🌿', 1.4);
+      } else if (r < 0.56) {
+        // Celebratory joyful jump or 360° somersault flip!
+        ag.path = [];
+        const doSpin = Math.random() < 0.45;
+        const dur = doSpin ? 1.05 : 0.88;
+        enterState(ag, 'jump_joy', dur, { blendDur: 0.12, clipMeta: { spin: doSpin, duration: dur, forceRestart: true } });
+        setEmote(ag, doSpin ? '⭐' : '✨', 1.2);
+        if (pas.fx) {
+          const pt = agentPx(ag);
+          pas.fx.burstDust(pt.x, pt.y + 8, 3);
+        }
+      } else if (r < 0.70) {
+        // Sudden excited ZOOMIES across the meadow!
+        const dest = randomWalkableCell(ag.uid, false);
+        const path = findPathAStar(isPastureWalkable, PAS_COLS, PAS_ROWS, Math.round(ag.x), Math.round(ag.y), dest.x, dest.y, true);
+        if (path.length >= 2) {
+          ag.pendingDest = path;
+          ag.path = [];
+          setEmote(ag, '❗', 0.45);
+          enterState(ag, 'crouch_alert', 0.28, {
+            blendDur: 0.1,
+            onArrive: () => {
+              ag.path = ag.pendingDest || [];
+              ag.pendingDest = null;
+              enterState(ag, 'zoomies', 5.0, {
+                blendDur: 0.12,
+                onArrive: () => {
+                  if (SA && ag.anim) SA.squashImpulse(ag.anim, 0.22);
+                  enterState(ag, 'idle', 1.2 + Math.random() * 1.2);
+                },
+              });
+              setEmote(ag, '💨', 1.4);
+            },
+          });
+        } else {
+          enterState(ag, 'idle', 1.4 + Math.random() * 1.4);
+        }
+      } else {
+        // Relaxed species-archetype meadow walk (with brief look-around idle on arrival)
+        const goal = randomWalkableCell(ag.uid, false);
+        const path = findPathAStar(isPastureWalkable, PAS_COLS, PAS_ROWS, Math.round(ag.x), Math.round(ag.y), goal.x, goal.y, true);
+        if (path.length > 0) {
+          ag.path = path;
+          enterState(ag, 'walk', 7.0, {
+            onArrive: () => {
+              if (SA && ag.anim) SA.squashImpulse(ag.anim, 0.14);
+              enterState(ag, 'idle', 1.4 + Math.random() * 1.8);
+            },
+          });
+        } else {
+          enterState(ag, 'idle', 1.4 + Math.random() * 1.6);
+        }
+      }
     }
 
     const onStageClick = (e) => {
@@ -858,45 +1092,106 @@
       if (monEl) {
         const ag = pas.agents.get(monEl.dataset.pasUid);
         if (ag) {
-          ag.hop = 16;
-          ag.emote = '💕';
-          ag.emoteTimer = 95;
-          ag.wait = 50;
           ag.path = [];
+          const pt = agentPx(ag);
+          if (ag.state === 'sleep') {
+            // Wake up startled!
+            enterState(ag, 'startle', 0.65, { blendDur: 0.08, clipMeta: { forceRestart: true } });
+            setEmote(ag, '❗', 1.1);
+            if (SA && ag.anim) SA.squashImpulse(ag.anim, 0.28);
+            if (pas.fx) pas.fx.burstDust(pt.x, pt.y + 8, 4);
+          } else {
+            // Happy petting reaction (alternates bouncy wiggle & 360° joy flip!)
+            const spin = Math.random() < 0.35;
+            enterState(ag, spin ? 'jump_joy' : 'pet_react', spin ? 0.98 : 0.82, {
+              blendDur: 0.08,
+              clipMeta: { spin, duration: 0.98, forceRestart: true },
+            });
+            setEmote(ag, ['💖', '💕', '😄', '✨'][Math.floor(Math.random() * 4)], 1.6);
+            if (SA && ag.anim) SA.squashImpulse(ag.anim, 0.26);
+            if (pas.fx) pas.fx.burstHearts(pt.x, pt.y, 5);
+          }
+          if (sfx?.blip) sfx.blip();
         }
         return;
       }
+
+      // Click empty lawn -> Whistle Call Over with anticipation crouch + non-overlapping semicircle!
       const rect = stageEl.getBoundingClientRect();
       const relX = (e.clientX - rect.left) / rect.width;
-      const relY = Math.max(0, Math.min(1, ((e.clientY - rect.top) / rect.height - 0.44) / 0.48));
+      const relY = Math.max(0, Math.min(1, ((e.clientY - rect.top) / rect.height - 0.50) / 0.42));
       const gx = Math.max(1, Math.min(PAS_COLS - 2, Math.floor(relX * PAS_COLS)));
       const gy = Math.max(0, Math.min(PAS_ROWS - 1, Math.floor(relY * PAS_ROWS)));
       if (!isPastureWalkable(gx, gy)) return;
 
+      const { leftPct, topPct } = gridToStagePct(gx, gy);
       const beaconEl = stageEl.querySelector('#pas-beacon');
       if (beaconEl) {
-        beaconEl.style.left = `${((gx + 0.5) / PAS_COLS) * 100}%`;
-        beaconEl.style.top = `${48 + (gy / PAS_ROWS) * 42}%`;
+        beaconEl.style.left = `${leftPct}%`;
+        beaconEl.style.top = `${topPct}%`;
         beaconEl.classList.remove('active');
         void beaconEl.offsetWidth;
         beaconEl.classList.add('active');
       }
-      // Spread called Pokémon into a neat semicircle around the click point (never stacked!)
-      const offsets = [[0, 0], [-2, 0], [2, 0], [-1, 1], [1, 1], [0, -1]];
-      let i = 0;
+      if (pas.fx) {
+        pas.fx.spawnRing((leftPct / 100) * rect.width, (topPct / 100) * rect.height, '#fef08a');
+      }
+      if (sfx?.blip) sfx.blip();
+
+      // Widely spaced non-overlapping semicircle slots around the whistle point!
+      const offsets = [[0, 0], [-3, 0], [3, 0], [-2, 2], [2, 2], [0, -2], [-3, -1], [3, -1]];
+      const taken = new Set();
+      let idx = 0;
       for (const ag of pas.agents.values()) {
-        const [ox, oy] = offsets[i % offsets.length];
-        const tx = Math.max(1, Math.min(PAS_COLS - 2, gx + ox));
-        const ty = Math.max(0, Math.min(PAS_ROWS - 1, gy + oy));
-        const dest = isPastureWalkable(tx, ty) ? { x: tx, y: ty } : { x: gx, y: gy };
-        ag.path = findPathAStar(isPastureWalkable, PAS_COLS, PAS_ROWS, Math.round(ag.x), Math.round(ag.y), dest.x, dest.y, true);
-        ag.wait = 0;
-        ag.emote = '🎵';
-        ag.emoteTimer = 60;
-        i += 1;
+        let dest = null;
+        for (let k = 0; k < offsets.length; k++) {
+          const [ox, oy] = offsets[(idx + k) % offsets.length];
+          const tx = Math.max(1, Math.min(PAS_COLS - 2, gx + ox));
+          const ty = Math.max(0, Math.min(PAS_ROWS - 1, gy + oy));
+          const key = `${tx},${ty}`;
+          if (isPastureWalkable(tx, ty) && !taken.has(key)) {
+            dest = { x: tx, y: ty };
+            taken.add(key);
+            break;
+          }
+        }
+        if (!dest) dest = randomWalkableCell(ag.uid, false);
+        const path = findPathAStar(isPastureWalkable, PAS_COLS, PAS_ROWS, Math.round(ag.x), Math.round(ag.y), dest.x, dest.y, true);
+        ag.pendingDest = path;
+        ag.path = [];
+        setEmote(ag, '❗', 0.45);
+        enterState(ag, 'crouch_alert', 0.18 + idx * 0.04, {
+          blendDur: 0.08,
+          onArrive: () => {
+            ag.path = ag.pendingDest || [];
+            ag.pendingDest = null;
+            enterState(ag, 'zoomies', 5.0, {
+              blendDur: 0.12,
+              onArrive: () => {
+                enterState(ag, 'jump_joy', 0.85, { blendDur: 0.1, clipMeta: { spin: false, duration: 0.85, forceRestart: true } });
+                setEmote(ag, '🎵', 1.3);
+              },
+            });
+            setEmote(ag, '🎵', 1.2);
+          },
+        });
+        idx += 1;
       }
     };
     stageEl.addEventListener('click', onStageClick);
+
+    const onPointerOver = (e) => {
+      const monEl = e.target.closest('[data-pas-uid]');
+      if (!monEl) return;
+      const ag = pas.agents.get(monEl.dataset.pasUid);
+      if (!ag || ag.state === 'sleep') return;
+      if (SA && ag.anim) SA.squashImpulse(ag.anim, 0.13);
+      if (pas.fx) {
+        const pt = agentPx(ag);
+        pas.fx.spawn('glyph', pt.x + (Math.random() - 0.5) * 16, pt.y - 24, { vx: 0, vy: -22, dur: 0.6, size: 11, text: '✨' });
+      }
+    };
+    stageEl.addEventListener('pointerover', onPointerOver);
 
     const onDblClick = (e) => {
       if (e.target.closest('[data-pas-uid]') && onJumpParty) onJumpParty();
@@ -906,27 +1201,32 @@
     const cleanup = () => {
       if (pas.rafId) cancelAnimationFrame(pas.rafId);
       stageEl.removeEventListener('click', onStageClick);
+      stageEl.removeEventListener('pointerover', onPointerOver);
       stageEl.removeEventListener('dblclick', onDblClick);
     };
 
-    let tickCount = 0;
-    function stepPasture() {
+    let lastNow = performance.now();
+    function stepPasture(now) {
       if (!document.body.contains(stageEl)) { cleanup(); return; }
-      tickCount += 1;
+      const dt = Math.min(0.05, Math.max(0.004, (now - lastNow) * 0.001));
+      lastNow = now;
       const entries = Array.from(pas.agents.entries());
 
-      // Gentle pairwise separation force so roaming Pokémon never overlap each other!
+      // Strong elliptical personal-space separation so sprites & name pills NEVER overlap!
       for (let i = 0; i < entries.length; i++) {
         for (let j = i + 1; j < entries.length; j++) {
           const a = entries[i][1];
           const b = entries[j][1];
           const dx = a.x - b.x;
           const dy = a.y - b.y;
-          const d = Math.hypot(dx, dy);
-          if (d > 0.001 && d < 1.85) {
-            const push = (1.85 - d) * 0.018;
-            const nx = (dx / d) * push;
-            const ny = (dy / d) * push;
+          const ex = dx / SEP_RX;
+          const ey = dy / SEP_RY;
+          const ed = Math.hypot(ex, ey);
+          if (ed < 1.0) {
+            const angle = ed > 0.001 ? Math.atan2(ey, ex) : (i * 1.7 + j);
+            const push = (1.0 - ed) * 2.8 * dt;
+            const nx = Math.cos(angle) * push * SEP_RX * 0.55;
+            const ny = Math.sin(angle) * push * SEP_RY * 0.55;
             if (isPastureWalkable(Math.round(a.x + nx), Math.round(a.y + ny))) { a.x += nx; a.y += ny; }
             if (isPastureWalkable(Math.round(b.x - nx), Math.round(b.y - ny))) { b.x -= nx; b.y -= ny; }
           }
@@ -934,44 +1234,106 @@
       }
 
       for (const [uid, ag] of entries) {
-        if (ag.hop > 0) ag.hop -= 1;
-        if (ag.emoteTimer > 0) ag.emoteTimer -= 1;
+        if (ag.emoteTimer > 0) ag.emoteTimer = Math.max(0, ag.emoteTimer - dt);
+        if (ag.fxCooldown > 0) ag.fxCooldown = Math.max(0, ag.fxCooldown - dt);
+        ag.stateTimer -= dt;
 
-        if (ag.path.length > 0) {
+        // Follow chase partner dynamically if playing tag!
+        if (ag.state === 'chase_play' && ag.partnerUid) {
+          const targetAg = pas.agents.get(ag.partnerUid);
+          if (targetAg && Math.hypot(targetAg.x - ag.x, targetAg.y - ag.y) > 2.6 && ag.path.length <= 1) {
+            ag.path = findPathAStar(isPastureWalkable, PAS_COLS, PAS_ROWS, Math.round(ag.x), Math.round(ag.y), Math.round(targetAg.x), Math.round(targetAg.y), true);
+          }
+        }
+
+        // Move along active A* path (walk = 1.9 cells/s, zoomies/chase = 3.9 cells/s!)
+        if (ag.path.length > 0 && (ag.state === 'walk' || ag.state === 'zoomies' || ag.state === 'chase_play')) {
           const target = ag.path[0];
           const dx = target.x - ag.x;
           const dy = target.y - ag.y;
           const dist = Math.hypot(dx, dy);
-          const spd = 0.032;
+          const isFast = ag.state === 'zoomies' || ag.state === 'chase_play';
+          const spd = (isFast ? 3.85 : 1.85) * dt;
           if (dist <= spd) {
             ag.x = target.x;
             ag.y = target.y;
             ag.path.shift();
+            if (ag.path.length === 0 && ag.state !== 'chase_play') {
+              const cb = ag.onArrive;
+              ag.onArrive = null;
+              if (cb) cb();
+              else enterState(ag, 'idle', 1.3 + Math.random() * 1.4);
+            }
           } else {
             ag.x += (dx / dist) * spd;
             ag.y += (dy / dist) * spd;
-            if (Math.abs(dx) > 0.012) ag.flip = dx > 0;
+            if (Math.abs(dx) > 0.02) ag.flip = dx > 0;
           }
-        } else if (ag.wait > 0) {
-          ag.wait -= 1;
+          // Trail dust puffs while running / hopping!
+          if (pas.fx && ag.fxCooldown <= 0) {
+            const pt = agentPx(ag);
+            pas.fx.burstDust(pt.x, pt.y + 8, isFast ? 2 : 1);
+            ag.fxCooldown = isFast ? 0.14 : (ag.anim?.arch === 'hopper' ? 0.28 : 0.42);
+          }
         } else {
-          const goal = randomWalkableCell(uid);
-          ag.path = findPathAStar(isPastureWalkable, PAS_COLS, PAS_ROWS, Math.round(ag.x), Math.round(ag.y), goal.x, goal.y, true);
-          ag.wait = 110 + Math.floor(Math.random() * 160);
+          // State-specific ambient FX
+          if (pas.fx && ag.fxCooldown <= 0) {
+            const pt = agentPx(ag);
+            if (ag.state === 'sleep') {
+              pas.fx.spawnZzz(pt.x, pt.y);
+              ag.fxCooldown = 0.72;
+            } else if (ag.state === 'pond_gaze') {
+              pas.fx.burstWater(pt.x + 14, pt.y + 4, 3);
+              ag.fxCooldown = 0.62;
+            } else if (ag.state === 'sniff_forage' && ag.stateTimer < 0.75) {
+              const find = ['🍓', '🌸', '🍀'][Math.floor(Math.random() * 3)];
+              pas.fx.spawn('glyph', pt.x + (ag.flip ? 14 : -14), pt.y - 10, { vx: 0, vy: -26, dur: 0.9, size: 13, text: find });
+              ag.fxCooldown = 2.0;
+            } else if (ag.state === 'idle' && ag.pokemon?.shiny) {
+              pas.fx.spawn('glyph', pt.x + (Math.random() - 0.5) * 28, pt.y - 14 - Math.random() * 16, { vx: 0, vy: -14, dur: 0.75, size: 10, text: '✨' });
+              ag.fxCooldown = 1.6 + Math.random() * 1.2;
+            }
+          }
+
+          // Timer completion -> trigger callback or roll next emergent behavior!
+          if (ag.stateTimer <= 0) {
+            if (ag.state === 'crouch_alert' && ag.onArrive) {
+              const cb = ag.onArrive;
+              ag.onArrive = null;
+              cb();
+            } else if (ag.state === 'pet_react' || ag.state === 'startle' || ag.state === 'jump_joy' || ag.state === 'sniff_forage' || ag.state === 'pond_gaze' || ag.state === 'chat_social' || ag.state === 'sleep' || ag.state === 'chase_play') {
+              enterState(ag, 'idle', 0.9 + Math.random() * 1.4);
+            } else {
+              chooseNextBehavior(ag);
+            }
+          }
         }
+
+        // Evaluate ozz-style blended pose + spring-damper physics!
+        const dir = ag.flip ? 1 : -1;
+        const pose = SA && ag.anim
+          ? SA.evaluateAnimator(ag.anim, dt, dir)
+          : { tx: 0, ty: 0, sx: 1, sy: 1, rot: 0 };
 
         const el = stageEl.querySelector(`[data-pas-uid="${uid}"]`);
         if (el) {
-          const leftPct = Math.max(8, Math.min(82, ((ag.x + 0.5) / PAS_COLS) * 100));
-          const topPct = 56 + (ag.y / (PAS_ROWS - 1)) * 30;
-          const walkBob = ag.path.length > 0 ? Math.abs(Math.sin(tickCount * 0.22 + ag.x)) * 4.5 : 0;
-          const hopY = ag.hop > 0 ? Math.sin((ag.hop / 16) * Math.PI) * 14 : 0;
+          const { leftPct, topPct } = gridToStagePct(ag.x, ag.y);
           el.style.left = `${leftPct.toFixed(2)}%`;
           el.style.top = `${topPct.toFixed(2)}%`;
           el.style.zIndex = String(10 + Math.round(ag.y * 10));
+
           const img = el.querySelector('img');
           if (img) {
-            img.style.transform = `translateY(${-(walkBob + hopY).toFixed(1)}px) scaleX(${ag.flip ? -1 : 1})`;
+            const flipScaleX = (ag.flip ? -1 : 1) * pose.sx;
+            img.style.transform = `translate3d(${pose.tx.toFixed(1)}px, ${pose.ty.toFixed(1)}px, 0) rotate(${pose.rot.toFixed(1)}deg) scale(${flipScaleX.toFixed(3)}, ${pose.sy.toFixed(3)})`;
+          }
+          const sh = el.querySelector('.pas-shadow');
+          if (sh) {
+            const lift = Math.max(0, -pose.ty);
+            const shScale = Math.max(0.45, 1 - lift * 0.022) * pose.sx;
+            const shAlpha = Math.max(0.22, 0.56 - lift * 0.014);
+            sh.style.transform = `translateX(-50%) scale(${shScale.toFixed(2)}, ${Math.max(0.55, shScale * 0.9).toFixed(2)})`;
+            sh.style.opacity = shAlpha.toFixed(2);
           }
           const emo = el.querySelector('.pas-emote');
           if (emo) {
@@ -981,18 +1343,17 @@
         }
       }
 
-      if (tickCount % 55 === 0 && entries.length >= 2) {
-        for (let i = 0; i < entries.length; i++) {
-          for (let j = i + 1; j < entries.length; j++) {
-            const a = entries[i][1];
-            const b = entries[j][1];
-            if (Math.hypot(a.x - b.x, a.y - b.y) < 2.2 && a.emoteTimer === 0 && b.emoteTimer === 0 && Math.random() < 0.32) {
-              const emo = ['💕', '🎵', '✨', '😄'][Math.floor(Math.random() * 4)];
-              a.emote = emo; a.emoteTimer = 85;
-              b.emote = emo; b.emoteTimer = 85;
-            }
-          }
+      // Render 60fps Canvas FX overlay (dust, Zzz, hearts, water splashes, whistle rings!)
+      if (fxCanvas && fxCtx && pas.fx) {
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const cw = stageEl.clientWidth || 580;
+        const ch = stageEl.clientHeight || 224;
+        if (fxCanvas.width !== Math.round(cw * dpr) || fxCanvas.height !== Math.round(ch * dpr)) {
+          fxCanvas.width = Math.round(cw * dpr);
+          fxCanvas.height = Math.round(ch * dpr);
         }
+        fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        pas.fx.stepAndDraw(fxCtx, cw, ch, dt);
       }
 
       pas.rafId = requestAnimationFrame(stepPasture);

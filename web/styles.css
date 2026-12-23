@@ -2113,6 +2113,14 @@ body {
   cursor: pointer;
   user-select: none;
 }
+.pas-fx-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 19;
+}
 .pas-roam-layer {
   position: absolute;
   inset: 0;
@@ -2129,18 +2137,36 @@ body {
   cursor: pointer;
   will-change: left, top;
 }
+.pas-shadow {
+  position: absolute;
+  bottom: 13px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 34px;
+  height: 10px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(10, 28, 16, 0.56) 0%, rgba(10, 28, 16, 0.14) 65%, transparent 100%);
+  pointer-events: none;
+  z-index: 1;
+}
 .pas-mon img {
+  position: relative;
+  z-index: 2;
   width: 50px;
   height: 50px;
   object-fit: contain;
-  filter: drop-shadow(0 5px 3px rgba(10, 26, 16, 0.45));
+  transform-origin: center 88%;
+  filter: drop-shadow(0 3px 2px rgba(10, 26, 16, 0.35));
   transition: none !important;
+  will-change: transform;
 }
 .pas-mon .mini-lv {
-  margin-top: -2px;
+  position: relative;
+  z-index: 3;
+  margin-top: -1px;
   padding: 1px 6px;
   border-radius: 99px;
-  background: rgba(11, 18, 26, 0.8);
+  background: rgba(11, 18, 26, 0.82);
   color: #f8fafc;
   border: 1px solid rgba(255, 255, 255, 0.25);
   font-size: 9px;
