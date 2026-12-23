@@ -5,7 +5,7 @@ const os = require('os');
 const crypto = require('crypto');
 const { NATURES, SPECIES_BY_ID, ZONES, BAG_ITEMS, STARTER_IDS } = require('./species-data.js');
 const { getTypeEffectiveness } = require('./type-chart.js');
-const { MOVES, TM_LIST, TM_BY_ID, getDefaultMoves, canLearnTm, getMove } = require('./moves-data.js');
+const { MOVES, TM_LIST, TM_BY_ID, getDefaultMoves, getLevelUpMoves, canLearnTm, getMove } = require('./moves-data.js');
 let _pkmnBattle = null;
 function getPkmnBattle() {
   if (_pkmnBattle === null) {
@@ -63,7 +63,7 @@ function pickWeighted(list) {
 
 function expToNext(level) {
   if (level >= 100) return 999999;
-  return Math.round(42 + level * 13 + level * level * 0.42);
+  return Math.round(75 + level * 22 + level * level * 1.45);
 }
 
 function rollIvs(minFloor = 0) {
@@ -718,24 +718,26 @@ function collectMapPickup(state, pickupId) {
   let table;
   if (pickup.kind === 'gold_ball') {
     table = [
-      { kind: 'item', id: 'rare_candy', qty: 2, w: 26 },
-      { kind: 'item', id: 'ultra_ball', qty: 2, w: 18 },
-      { kind: 'item', id: 'full_restore', qty: 1, w: 14 },
-      { kind: 'coins', min: 220, max: 380, labelZh: '巨大金珠', labelEn: 'Big Nugget', w: 18 },
-      { kind: 'item', id: 'thunder_stone', qty: 1, w: 5 },
-      { kind: 'item', id: 'water_stone', qty: 1, w: 5 },
-      { kind: 'item', id: 'fire_stone', qty: 1, w: 5 },
-      { kind: 'item', id: 'fairy_stone', qty: 1, w: 4 },
-      { kind: 'item', id: 'metal_coat', qty: 1, w: 3 },
+      { kind: 'tm', w: 28 },
+      { kind: 'item', id: 'rare_candy', qty: 1, w: 20 },
+      { kind: 'item', id: 'ultra_ball', qty: 2, w: 16 },
+      { kind: 'item', id: 'full_restore', qty: 1, w: 12 },
+      { kind: 'coins', min: 220, max: 380, labelZh: '巨大金珠', labelEn: 'Big Nugget', w: 14 },
+      { kind: 'item', id: 'thunder_stone', qty: 1, w: 4 },
+      { kind: 'item', id: 'water_stone', qty: 1, w: 4 },
+      { kind: 'item', id: 'fire_stone', qty: 1, w: 4 },
+      { kind: 'item', id: 'fairy_stone', qty: 1, w: 3 },
+      { kind: 'item', id: 'metal_coat', qty: 1, w: 2.5 },
       { kind: 'item', id: 'master_ball', qty: 1, w: highTier ? 3.5 : 1.2 },
     ];
   } else if (pickup.kind === 'hidden_sparkle') {
     table = [
-      { kind: 'coins', min: 95, max: 210, labelZh: '闪亮金珠', labelEn: 'Nugget', w: 30 },
-      { kind: 'item', id: 'rare_candy', qty: 1, w: 22 },
-      { kind: 'item', id: 'ultra_ball', qty: 1, w: 16 },
-      { kind: 'item', id: 'revive', qty: 1, w: 12 },
-      { kind: 'item', id: 'full_restore', qty: 1, w: 10 },
+      { kind: 'tm', w: 16 },
+      { kind: 'coins', min: 95, max: 210, labelZh: '闪亮金珠', labelEn: 'Nugget', w: 26 },
+      { kind: 'item', id: 'rare_candy', qty: 1, w: 18 },
+      { kind: 'item', id: 'ultra_ball', qty: 1, w: 15 },
+      { kind: 'item', id: 'revive', qty: 1, w: 11 },
+      { kind: 'item', id: 'full_restore', qty: 1, w: 9 },
       { kind: 'item', id: 'thunder_stone', qty: 1, w: 2.5 },
       { kind: 'item', id: 'water_stone', qty: 1, w: 2.5 },
       { kind: 'item', id: 'fire_stone', qty: 1, w: 2.5 },
@@ -743,13 +745,14 @@ function collectMapPickup(state, pickupId) {
     ];
   } else {
     table = [
-      { kind: 'item', id: 'poke_ball', qty: 2, w: 24 },
-      { kind: 'item', id: 'great_ball', qty: 2, w: 20 },
-      { kind: 'item', id: 'razz_berry', qty: 2, w: 16 },
-      { kind: 'item', id: 'potion', qty: 1, w: 14 },
-      { kind: 'item', id: 'ultra_ball', qty: 1, w: 10 },
+      { kind: 'tm', w: 14 },
+      { kind: 'item', id: 'poke_ball', qty: 2, w: 22 },
+      { kind: 'item', id: 'great_ball', qty: 2, w: 18 },
+      { kind: 'item', id: 'razz_berry', qty: 2, w: 15 },
+      { kind: 'item', id: 'potion', qty: 1, w: 12 },
+      { kind: 'item', id: 'ultra_ball', qty: 1, w: 9 },
       { kind: 'item', id: 'revive', qty: 1, w: 6 },
-      { kind: 'item', id: 'rare_candy', qty: 1, w: 7 },
+      { kind: 'item', id: 'rare_candy', qty: 1, w: 5 },
       { kind: 'coins', min: 65, max: 140, labelZh: '失落金币袋', labelEn: 'Coin Pouch', w: 8 },
     ];
   }
@@ -761,7 +764,14 @@ function collectMapPickup(state, pickupId) {
   const tagZh = pickup.kind === 'gold_ball' ? '💛 打开金色道具球' : pickup.kind === 'hidden_sparkle' ? '✨ 发现隐藏宝物' : '🔴 拾取地图道具球';
   const tagEn = pickup.kind === 'gold_ball' ? '💛 Opened Golden Item Ball' : pickup.kind === 'hidden_sparkle' ? '✨ Found Hidden Treasure' : '🔴 Picked up Item Ball';
 
-  if (rolled.kind === 'coins') {
+  if (rolled.kind === 'tm') {
+    const tm = TM_LIST[Math.floor(Math.random() * TM_LIST.length)];
+    const mv = getMove(tm.moveId);
+    state.bag[tm.id] = (state.bag[tm.id] || 0) + 1;
+    reward = { kind: 'tm', tmId: tm.id, code: tm.code, move: mv, qty: 1, popZh: `💿 ${tm.code} ${mv.zh} ×1!`, popEn: `💿 ${tm.code} ${mv.en} ×1!` };
+    msg = `${tagZh}：捡到一次性技能机 💿 ${tm.code} ${mv.zh} ×1！`;
+    msgEn = `${tagEn}: Found single-use TM 💿 ${tm.code} ${mv.en} ×1!`;
+  } else if (rolled.kind === 'coins') {
     const coins = Math.round(randInt(rolled.min, rolled.max) * coinMult);
     state.coins = (state.coins || 0) + coins;
     reward = { kind: 'coins', coins, labelZh: rolled.labelZh, labelEn: rolled.labelEn, popZh: `+🪙${coins} ${rolled.labelZh}!`, popEn: `+🪙${coins} ${rolled.labelEn}!` };
@@ -1028,18 +1038,72 @@ function evaluateBattleMatchup(lead, wild) {
 }
 
 function calcBaseBattleExp(wild, wildSp, zone) {
-  const rarityMult = wildSp.rarity === 'legendary' ? 2.2 : wildSp.rarity === 'epic' ? 1.5 : wildSp.rarity === 'rare' ? 1.25 : 1.0;
-  return Math.round((34 + wild.level * 4.5) * rarityMult * (zone.expMult || 1.0));
+  const rarityMult = wildSp.rarity === 'legendary' ? 2.0 : wildSp.rarity === 'epic' ? 1.4 : wildSp.rarity === 'rare' ? 1.2 : 1.0;
+  return Math.round((20 + wild.level * 2.6) * rarityMult * (zone.expMult || 1.0));
 }
 
-function awardPartyExp(state, leadExp, shareRatio = 0.5) {
+function queueLevelUpMoves(state, poke, oldLevel, newLevel) {
+  if (!Array.isArray(state.pendingLearns)) state.pendingLearns = [];
+  const learned = getLevelUpMoves(poke.speciesId, oldLevel, newLevel);
+  if (learned.length === 0) return [];
+  const moves = ensurePokemonMoves(poke);
+  const sp = SPECIES_BY_ID.get(poke.speciesId);
+  const added = [];
+  for (const entry of learned) {
+    if (moves.includes(entry.moveId)) continue;
+    if (state.pendingLearns.some((q) => q.uid === poke.uid && q.moveId === entry.moveId)) continue;
+    const mv = getMove(entry.moveId);
+    if (moves.length < 4) {
+      moves.push(entry.moveId);
+      const msg = `✨ ${poke.nickname || sp.zh} 升到 Lv.${entry.level}，学会了 ${mv.zh}！`;
+      const msgEn = `✨ ${poke.nickname || sp.en} reached Lv.${entry.level} and learned ${mv.en}!`;
+      pushLog(state, 'level', msg, msgEn);
+      added.push({ auto: true, moveId: entry.moveId, level: entry.level });
+    } else {
+      const item = { id: uid('lrn'), uid: poke.uid, speciesId: poke.speciesId, moveId: entry.moveId, level: entry.level };
+      state.pendingLearns.push(item);
+      added.push({ auto: false, ...item });
+    }
+  }
+  return added;
+}
+
+function resolvePendingLearn(state, learnId, slotIndex = -1) {
+  if (!Array.isArray(state.pendingLearns)) state.pendingLearns = [];
+  const idx = state.pendingLearns.findIndex((x) => x.id === learnId);
+  if (idx < 0) return { ok: false, error: '该招式学习请求已处理', errorEn: 'That move learn prompt was already resolved' };
+  const [req] = state.pendingLearns.splice(idx, 1);
+  const found = findOwned(state, req.uid);
+  if (!found) return { ok: true };
+  const poke = found.poke;
+  const sp = SPECIES_BY_ID.get(poke.speciesId);
+  const mv = getMove(req.moveId);
+  const slot = Number(slotIndex);
+  if (!Number.isInteger(slot) || slot < 0 || slot > 3) {
+    const msg = `${poke.nickname || sp.zh} 放弃了学习 ${mv.zh}。`;
+    const msgEn = `${poke.nickname || sp.en} did not learn ${mv.en}.`;
+    pushLog(state, 'level', msg, msgEn);
+    return { ok: true, learned: false, message: msg, messageEn: msgEn };
+  }
+  const moves = ensurePokemonMoves(poke);
+  if (moves.includes(req.moveId)) return { ok: true, learned: false };
+  const oldMv = getMove(moves[slot]);
+  moves[slot] = req.moveId;
+  const msg = `✨ ${poke.nickname || sp.zh} 忘记了 ${oldMv.zh}，学会了新招式 ${mv.zh}！`;
+  const msgEn = `✨ ${poke.nickname || sp.en} forgot ${oldMv.en} and learned ${mv.en}!`;
+  pushLog(state, 'level', msg, msgEn);
+  return { ok: true, learned: true, pokemon: poke, message: msg, messageEn: msgEn };
+}
+
+function awardPartyExp(state, leadExp, shareRatio = 0.45) {
   const levelUps = [];
   const evoAlerts = [];
   state.party.forEach((poke, idx) => {
     if (ensurePokemonHp(poke) <= 0) return; // Fainted Pokémon do not gain EXP
-    const gain = idx === 0 ? leadExp : Math.max(10, Math.round(leadExp * shareRatio));
+    const gain = idx === 0 ? leadExp : Math.max(8, Math.round(leadExp * shareRatio));
     const sp = SPECIES_BY_ID.get(poke.speciesId);
     if (poke.level < 100) {
+      const oldLevel = poke.level;
       poke.exp += gain;
       let leveled = false;
       while (poke.level < 100 && poke.exp >= expToNext(poke.level)) {
@@ -1048,6 +1112,8 @@ function awardPartyExp(state, leadExp, shareRatio = 0.5) {
         leveled = true;
       }
       if (leveled) {
+        ensurePokemonHp(poke);
+        queueLevelUpMoves(state, poke, oldLevel, poke.level);
         levelUps.push({ uid: poke.uid, zh: poke.nickname || sp.zh, en: poke.nickname || sp.en, level: poke.level });
         const evos = getEvoOptions(poke, state.bag).filter((e) => e.ready);
         if (evos.length > 0) {
@@ -1419,10 +1485,10 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
     outcome = 'ko';
     state.wildQueue.splice(wildIdx, 1);
     state.stats.totalDefeated = (state.stats.totalDefeated || 0) + 1;
-    expGain = Math.round(baseBattleExp * 2.2);
-    coinBonus = Math.round(baseCoin * 1.8);
+    expGain = Math.round(baseBattleExp * 1.5);
+    coinBonus = Math.round(baseCoin * 1.6);
     state.coins += coinBonus;
-    const lvRes = awardPartyExp(state, expGain, 0.6);
+    const lvRes = awardPartyExp(state, expGain, 0.45);
     levelUps = lvRes.levelUps;
     evoAlerts = lvRes.evoAlerts;
     for (const p of state.party) ensurePokemonHp(p);
@@ -1575,9 +1641,9 @@ function throwBall(state, wildId, ballId, inBattle = false) {
     const bonusCoins = sp.rarity === 'legendary' ? 300 : sp.rarity === 'epic' ? 140 : 60;
     state.coins += bonusCoins;
     const zone = ZONES.find((z) => z.id === (wild.zoneId || state.zoneId)) || ZONES[0];
-    const catchExp = Math.round(calcBaseBattleExp(wild, sp, zone) * 0.6);
+    const catchExp = Math.round(calcBaseBattleExp(wild, sp, zone) * 0.5);
     // Award catch EXP to existing conscious party BEFORE adding the newly caught Pokémon!
-    awardPartyExp(state, catchExp, 0.4);
+    awardPartyExp(state, catchExp, 0.35);
     for (const p of state.party) ensurePokemonHp(p);
     const dest = state.party.length < 6 ? 'party' : 'box';
     state[dest].push(owned);
@@ -1720,8 +1786,11 @@ function useRareCandy(state, targetUid) {
   if ((state.bag.rare_candy || 0) <= 0) return { ok: false, error: '神奇糖果不足', errorEn: 'Out of Rare Candies' };
   if (found.poke.level >= 100) return { ok: false, error: '已满级 Lv.100', errorEn: 'Already max level (Lv.100)' };
   state.bag.rare_candy -= 1;
+  const oldLevel = found.poke.level;
   found.poke.level += 1;
   found.poke.exp = 0;
+  ensurePokemonHp(found.poke);
+  queueLevelUpMoves(state, found.poke, oldLevel, found.poke.level);
   const sp = SPECIES_BY_ID.get(found.poke.speciesId);
   const msg = `🍬 喂下神奇糖果！${found.poke.nickname || sp.zh} 升到了 Lv.${found.poke.level}！`;
   const msgEn = `🍬 Used Rare Candy! ${found.poke.nickname || sp.en} leveled up to Lv.${found.poke.level}!`;
@@ -1784,6 +1853,26 @@ function buyItem(state, itemId) {
   state.bag[itemId] = (state.bag[itemId] || 0) + 1;
   const msg = `🛒 购买了 ${item.icon}${item.zh} (-${item.price} 金币)`;
   const msgEn = `🛒 Bought ${item.icon}${item.en} (-${item.price} Coins)`;
+  pushLog(state, 'shop', msg, msgEn);
+  return { ok: true, message: msg, messageEn: msgEn };
+}
+
+function buyTm(state, tmId) {
+  const tm = TM_BY_ID.get(tmId);
+  if (!tm) return { ok: false, error: '未知技能机', errorEn: 'Unknown TM' };
+  const price = tm.price || 750;
+  if (state.coins < price) {
+    return {
+      ok: false,
+      error: `金币不足（需要 🪙${price}，当前持有 ${state.coins}）`,
+      errorEn: `Not enough Coins (need 🪙${price}, have ${state.coins})`,
+    };
+  }
+  state.coins -= price;
+  state.bag[tm.id] = (state.bag[tm.id] || 0) + 1;
+  const mv = getMove(tm.moveId);
+  const msg = `💿 购买了一次性技能机 ${tm.code} ${mv.zh} (-${price} 金币)`;
+  const msgEn = `💿 Bought single-use TM ${tm.code} ${mv.en} (-${price} Coins)`;
   pushLog(state, 'shop', msg, msgEn);
   return { ok: true, message: msg, messageEn: msgEn };
 }
@@ -1954,8 +2043,29 @@ function enrichStateForClient(state) {
   const pA = state.daycare.slots[0] ? findOwned(state, state.daycare.slots[0])?.poke : null;
   const pB = state.daycare.slots[1] ? findOwned(state, state.daycare.slots[1])?.poke : null;
 
+  const pendingLearns = (Array.isArray(state.pendingLearns) ? state.pendingLearns : [])
+    .map((req) => {
+      const found = findOwned(state, req.uid);
+      if (!found) return null;
+      const poke = found.poke;
+      const sp = SPECIES_BY_ID.get(poke.speciesId);
+      const mv = getMove(req.moveId);
+      const curMoves = ensurePokemonMoves(poke).map((mid) => getMove(mid));
+      return {
+        ...req,
+        pokemonZh: poke.nickname || sp.zh,
+        pokemonEn: poke.nickname || sp.en,
+        shiny: Boolean(poke.shiny),
+        species: sp,
+        move: mv,
+        currentMoves: curMoves,
+      };
+    })
+    .filter(Boolean);
+
   return {
     ...state,
+    pendingLearns,
     mapPickups: Array.isArray(state.mapPickups) ? state.mapPickups : [],
     dungeon: ensureDungeonState(state),
     party: state.party.map(enrichPoke),
@@ -2024,7 +2134,7 @@ function enrichStateForClient(state) {
         leadLvBonus: Boolean(lead && lead.level >= w.level),
         battlePreview: evaluateBattleMatchup(lead, w),
         moveMatchups,
-        koExpPreview: Math.round(baseBattleExp * 2.2),
+        koExpPreview: Math.round(baseBattleExp * 1.5),
         chances: {
           poke_ball: Math.round(calcCatchChance(w, 'poke_ball', lead) * 100),
           great_ball: Math.round(calcCatchChance(w, 'great_ball', lead) * 100),
@@ -2071,8 +2181,10 @@ module.exports = {
   setLeadPokemon,
   setDaycareSlot,
   buyItem,
+  buyTm,
   exchangeTm,
   teachTm,
+  resolvePendingLearn,
   equipHeldItem,
   chooseStarter,
   releasePokemon,

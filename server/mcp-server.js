@@ -133,11 +133,17 @@ function runAction(args = {}) {
     case 'buy_item':
       result = core.buyItem(state, args.itemId);
       break;
+    case 'buy_tm':
+      result = core.buyTm(state, args.tmId);
+      break;
     case 'exchange_tm':
       result = core.exchangeTm(state, args.tmId);
       break;
     case 'teach_tm':
       result = core.teachTm(state, args.uid, args.tmId, Number(args.slotIndex) || 0);
+      break;
+    case 'resolve_learn':
+      result = core.resolvePendingLearn(state, args.learnId, args.slotIndex);
       break;
     case 'equip_item':
       result = core.equipHeldItem(state, args.uid, args.itemId || null);
@@ -227,6 +233,7 @@ const TOOLS = [
         mode: { type: 'string' },
         moveId: { type: 'string' },
         tmId: { type: 'string' },
+        learnId: { type: 'string' },
         slotIndex: { type: 'number' },
         inBattle: { type: 'boolean' },
       },

@@ -108,6 +108,106 @@
     toxic:         { id: 'toxic',         zh: '剧毒',     en: 'Toxic',          type: 'poison',   cat: 'status', power: 0, pp: 10, icon: '☠️', color: '#9333ea', vfx: 'orb' },
     sleep_powder:  { id: 'sleep_powder',  zh: '催眠粉',   en: 'Sleep Powder',   type: 'grass',    cat: 'status', power: 0, pp: 15, icon: '🌿', color: '#22c55e', vfx: 'ring' },
     recover:       { id: 'recover',       zh: '自我再生', en: 'Recover',        type: 'normal',   cat: 'status', power: 0, pp: 10, icon: '💚', color: '#10b981', vfx: 'ring' },
+
+    // Authentic Official Level-Up Moves (Gen 9 learnsets)
+    seed_bomb:     { id: 'seed_bomb',     zh: '种子炸弹', en: 'Seed Bomb',      type: 'grass',    cat: 'phys', power: 80,  pp: 15, icon: '🌱', color: '#16a34a', vfx: 'orb' },
+    solar_beam:    { id: 'solar_beam',    zh: '日光束',   en: 'Solar Beam',     type: 'grass',    cat: 'spec', power: 120, pp: 10, icon: '☀️', color: '#22c55e', vfx: 'beam' },
+    fire_fang:     { id: 'fire_fang',     zh: '火焰牙',   en: 'Fire Fang',      type: 'fire',     cat: 'phys', power: 65,  pp: 15, icon: '🔥', color: '#f97316', vfx: 'slash' },
+    fire_blast:    { id: 'fire_blast',    zh: '大字爆炎', en: 'Fire Blast',     type: 'fire',     cat: 'spec', power: 110, pp: 5,  icon: '🔥', color: '#dc2626', vfx: 'beam' },
+    water_pulse:   { id: 'water_pulse',   zh: '水之波动', en: 'Water Pulse',    type: 'water',    cat: 'spec', power: 60,  pp: 20, icon: '💧', color: '#38bdf8', vfx: 'ring' },
+    aqua_tail:     { id: 'aqua_tail',     zh: '水流尾',   en: 'Aqua Tail',      type: 'water',    cat: 'phys', power: 90,  pp: 10, icon: '🌊', color: '#2563eb', vfx: 'slash' },
+    thunder_shock: { id: 'thunder_shock', zh: '电击',     en: 'Thunder Shock',  type: 'electric', cat: 'spec', power: 40,  pp: 30, icon: '⚡', color: '#facc15', vfx: 'bolt' },
+    spark:         { id: 'spark',         zh: '电光',     en: 'Spark',          type: 'electric', cat: 'phys', power: 65,  pp: 20, icon: '⚡', color: '#eab308', vfx: 'bolt' },
+    thunder:       { id: 'thunder',       zh: '打雷',     en: 'Thunder',        type: 'electric', cat: 'spec', power: 110, pp: 10, icon: '🌩️', color: '#ca8a04', vfx: 'bolt' },
+    thunder_fang:  { id: 'thunder_fang',  zh: '雷电牙',   en: 'Thunder Fang',   type: 'electric', cat: 'phys', power: 65,  pp: 15, icon: '⚡', color: '#eab308', vfx: 'slash' },
+    ice_fang:      { id: 'ice_fang',      zh: '冰冻牙',   en: 'Ice Fang',       type: 'ice',      cat: 'phys', power: 65,  pp: 15, icon: '❄️', color: '#38bdf8', vfx: 'slash' },
+    slash:         { id: 'slash',         zh: '劈开',     en: 'Slash',          type: 'normal',   cat: 'phys', power: 70,  pp: 20, icon: '⚔️', color: '#94a3b8', vfx: 'slash' },
+    night_slash:   { id: 'night_slash',   zh: '暗袭要害', en: 'Night Slash',    type: 'dark',     cat: 'phys', power: 70,  pp: 15, icon: '🌑', color: '#334155', vfx: 'slash' },
+    hex:           { id: 'hex',           zh: '祸不单行', en: 'Hex',            type: 'ghost',    cat: 'spec', power: 65,  pp: 10, icon: '👻', color: '#7e22ce', vfx: 'ring' },
+    shadow_sneak:  { id: 'shadow_sneak',  zh: '影子偷袭', en: 'Shadow Sneak',   type: 'ghost',    cat: 'phys', power: 40,  pp: 30, priority: 1, icon: '👻', color: '#6b21a8', vfx: 'slash' },
+    psybeam:       { id: 'psybeam',       zh: '幻象光线', en: 'Psybeam',        type: 'psychic',  cat: 'spec', power: 65,  pp: 20, icon: '🔮', color: '#ec4899', vfx: 'beam' },
+    draining_kiss: { id: 'draining_kiss', zh: '吸取之吻', en: 'Draining Kiss',  type: 'fairy',    cat: 'spec', power: 50,  pp: 10, icon: '💋', color: '#f472b6', vfx: 'ring' },
+    dragon_rush:   { id: 'dragon_rush',   zh: '龙之俯冲', en: 'Dragon Rush',    type: 'dragon',   cat: 'phys', power: 100, pp: 10, icon: '🐉', color: '#4f46e5', vfx: 'slash' },
+    outrage:       { id: 'outrage',       zh: '逆鳞',     en: 'Outrage',        type: 'dragon',   cat: 'phys', power: 120, pp: 10, icon: '🐉', color: '#4338ca', vfx: 'slash' },
+    double_edge:   { id: 'double_edge',   zh: '舍身冲撞', en: 'Double-Edge',    type: 'normal',   cat: 'phys', power: 120, pp: 15, icon: '💥', color: '#64748b', vfx: 'quake' },
+    take_down:     { id: 'take_down',     zh: '猛撞',     en: 'Take Down',      type: 'normal',   cat: 'phys', power: 90,  pp: 20, icon: '💥', color: '#94a3b8', vfx: 'slash' },
+    swift:         { id: 'swift',         zh: '高速星星', en: 'Swift',          type: 'normal',   cat: 'spec', power: 60,  pp: 20, icon: '⭐', color: '#eab308', vfx: 'beam' },
+    hyper_voice:   { id: 'hyper_voice',   zh: '巨声',     en: 'Hyper Voice',    type: 'normal',   cat: 'spec', power: 90,  pp: 10, icon: '🔊', color: '#64748b', vfx: 'ring' },
+    rock_throw:    { id: 'rock_throw',    zh: '落石',     en: 'Rock Throw',     type: 'rock',     cat: 'phys', power: 50,  pp: 15, icon: '🪨', color: '#a8a29e', vfx: 'orb' },
+    aerial_ace:    { id: 'aerial_ace',    zh: '燕返',     en: 'Aerial Ace',     type: 'flying',   cat: 'phys', power: 60,  pp: 20, icon: '🌪️', color: '#60a5fa', vfx: 'slash' },
+    hurricane:     { id: 'hurricane',     zh: '暴风',     en: 'Hurricane',      type: 'flying',   cat: 'spec', power: 110, pp: 10, icon: '🌪️', color: '#3b82f6', vfx: 'ring' },
+  };
+
+  // Official Gen 9 / Main-Series Level-Up Learnsets (exact speciesId -> [[level, moveId], ...])
+  const LEVEL_UP_LEARNSETS = {
+    1:[[3,'vine_whip'],[12,'razor_leaf'],[15,'sleep_powder'],[18,'seed_bomb'],[21,'take_down'],[33,'double_edge'],[36,'solar_beam']],
+    2:[[9,'vine_whip'],[12,'razor_leaf'],[15,'sleep_powder'],[20,'seed_bomb'],[25,'take_down'],[45,'double_edge'],[50,'solar_beam']],
+    3:[[12,'razor_leaf'],[15,'sleep_powder'],[20,'seed_bomb'],[25,'take_down'],[51,'double_edge'],[58,'solar_beam']],
+    4:[[4,'ember'],[12,'dragon_breath'],[17,'fire_fang'],[20,'slash'],[24,'flamethrower'],[40,'flare_blitz']],
+    5:[[12,'dragon_breath'],[19,'fire_fang'],[24,'slash'],[30,'flamethrower'],[54,'flare_blitz']],
+    6:[[12,'dragon_breath'],[19,'fire_fang'],[24,'slash'],[30,'flamethrower'],[36,'wing_attack'],[62,'flare_blitz']],
+    7:[[3,'water_gun'],[12,'bite'],[15,'water_pulse'],[24,'aqua_tail'],[33,'hydro_pump']],
+    8:[[12,'bite'],[13,'water_gun'],[15,'water_pulse'],[30,'aqua_tail'],[45,'hydro_pump']],
+    9:[[12,'bite'],[13,'water_gun'],[15,'water_pulse'],[30,'aqua_tail'],[49,'hydro_pump']],
+    25:[[4,'thunder_wave'],[10,'quick_attack'],[20,'spark'],[28,'iron_tail'],[32,'discharge'],[36,'thunderbolt'],[44,'thunder']],
+    26:[[5,'thunderbolt']],
+    37:[[8,'quick_attack'],[24,'will_o_wisp'],[26,'hex'],[32,'flamethrower'],[52,'fire_blast']],
+    38:[],
+    92:[[24,'hex'],[36,'dark_pulse'],[40,'shadow_ball']],
+    93:[[24,'hex'],[42,'dark_pulse'],[48,'shadow_ball']],
+    94:[[24,'hex'],[42,'dark_pulse'],[48,'shadow_ball']],
+    123:[[8,'false_swipe'],[12,'wing_attack'],[24,'slash'],[36,'air_slash'],[40,'x_scissor'],[44,'swords_dance'],[45,'night_slash']],
+    129:[[15,'tackle']],
+    130:[[8,'ice_fang'],[20,'bite'],[21,'waterfall'],[24,'crunch'],[32,'aqua_tail'],[36,'dragon_dance'],[40,'hydro_pump'],[44,'hurricane'],[52,'hyper_beam']],
+    132:[],
+    133:[[10,'quick_attack'],[20,'swift'],[25,'bite'],[40,'take_down'],[50,'double_edge']],
+    134:[[9,'water_gun'],[10,'quick_attack'],[25,'water_pulse'],[29,'bite'],[50,'hydro_pump']],
+    135:[[9,'thunder_shock'],[10,'quick_attack'],[20,'thunder_wave'],[30,'thunder_fang'],[40,'discharge'],[50,'thunder']],
+    136:[[9,'ember'],[10,'quick_attack'],[25,'bite'],[30,'fire_fang'],[45,'fire_blast'],[50,'flare_blitz'],[52,'flamethrower']],
+    143:[[16,'bite'],[24,'crunch'],[28,'body_slam'],[51,'hyper_beam']],
+    145:[[5,'thunder_shock'],[8,'thunder_wave'],[45,'discharge'],[55,'thunder']],
+    147:[[10,'thunder_wave'],[31,'aqua_tail'],[35,'dragon_rush'],[50,'dragon_dance'],[55,'outrage'],[60,'hyper_beam']],
+    148:[[33,'aqua_tail'],[39,'dragon_rush'],[60,'dragon_dance'],[67,'outrage'],[74,'hyper_beam']],
+    149:[[33,'aqua_tail'],[39,'dragon_rush'],[41,'outrage'],[55,'wing_attack'],[62,'dragon_dance'],[80,'hyper_beam'],[81,'hurricane']],
+    150:[[8,'swift'],[40,'aura_sphere'],[48,'psychic'],[72,'psystrike'],[80,'recover']],
+    172:[[18,'thunder_wave']],
+    183:[[7,'water_gun'],[19,'aqua_tail'],[21,'play_rough'],[30,'hydro_pump'],[33,'double_edge']],
+    184:[[21,'aqua_tail'],[25,'play_rough'],[40,'hydro_pump'],[45,'double_edge']],
+    196:[[10,'quick_attack'],[20,'psybeam'],[40,'psychic']],
+    197:[[10,'quick_attack'],[40,'dark_pulse']],
+    212:[[13,'false_swipe'],[24,'slash'],[40,'x_scissor'],[44,'swords_dance'],[45,'night_slash']],
+    246:[[3,'rock_throw'],[9,'bite'],[15,'rock_slide'],[24,'dark_pulse'],[27,'crunch'],[31,'earthquake'],[33,'stone_edge'],[42,'hyper_beam']],
+    247:[[9,'bite'],[15,'rock_slide'],[24,'dark_pulse'],[27,'crunch'],[33,'earthquake'],[37,'stone_edge'],[52,'hyper_beam']],
+    248:[[9,'bite'],[15,'rock_slide'],[24,'dark_pulse'],[27,'crunch'],[33,'earthquake'],[37,'stone_edge'],[52,'hyper_beam']],
+    255:[[3,'ember'],[6,'quick_attack'],[18,'aerial_ace'],[21,'slash'],[30,'flamethrower'],[39,'flare_blitz']],
+    256:[[20,'aerial_ace'],[25,'quick_attack'],[25,'slash'],[55,'flare_blitz']],
+    257:[[20,'aerial_ace'],[25,'quick_attack'],[25,'slash'],[56,'flare_blitz']],
+    258:[[3,'water_gun'],[9,'rock_throw'],[18,'water_pulse'],[21,'rock_slide'],[24,'take_down'],[30,'surf'],[39,'hydro_pump']],
+    259:[[9,'rock_throw'],[16,'mud_shot'],[20,'water_pulse'],[25,'rock_slide'],[30,'take_down'],[48,'earthquake'],[55,'hydro_pump']],
+    260:[[9,'rock_throw'],[16,'mud_shot'],[20,'water_pulse'],[25,'rock_slide'],[30,'take_down'],[51,'earthquake'],[63,'hydro_pump']],
+    280:[[6,'confusion'],[12,'draining_kiss'],[18,'psybeam'],[27,'calm_mind'],[30,'psychic']],
+    281:[[12,'draining_kiss'],[18,'psybeam'],[33,'calm_mind'],[38,'psychic']],
+    282:[[12,'draining_kiss'],[18,'psybeam'],[35,'calm_mind'],[42,'psychic'],[49,'moonblast']],
+    374:[],
+    375:[[6,'zen_headbutt'],[18,'flash_cannon'],[20,'confusion'],[26,'bullet_punch'],[26,'take_down'],[34,'psychic'],[50,'meteor_mash'],[74,'hyper_beam']],
+    376:[[6,'zen_headbutt'],[16,'flash_cannon'],[26,'bullet_punch'],[26,'take_down'],[34,'psychic'],[52,'meteor_mash'],[82,'hyper_beam']],
+    384:[[9,'crunch'],[18,'dragon_dance'],[20,'dragon_claw'],[27,'extreme_speed'],[30,'air_slash'],[45,'hyper_voice'],[72,'hurricane'],[81,'outrage'],[90,'hyper_beam']],
+    443:[[12,'dragon_breath'],[25,'bite'],[30,'slash'],[36,'dragon_claw'],[42,'dig'],[54,'take_down'],[60,'dragon_rush']],
+    444:[[27,'bite'],[34,'slash'],[42,'dragon_claw'],[50,'dig'],[66,'take_down'],[74,'dragon_rush']],
+    445:[[27,'bite'],[34,'slash'],[42,'dragon_claw'],[48,'crunch'],[52,'dig'],[72,'take_down'],[82,'dragon_rush']],
+    446:[[16,'bite'],[28,'body_slam']],
+    447:[[40,'swords_dance']],
+    448:[[24,'calm_mind'],[40,'swords_dance'],[48,'meteor_mash'],[51,'aura_sphere'],[56,'extreme_speed'],[60,'close_combat']],
+    636:[[42,'bug_buzz'],[48,'take_down'],[60,'double_edge'],[66,'flare_blitz']],
+    637:[[42,'bug_buzz'],[62,'hurricane'],[70,'fire_blast'],[100,'fiery_dance']],
+    656:[[5,'water_gun'],[8,'quick_attack'],[14,'water_pulse'],[48,'hydro_pump']],
+    657:[[8,'quick_attack'],[14,'water_pulse'],[56,'hydro_pump']],
+    658:[[8,'quick_attack'],[14,'water_pulse'],[23,'shadow_sneak'],[33,'aerial_ace'],[36,'water_shuriken'],[68,'hydro_pump']],
+    700:[[10,'quick_attack'],[20,'swift'],[30,'draining_kiss'],[50,'moonblast']],
+    778:[[6,'shadow_sneak'],[36,'slash'],[42,'shadow_claw'],[54,'play_rough']],
+    885:[],
+    886:[[18,'hex'],[36,'u_turn'],[42,'dragon_dance'],[54,'take_down'],[61,'dragon_rush'],[66,'double_edge']],
+    887:[[18,'hex'],[36,'u_turn'],[42,'dragon_dance'],[54,'take_down'],[63,'dragon_rush'],[70,'double_edge']],
   };
 
   // Authentic default 4-move loadouts per species ID (all 67 species)
@@ -312,11 +412,28 @@
     },
   ];
 
-  const TM_BY_ID = new Map(TM_LIST.map((t) => [t.id, t]));
+  const TM_BY_ID = new Map(TM_LIST.map((t) => {
+    const price = t.price || (t.candyCost >= 3 ? 1100 : t.candyCost === 2 ? 750 : 450);
+    t.price = price;
+    return [t.id, t];
+  }));
 
   function getDefaultMoves(speciesId) {
     const list = DEFAULT_MOVES[speciesId] || ['tackle'];
     return list.slice(0, 4);
+  }
+
+  function getLevelUpMoves(speciesId, fromLevel, toLevel) {
+    const entries = LEVEL_UP_LEARNSETS[Number(speciesId)] || [];
+    const seen = new Set();
+    const out = [];
+    for (const [lv, mid] of entries) {
+      if (lv > fromLevel && lv <= toLevel && !seen.has(mid) && MOVES[mid]) {
+        seen.add(mid);
+        out.push({ level: lv, moveId: mid });
+      }
+    }
+    return out;
   }
 
   function canLearnTm(speciesId, tmId) {
@@ -336,7 +453,9 @@
     TM_LIST,
     TM_BY_ID,
     DEFAULT_MOVES,
+    LEVEL_UP_LEARNSETS,
     getDefaultMoves,
+    getLevelUpMoves,
     canLearnTm,
     getMove,
   };

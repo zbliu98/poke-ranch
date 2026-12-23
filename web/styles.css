@@ -2220,15 +2220,16 @@ body {
 }
 .ow-dpad {
   display: grid;
-  grid-template-columns: repeat(3, 27px);
-  grid-template-rows: repeat(3, 25px);
-  gap: 2px;
+  grid-template-columns: repeat(3, 28px);
+  grid-template-rows: repeat(3, 28px);
+  gap: 3px;
   flex-shrink: 0;
 }
 .dpad-btn {
+  width: 28px; height: 28px; min-height: 0 !important;
   padding: 0; border-radius: 6px; border: 1.5px solid #060a0f;
   background: linear-gradient(180deg, #475569 0%, #1e293b 100%);
-  color: #f8fafc; font-size: 10px; font-weight: 900;
+  color: #f8fafc; font-size: 10px; font-weight: 700; line-height: 1;
   display: grid; place-items: center; cursor: pointer;
   box-shadow: inset 0 1px 0 rgba(255,255,255,0.22), 0 2px 0 #060a0f;
 }
@@ -3001,3 +3002,9 @@ body {
   position: absolute; inset: 0; width: 100%; height: 100%;
   pointer-events: none; z-index: 3; border-radius: inherit;
 }
+.dg-zone-select {
+  font-size: 11.5px; font-weight: 650; color: #f8fafc;
+  background: #1b2c3e; border: 1.5px solid #38bdf8; border-radius: 8px;
+  padding: 2px 8px; cursor: pointer; outline: none;
+}
+.dg-zone-select:hover { border-color: #fde047; }

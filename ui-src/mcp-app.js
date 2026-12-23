@@ -271,10 +271,11 @@ function renderWildTab() {
     ? `<span class="ow-spot-chip pickup-stairs"><button class="ow-spot-go" data-walk-stairs="1">🪜 B${dg.floor + 1}F (×${dg.floorCredits})</button></span>`
     : `<span class="ow-spot-chip pickup-stairs-locked"><button class="ow-spot-go" data-walk-stairs="1">🔒 B${dg.floor + 1}F</button></span>`;
   const allPills = `${pickupPills}${spotPills}${stairsPill}`;
+  const zoneSelectOpts = catalog.zones.map((z) => `<option value="${z.id}" ${z.id === state.zoneId ? 'selected' : ''}>${z.icon} ${esc(zoneName(z))} (Lv.${z.minLv}–${z.maxLv})</option>`).join('');
   const dungeonBar = `<div class="dg-toolbar">
     <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">
       <span class="dg-floor-pill">🏛️ B${dg.floor}F</span>
-      <span class="dg-meta-tag">${zone.icon} ${esc(zoneName(zone))}</span>
+      <select class="dg-zone-select" data-zone-select="1" title="${isZh() ? '切换探索地图' : 'Switch Map'}">${zoneSelectOpts}</select>
       <span class="dg-meta-tag">🌿${state.wildQueue.length} 🎁${mapPickups.length}</span>
     </div>
     <span class="dg-credit-pill ${dg.floorCredits > 0 ? 'ready' : 'empty'}">${dg.floorCredits > 0
@@ -300,7 +301,7 @@ function renderWildTab() {
 
   let html = `<div class="section-card">
     <div class="sec-title">
-      <span>🏛️ ${isZh() ? 'BSP 迷宫（每发 1 问句解锁新一层）' : 'BSP Dungeon (1 Prompt = 1 Floor)'}</span>
+      <span>🏛️ ${isZh() ? '宝可梦不可思议迷宫（每发 1 问句解锁新一层）' : 'Pokémon Mystery Dungeon (1 Prompt = 1 Floor)'}</span>
       <span class="rarity-tag">${isZh() ? `最深 B${dg.maxFloor || dg.floor}F` : `Best B${dg.maxFloor || dg.floor}F`}</span>
     </div>
     ${dungeonBar}
@@ -520,11 +521,12 @@ function renderShopTab() {
     const boughtCharm = it.id === 'shiny_charm' && owned > 0;
     return `<div class="shop-item"><div class="shop-item-head"><span>${it.icon} ${esc(itemName(it))}</span><span class="rarity-tag">${L('owned')} ${owned}</span></div><small>${esc(itemDesc(it))}</small><button class="act-btn ${boughtCharm ? 'ghost' : 'gold'}" data-buy="${it.id}" ${boughtCharm || state.coins < it.price ? 'disabled' : ''}>${boughtCharm ? L('activeCharm') : `🪙 ${it.price} ${L('buy')}`}</button></div>`;
   }).join('')}</div></div>
-  <div class="section-card"><div class="sec-title"><span>${L('tmShopTitle')}</span><span style="color:#0f5d4e">${L('candyNow')} ${candies}</span></div><div class="shop-grid">${tms.map((tm) => {
+  <div class="section-card"><div class="sec-title"><span>${L('tmShopTitle')} <small style="font-size:10.5px;opacity:.75">${isZh() ? '(一次性 · 迷宫可捡)' : '(Single-use · Lootable)'}</small></span><span style="color:#0f5d4e">🪙 ${state.coins} · ${L('candyNow')} ${candies}</span></div><div class="shop-grid">${tms.map((tm) => {
     const mv = movesMap[tm.moveId] || { zh: tm.moveId, en: tm.moveId, icon: '💿', type: 'normal', power: 60 };
     const owned = state.bag[tm.id] || 0;
     const partyCan = state.party.filter((p) => tm.learners.includes(p.speciesId)).length;
-    return `<div class="shop-item"><div class="shop-item-head"><span>${tm.code} ${mv.icon}${esc(isZh() ? mv.zh : mv.en)}</span><span class="rarity-tag">${L('owned')} ${owned}</span></div><div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;margin:2px 0">${typePill(mv.type)}<span class="rarity-tag">${isZh() ? '威力' : 'BP'} ${mv.power}</span><span class="rarity-tag" style="background:#e0f2fe;color:#075985">${L('tmPartyCan', { n: partyCan })}</span></div><small>${esc(isZh() ? tm.desc : tm.descEn)}</small><button class="act-btn gold" data-exchange-tm="${tm.id}" ${candies < tm.candyCost ? 'disabled' : ''}>${L('tmExchange', { n: tm.candyCost })}</button></div>`;
+    const coinPrice = tm.price || 750;
+    return `<div class="shop-item"><div class="shop-item-head"><span>${tm.code} ${mv.icon}${esc(isZh() ? mv.zh : mv.en)}</span><span class="rarity-tag">${L('owned')} ${owned}</span></div><div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;margin:2px 0">${typePill(mv.type)}<span class="rarity-tag">${mv.cat === 'status' ? (isZh() ? '变化' : 'STAT') : `${isZh() ? '威力' : 'BP'} ${mv.power}`}</span><span class="rarity-tag" style="background:#e0f2fe;color:#075985">${L('tmPartyCan', { n: partyCan })}</span></div><small>${esc(isZh() ? tm.desc : tm.descEn)}</small><div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:2px"><button class="act-btn gold" data-buy-tm="${tm.id}" ${state.coins < coinPrice ? 'disabled' : ''}>🪙 ${coinPrice}</button><button class="act-btn ghost" data-exchange-tm="${tm.id}" ${candies < tm.candyCost ? 'disabled' : ''}>🍬 ×${tm.candyCost}</button></div></div>`;
   }).join('')}</div></div>`;
 }
 
@@ -539,6 +541,27 @@ function renderDexTab() {
 }
 
 function renderModal() {
+  if (!modal && Array.isArray(state?.pendingLearns) && state.pendingLearns.length > 0 && !document.querySelector('.anim-backdrop')) {
+    const req = state.pendingLearns[0];
+    const sp = req.species;
+    const mv = req.move;
+    const pwrTxt = mv.cat === 'status' ? (isZh() ? '变化' : 'STATUS') : `${isZh() ? '威力' : 'PWR'} ${mv.power}`;
+    return `<div class="modal-backdrop"><div class="modal-box" style="max-width:410px;text-align:left">
+      <div style="display:flex;align-items:center;gap:9px;margin-bottom:9px">
+        <img src="${req.shiny ? sp.artShiny : sp.art}" style="width:56px;height:56px;object-fit:contain;margin:0" alt="" />
+        <div>
+          <h2 style="margin:0 0 3px;font-size:15.5px">${isZh() ? `${esc(req.pokemonZh)} 升到 Lv.${req.level}！` : `${esc(req.pokemonEn)} reached Lv.${req.level}!`}</h2>
+          <div style="font-size:12px;opacity:.9">${isZh() ? `想要学习新招式：` : `Wants to learn:`} <b>${esc(isZh() ? mv.zh : mv.en)}</b> ${typePill(mv.type)} <span class="rarity-tag">${pwrTxt}</span></div>
+        </div>
+      </div>
+      <div style="font-size:11px;opacity:.8;margin-bottom:5px">${isZh() ? '请选择要替换的招式（或放弃学习）：' : 'Pick a move to forget, or skip:'}</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:9px">${(req.currentMoves || []).map((cm, i) => {
+        const cp = cm.cat === 'status' ? (isZh() ? '变化' : 'STAT') : cm.power;
+        return `<button class="tm-slot-btn" data-resolve-learn="${req.id}" data-learn-slot="${i}">${i + 1}. ${esc(isZh() ? cm.zh : cm.en)} <span style="opacity:.7">(${cp})</span></button>`;
+      }).join('')}</div>
+      <button class="act-btn ghost" style="width:100%" data-resolve-learn="${req.id}" data-learn-slot="-1">${isZh() ? `放弃学习 ${mv.zh}` : `Don't learn ${mv.en}`}</button>
+    </div></div>`;
+  }
   if (!modal) return '';
   if (modal.kind === 'teach_tm') {
     const allOwned = [...state.party, ...state.box];
@@ -721,6 +744,7 @@ function launchEncounterBattle(wild, fromWalk = false) {
     onSwitch: (uid) => callAction({ type: 'set_lead', uid }, { inBattle: true }),
     onMedicine: (uid, itemId, wId) => callAction({ type: 'use_medicine', uid, itemId, wildId: wId }, { inBattle: true }),
     onRun: (wId) => callAction({ type: 'flee_wild', wildId: wId }, { inBattle: true }),
+    onClose: () => render(),
   };
   try {
     if (fromWalk && typeof animStage.playBattleWipe === 'function') {
@@ -815,6 +839,7 @@ appEl.addEventListener('click', (e) => {
       onSwitch: (uid) => callAction({ type: 'set_lead', uid }, { inBattle: true }),
       onMedicine: (uid, itemId, wId) => callAction({ type: 'use_medicine', uid, itemId, wildId: wId }, { inBattle: true }),
       onRun: (wId) => callAction({ type: 'flee_wild', wildId: wId }, { inBattle: true }),
+      onClose: () => render(),
     };
     try {
       if (d.grassWalk && typeof animStage.playTallGrassEncounter === 'function') {
@@ -835,7 +860,9 @@ appEl.addEventListener('click', (e) => {
     if (uid) return callAction({ type: 'teach_tm', uid, tmId: d.doTeach, slotIndex });
     return;
   }
+  if (d.buyTm) return callAction({ type: 'buy_tm', tmId: d.buyTm });
   if (d.exchangeTm) return callAction({ type: 'exchange_tm', tmId: d.exchangeTm });
+  if (d.resolveLearn) return callAction({ type: 'resolve_learn', learnId: d.resolveLearn, slotIndex: Number(d.learnSlot) });
   if (d.berry) return callAction({ type: 'feed_berry', wildId: d.berry });
   if (d.flee) return callAction({ type: 'flee_wild', wildId: d.flee });
   if (d.hatch) return callAction({ type: 'hatch_egg', eggId: d.hatch });
@@ -849,6 +876,8 @@ appEl.addEventListener('click', (e) => {
 });
 
 appEl.addEventListener('change', (e) => {
+  const zSel = e.target.closest('select[data-zone-select]');
+  if (zSel) { callAction({ type: 'set_zone', zoneId: zSel.value }); return; }
   const sel = e.target.closest('select[data-daycare-slot]');
   if (sel) { callAction({ type: 'set_daycare', slot: Number(sel.dataset.daycareSlot), uid: sel.value || '' }); return; }
   const eq = e.target.closest('select[data-equip-mon]');

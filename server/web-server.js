@@ -234,8 +234,10 @@ const server = http.createServer(async (req, res) => {
           if (ZONES.some((z) => z.id === body.zoneId)) { state.zoneId = body.zoneId; result = { ok: true }; }
           break;
         case 'buy_item': result = core.buyItem(state, body.itemId); break;
+        case 'buy_tm': result = core.buyTm(state, body.tmId); break;
         case 'exchange_tm': result = core.exchangeTm(state, body.tmId); break;
         case 'teach_tm': result = core.teachTm(state, body.uid, body.tmId, Number(body.slotIndex) || 0); break;
+        case 'resolve_learn': result = core.resolvePendingLearn(state, body.learnId, body.slotIndex); break;
         case 'equip_item': result = core.equipHeldItem(state, body.uid, body.itemId || null); break;
         case 'choose_starter': result = core.chooseStarter(state, body.speciesId); break;
         case 'release': result = core.releasePokemon(state, body.uid); break;

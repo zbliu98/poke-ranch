@@ -537,6 +537,28 @@ function rpc(method, params = {}) {
     assert.strictEqual(azu.heldItem, null);
     assert.strictEqual(simBattleState.bag.leftovers, 1);
 
+    // 11. Test Official Level-Up Move Learning Choice + Coin-Buyable Single-Use TM
+    const learnState = core.createInitialSave(1); // Bulbasaur
+    learnState.party[0].level = 17;
+    learnState.bag.rare_candy = 1;
+    const candyUp = core.useRareCandy(learnState, learnState.party[0].uid);
+    assert.strictEqual(candyUp.ok, true);
+    assert.strictEqual(learnState.party[0].level, 18);
+    assert(learnState.pendingLearns.some((q) => q.moveId === 'seed_bomb'), 'Bulbasaur Lv.18 MUST queue official Seed Bomb learn prompt!');
+    const req = learnState.pendingLearns.find((q) => q.moveId === 'seed_bomb');
+    const learnRes = core.resolvePendingLearn(learnState, req.id, 2);
+    assert.strictEqual(learnRes.ok, true);
+    assert.strictEqual(learnState.party[0].moves[2], 'seed_bomb', 'Resolving learn slot 2 must replace move with Seed Bomb');
+
+    // Coin-buyable single-use TM: buy with Coins -> teach once -> bag count drops to 0!
+    learnState.coins = 2000;
+    const buyTmRes = core.buyTm(learnState, 'tm_energy_ball');
+    assert.strictEqual(buyTmRes.ok, true, 'buyTm with Coins must succeed');
+    assert.strictEqual(learnState.bag.tm_energy_ball, 1);
+    const teachSingleRes = core.teachTm(learnState, learnState.party[0].uid, 'tm_energy_ball', 0);
+    assert.strictEqual(teachSingleRes.ok, true, 'Teaching bought TM must succeed');
+    assert.strictEqual(learnState.bag.tm_energy_ball, 0, 'Single-use TM MUST be consumed after teaching once!');
+
     console.log('ALL POKE-RANCH PLUGIN & MCP APP TESTS PASSED!');
   } finally {
     child.kill('SIGTERM');

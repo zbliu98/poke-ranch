@@ -1077,13 +1077,14 @@
         ow.path = [];
         if (onStairsPrompt) {
           if (sfx?.blip) sfx.blip();
-          onStairsPrompt({
+          const info = {
             floor: dungeonFloor,
             nextFloor: dungeonFloor + 1,
             floorCredits,
             wildCount: (wildQueue || []).length,
             pickupCount: (mapPickups || []).length,
-          });
+          };
+          setTimeout(() => onStairsPrompt(info), 0);
           return true;
         }
         if (floorCredits < 1) {
@@ -1216,15 +1217,21 @@
       if (mapData.stairs) walkToTile(mapData.stairs.x, mapData.stairs.y);
     };
 
+    let cancelled = false;
+    let myRafId = 0;
     const cleanup = () => {
-      if (ow.rafId) cancelAnimationFrame(ow.rafId);
+      cancelled = true;
+      if (myRafId) {
+        cancelAnimationFrame(myRafId);
+        myRafId = 0;
+      }
       canvas.removeEventListener('click', onCanvasClick);
       window.removeEventListener('keydown', onKeyDown);
     };
     ow.cleanupKey = cleanup;
 
     function drawFrame(now) {
-      if (!document.body.contains(canvas)) { cleanup(); return; }
+      if (cancelled || !document.body.contains(canvas)) { cleanup(); return; }
 
       if (ow.moving) {
         ow.stepProg += 0.24;
@@ -1239,6 +1246,7 @@
           const hitSpecial = checkPickupAt(ow.tx, ow.ty)
             || (arrivedDest && checkStairsAt(ow.tx, ow.ty))
             || checkWildAt(ow.tx, ow.ty);
+          if (cancelled || !document.body.contains(canvas)) return;
           if (!hitSpecial && ow.path.length > 0) {
             const nxt = ow.path.shift();
             tryStartStep(nxt.x - ow.tx, nxt.y - ow.ty);
@@ -1458,10 +1466,12 @@
         ctx.restore();
       }
 
-      ow.rafId = requestAnimationFrame(drawFrame);
+      if (!cancelled) {
+        myRafId = requestAnimationFrame(drawFrame);
+      }
     }
 
-    ow.rafId = requestAnimationFrame(drawFrame);
+    drawFrame(typeof performance !== 'undefined' ? performance.now() : Date.now());
     return cleanup;
   }
 

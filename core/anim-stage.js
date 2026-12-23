@@ -187,7 +187,7 @@
     return '';
   }
 
-  function mountStage(innerHtml) {
+  function mountStage(innerHtml, onCloseCb = null) {
     if (activeCleanup) activeCleanup();
     const el = document.createElement('div');
     el.className = 'anim-backdrop';
@@ -202,6 +202,9 @@
       timers.forEach(clearTimeout);
       el.remove();
       if (activeCleanup === close) activeCleanup = null;
+      if (typeof onCloseCb === 'function') {
+        try { onCloseCb(); } catch {}
+      }
     };
     activeCleanup = close;
 
@@ -607,7 +610,7 @@
   // 0. AUTHENTIC MAIN-SERIES POKÉMON BATTLE SCREEN (GBA Emerald × DS Platinum/HGSS × BW)
   // Top Screen: Bespoke 16-Bit Pixel-Art Zone Battle Arena + Skewed Metallic DS HUDs + Back/Front Sprites + Canvas Particle VFX
   // Bottom Touch Screen: Authentic DS Dialogue Box + Glossy 4-Color FIGHT/BAG/POKÉMON/RUN + Type-Emblem Move Cartridges!
-  function openTurnBattle(initialWild, initialLead, { catalog, isZh, defaultMode = 'ko', introReveal = false, assetBase = '/assets', getState, onTurn, onCatch, onBerry, onSwitch, onMedicine, onRun }) {
+  function openTurnBattle(initialWild, initialLead, { catalog, isZh, defaultMode = 'ko', introReveal = false, assetBase = '/assets', getState, onTurn, onCatch, onBerry, onSwitch, onMedicine, onRun, onClose }) {
     let wild = initialWild;
     let lead = initialLead;
     let menu = 'root'; // 'root' | 'fight' | 'bag' | 'party' | 'anim' | 'ended'
@@ -707,7 +710,7 @@
 
         <div class="pkmn-bottom" id="pk-bottom"></div>
       </div>
-    `);
+    `, onClose);
 
     // Make modal card seamlessly frame the authentic console
     const cardEl = el.querySelector('.anim-card');
