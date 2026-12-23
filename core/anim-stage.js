@@ -63,6 +63,21 @@
       const notes = [[659.25, 0, 0.11], [659.25, 0.14, 0.11], [659.25, 0.28, 0.11], [587.33, 0.42, 0.11], [783.99, 0.56, 0.32]];
       notes.forEach(([f, d, dur]) => this.tone(f, dur, 'triangle', 0.07, d));
     },
+    rustle() {
+      // Crisp tall-grass footstep rustle!
+      this.tone(240, 0.055, 'triangle', 0.05, 0, 140);
+      this.tone(360, 0.045, 'sawtooth', 0.025, 0.03, 180);
+    },
+    alert() {
+      // Iconic Pokémon "!" exclamation chime!
+      this.tone(987.77, 0.06, 'square', 0.06, 0);
+      this.tone(1318.51, 0.15, 'square', 0.065, 0.06);
+    },
+    encounter() {
+      // Classic rapid wild-Pokémon battle transition arpeggio!
+      const seq = [330, 392, 440, 494, 587.33, 659.25, 783.99, 880, 783.99, 987.77];
+      seq.forEach((f, i) => this.tone(f, 0.065, 'square', 0.048, i * 0.055));
+    },
   };
 
   function statusPillHtml(st, isZh) {
@@ -310,10 +325,133 @@
     return html;
   }
 
+  // Pixel-art Red-Cap Pokémon Trainer SVG (back/up view walking into tall grass!)
+  const SVG_TRAINER_PIXEL = `<svg class="enc-trainer-svg" viewBox="0 0 16 20" width="54" height="68" shape-rendering="crispEdges">
+    <rect x="4" y="1" width="8" height="3" fill="#dc2626"/>
+    <rect x="3" y="3" width="10" height="2" fill="#b91c1c"/>
+    <rect x="6" y="2" width="4" height="1" fill="#ffffff"/>
+    <rect x="4" y="5" width="8" height="3" fill="#1e293b"/>
+    <rect x="5" y="7" width="6" height="1" fill="#fcd34d"/>
+    <rect x="3" y="8" width="10" height="6" fill="#ef4444"/>
+    <rect x="5" y="8" width="6" height="5" fill="#f8fafc"/>
+    <rect x="4" y="9" width="8" height="4" fill="#92400e"/>
+    <rect x="5" y="10" width="6" height="2" fill="#b45309"/>
+    <rect x="2" y="9" width="2" height="4" fill="#ef4444"/>
+    <rect x="12" y="9" width="2" height="4" fill="#ef4444"/>
+    <rect x="4" y="14" width="3" height="4" fill="#1d4ed8"/>
+    <rect x="9" y="14" width="3" height="4" fill="#1d4ed8"/>
+    <rect x="3" y="18" width="4" height="2" fill="#1e293b"/>
+    <rect x="9" y="18" width="4" height="2" fill="#1e293b"/>
+  </svg>`;
+
+  const SVG_GRASS_TILE = `<svg viewBox="0 0 40 34" width="40" height="34" class="enc-tuft-svg">
+    <path d="M5 32 Q2 18 9 7 Q12 18 13 32 Z" fill="#166534"/>
+    <path d="M14 32 Q12 14 20 3 Q25 14 23 32 Z" fill="#15803d"/>
+    <path d="M25 32 Q27 16 34 8 Q37 19 33 32 Z" fill="#166534"/>
+    <path d="M10 32 Q11 20 16 12 Q18 22 18 32 Z" fill="#22c55e"/>
+    <path d="M21 32 Q23 19 28 12 Q29 22 27 32 Z" fill="#4ade80"/>
+  </svg>`;
+
+  // -1. AUTHENTIC POKÉMON WALK-INTO-TALL-GRASS CUTSCENE -> SEAMLESS BATTLE TRANSITION!
+  function playTallGrassEncounter(wild, lead, opts) {
+    const isZh = Boolean(opts?.isZh);
+    const zoneId = wild.zoneId || 'viridian_forest';
+    const isShiny = Boolean(wild.shiny);
+    const isLeg = (wild.species || findSpecies(opts?.catalog, wild.speciesId))?.rarity === 'legendary';
+    let transitioned = false;
+
+    const grassRow = Array.from({ length: 12 }, (_, idx) => {
+      const targetCls = idx === 5 || idx === 6 ? 'enc-target-tuft' : '';
+      return `<div class="enc-tuft ${targetCls}" style="--d:${(idx % 4) * 0.14}s">${SVG_GRASS_TILE}</div>`;
+    }).join('');
+
+    const { el, after, close } = mountStage(`
+      <div class="pkmn-console enc-console" title="${isZh ? '点击跳过进入战斗' : 'Click to skip into battle'}">
+        <div class="pkmn-scene enc-overworld zone-${zoneId}" id="enc-scene">
+          <div class="enc-path-ground"></div>
+          <div class="enc-grass-patch ${isShiny ? 'is-shiny' : isLeg ? 'is-leg' : ''}" id="enc-patch">
+            <div class="enc-grass-grid">${grassRow}</div>
+            <div class="enc-leaves" id="enc-leaves"></div>
+            ${isShiny ? '<div class="enc-shiny-aura"><span>✨</span><span>⭐</span><span>✨</span></div>' : ''}
+          </div>
+          <div class="enc-trainer-wrap" id="enc-trainer">
+            <div class="enc-excl" id="enc-excl">!</div>
+            ${SVG_TRAINER_PIXEL}
+            <div class="enc-shadow"></div>
+          </div>
+          <div class="enc-strobe" id="enc-strobe"></div>
+          <div class="enc-shutters" id="enc-shutters">
+            <div class="shutter l"></div><div class="shutter r"></div>
+            <div class="shutter l"></div><div class="shutter r"></div>
+            <div class="shutter l"></div><div class="shutter r"></div>
+            <div class="shutter l"></div><div class="shutter r"></div>
+          </div>
+        </div>
+        <div class="pkmn-bottom">
+          <div class="pk-dialogue full">
+            <div class="pk-dial-text" id="enc-dial">${isZh ? '脚步轻轻踏入了沙沙作响的草丛……' : 'Stepping carefully into the rustling tall grass…'}</div>
+            <span class="pk-blink-tri">▼</span>
+          </div>
+        </div>
+      </div>
+    `);
+
+    const cardEl = el.querySelector('.anim-card');
+    if (cardEl) cardEl.classList.add('pkmn-card-shell');
+    const trainer = el.querySelector('#enc-trainer');
+    const patch = el.querySelector('#enc-patch');
+    const leaves = el.querySelector('#enc-leaves');
+    const excl = el.querySelector('#enc-excl');
+    const strobe = el.querySelector('#enc-strobe');
+    const shutters = el.querySelector('#enc-shutters');
+    const dial = el.querySelector('#enc-dial');
+
+    const enterBattle = () => {
+      if (transitioned) return;
+      transitioned = true;
+      close();
+      openTurnBattle(wild, lead, { ...opts, introReveal: true });
+    };
+
+    // Allow impatient click / Space / Enter to skip straight into the battle reveal
+    el.addEventListener('click', (e) => {
+      if (e.target !== el) enterBattle();
+    });
+
+    // Step 1: Trainer walks upward into the tall grass!
+    after(60, () => {
+      trainer.classList.add('walking');
+      Sfx.rustle();
+    });
+    after(320, () => {
+      Sfx.rustle();
+      patch.classList.add('rustling');
+      leaves.innerHTML = '<span class="lf l1">🍃</span><span class="lf l2">🌿</span><span class="lf l3">🍃</span><span class="lf l4">🌿</span>';
+    });
+    // Step 2: Classic "!" exclamation alert!
+    after(640, () => {
+      Sfx.alert();
+      excl.classList.add('show');
+      dial.innerHTML = isShiny
+        ? (isZh ? '✨ <b>草丛中闪过一道异色光芒！有什么跳出来了！</b>' : '✨ <b>A dazzling sparkle! Something jumped out of the grass!</b>')
+        : (isZh ? '❗ <b>草丛剧烈晃动！野生的宝可梦出现了！</b>' : '❗ <b>The grass rustled wildly! A wild Pokémon appeared!</b>');
+    });
+    // Step 3: Iconic double white strobe + black shutter battle wipe!
+    after(980, () => {
+      Sfx.encounter();
+      strobe.classList.add('active');
+      shutters.classList.add('closing');
+    });
+    // Step 4: Seamless handoff into the live Battle Screen!
+    after(1640, enterBattle);
+
+    return close;
+  }
+
   // 0. AUTHENTIC MAIN-SERIES POKÉMON BATTLE SCREEN (GBA Emerald × DS Platinum × Switch SV)
   // Top Screen: Illustrated SVG Zone Scenery + Skewed Metallic HUDs + Back/Front Animated Sprites + 6-Ball Party Strip
   // Bottom Console: Authentic Dialogue Box + Diagonal Glossy FIGHT / BAG / POKÉMON / RUN + Type-Emblem Move Cards!
-  function openTurnBattle(initialWild, initialLead, { catalog, isZh, defaultMode = 'ko', getState, onTurn, onCatch, onBerry, onSwitch, onMedicine }) {
+  function openTurnBattle(initialWild, initialLead, { catalog, isZh, defaultMode = 'ko', introReveal = false, getState, onTurn, onCatch, onBerry, onSwitch, onMedicine }) {
     let wild = initialWild;
     let lead = initialLead;
     let menu = 'root'; // 'root' | 'fight' | 'bag' | 'party' | 'anim' | 'ended'
@@ -591,10 +729,10 @@
           .filter((bid) => (bag[bid] || 0) > 0)
           .map((bid) => {
             const it = catalog.items[bid];
-            const pct = wild.chances?.[bid] ?? 50;
+            const tierTag = bid === 'master_ball' ? 'MAX' : `${it.mult}×`;
             return `<button class="pk-bag-btn ${bid === 'master_ball' ? 'master' : ''}" data-pk-ball="${bid}">
               <span>${it.icon} <b>${esc(isZh ? it.zh : it.en)}</b> ×${bag[bid]}</span>
-              <span class="pk-chance-tag">${pct}%</span>
+              <span class="pk-chance-tag">${tierTag}</span>
             </button>`;
           }).join('');
         const berryBtn = !wild.fedBerry && (bag.razz_berry || 0) > 0
@@ -1099,7 +1237,29 @@
       }
     });
 
-    renderBottom();
+    if (introReveal) {
+      animating = true;
+      menu = 'anim';
+      const wildTitle = wild.shiny
+        ? (isZh ? `✨ 闪光的野生 <b>${esc(getWildName())}</b>` : `✨ A Shiny wild <b>${esc(getWildName())}</b>`)
+        : (isZh ? `野生的 <b>${esc(getWildName())}</b>` : `A wild <b>${esc(getWildName())}</b>`);
+      setNarration(isZh ? `${wildTitle} (Lv.${wild.level}) 跳出来了！` : `${wildTitle} (Lv.${wild.level}) appeared!`);
+      if (wild.shiny) {
+        ballSlot.innerHTML = '<span class="cstar s1">✨</span><span class="cstar s2">⭐</span><span class="cstar s3">✨</span>';
+        Sfx.gotcha();
+      }
+      after(860, () => {
+        ballSlot.innerHTML = '';
+        setNarration(isZh ? `去吧！<b>${esc(getLeadName())}</b>！` : `Go! <b>${esc(getLeadName())}</b>!`);
+        after(560, () => {
+          animating = false;
+          menu = 'root';
+          renderBottom();
+        });
+      });
+    } else {
+      renderBottom();
+    }
     return close;
   }
 
@@ -1437,7 +1597,7 @@
     return close;
   }
 
-  const api = { Sfx, openTurnBattle, playBattle, playCatch, playBerry, playEvolve, playHatch };
+  const api = { Sfx, playTallGrassEncounter, openTurnBattle, playBattle, playCatch, playBerry, playEvolve, playHatch };
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;
   }

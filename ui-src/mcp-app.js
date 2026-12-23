@@ -222,63 +222,80 @@ function renderHealBtn(extraClass = 'act-btn') {
   return `<button class="${extraClass} ${cls}" data-act="heal-party">${label}</button>`;
 }
 
+const SVG_SPOT_TUFT = `<svg class="spot-tuft-svg" viewBox="0 0 64 48" width="60" height="44">
+  <path d="M8 46 Q4 24 14 9 Q19 24 20 46 Z" fill="#166534"/>
+  <path d="M22 46 Q20 18 32 4 Q40 18 37 46 Z" fill="#15803d"/>
+  <path d="M40 46 Q44 22 54 10 Q58 26 52 46 Z" fill="#166534"/>
+  <path d="M16 46 Q17 28 25 16 Q28 30 28 46 Z" fill="#22c55e"/>
+  <path d="M33 46 Q36 26 44 16 Q46 30 43 46 Z" fill="#4ade80"/>
+</svg>`;
+
 function renderWildTab() {
+  const zone = catalog.zones.find((z) => z.id === state.zoneId) || catalog.zones[0];
+  const lead = state.party[0];
+  const leadFainted = Boolean(lead && (lead.hp ?? lead.maxHp ?? 1) <= 0);
+  const leadHp = lead ? (lead.hp ?? lead.maxHp ?? 1) : 0;
+  const leadMax = lead ? (lead.maxHp || 1) : 1;
+  const leadHpPct = Math.max(0, Math.min(100, Math.round((leadHp / leadMax) * 100)));
+  const leadHpCls = leadHpPct <= 25 ? 'hp-low' : leadHpPct <= 55 ? 'hp-mid' : '';
+
+  let fieldInner = '';
+  if (state.wildQueue.length === 0) {
+    fieldInner = `<div class="grass-calm-state">
+      <div class="grass-calm-tufts">${SVG_SPOT_TUFT}${SVG_SPOT_TUFT}${SVG_SPOT_TUFT}</div>
+      <div class="grass-calm-text">${L('wildEmpty')}</div>
+      <button class="act-btn gold" style="margin-top:8px" data-act="simulate-prompt">${L('simNow')}</button>
+    </div>`;
+  } else {
+    const spots = state.wildQueue.slice().reverse().map((w, idx) => {
+      const isLeg = w.species?.rarity === 'legendary';
+      const cls = w.shiny ? 'shiny' : isLeg ? 'legendary' : '';
+      const title = w.shiny ? L('grassShiny') : isLeg ? L('grassLegend') : L('grassRustle');
+      const subHint = w.weakened ? `<span class="grass-sub-pill">${L('grassWeakened')}</span>` : '';
+      return `<div class="grass-spot-wrap ${cls}" style="--delay:${idx * 0.22}s">
+        <button class="grass-spot ${cls}" data-battle="${w.id}" data-mode="ko" data-grass-walk="1" title="${L('stepIntoGrass')}">
+          <span class="grass-alert-dot">${w.shiny ? '✨' : isLeg ? '🔮' : '!'}</span>
+          <div class="grass-tuft-anim">
+            ${SVG_SPOT_TUFT}
+            <span class="grass-leaf g1">🍃</span>
+            <span class="grass-leaf g2">🌿</span>
+          </div>
+          <div class="grass-spot-title">${title}</div>
+          <div class="grass-spot-cta">${L('stepIntoGrass')} ${subHint}</div>
+        </button>
+        <button class="grass-skip-btn" data-flee="${w.id}" title="${L('dismissGrass')}">✕</button>
+      </div>`;
+    }).join('');
+    fieldInner = `<div class="grass-spots-row">${spots}</div>`;
+  }
+
+  const leadFooter = lead
+    ? `<div class="grass-lead-bar">
+        <div class="grass-lead-info">
+          <img src="${lead.shiny ? lead.species.artShiny : lead.species.art}" alt="" />
+          <div>
+            <div style="font-weight:850;font-size:11.5px">${L('leadReady')}: ${esc(spName(lead.species))} Lv.${lead.level} ${leadFainted ? `<span class="rarity-tag fainted-tag">${L('faintedTag')}</span>` : ''}</div>
+            <div class="mon-hp-mini" style="margin-top:2px;width:118px"><span>HP ${leadHp}/${leadMax}</span><div class="hp-track"><div class="hp-fill ${leadHpCls}" style="width:${leadHpPct}%"></div></div></div>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">
+          ${leadFainted ? renderHealBtn('act-btn') : ''}
+          <span class="grass-bag-mini">🔴${state.bag.poke_ball || 0} 🔵${state.bag.great_ball || 0} 🟡${state.bag.ultra_ball || 0} 🟣${state.bag.master_ball || 0} 🍓${state.bag.razz_berry || 0}</span>
+        </div>
+      </div>`
+    : '';
+
   let html = `<div class="section-card">
     <div class="sec-title">
       <span>${L('wildTitle')}</span>
-      <span style="font-size:11.5px;opacity:.8">🔴${state.bag.poke_ball || 0} 🔵${state.bag.great_ball || 0} 🟡${state.bag.ultra_ball || 0} 🟣${state.bag.master_ball || 0} 🍓${state.bag.razz_berry || 0}</span>
-    </div>`;
-
-  if (state.wildQueue.length === 0) {
-    html += `<div class="empty-box">${L('wildEmpty')}<br><button class="act-btn gold" style="margin-top:8px" data-act="simulate-prompt">${L('simNow')}</button></div>`;
-  } else {
-    html += state.wildQueue.slice().reverse().map((w) => {
-      const sp = w.species;
-      const isLeg = sp.rarity === 'legendary';
-      const cls = w.shiny ? 'shiny' : isLeg ? 'legendary' : '';
-      const ballBtns = ['poke_ball', 'great_ball', 'ultra_ball', 'master_ball']
-        .filter((bid) => (state.bag[bid] || 0) > 0)
-        .map((bid) => {
-          const it = catalog.items[bid];
-          return `<button class="act-btn ${bid === 'master_ball' ? 'gold' : ''}" data-catch="${w.id}" data-ball="${bid}">${it.icon} ${esc(itemName(it))}(${state.bag[bid]})·${w.chances[bid]}%</button>`;
-        }).join('');
-      const bp = w.battlePreview;
-      const leadFainted = Boolean(state.party[0] && (state.party[0].hp ?? state.party[0].maxHp ?? 1) <= 0);
-      let battleBtn = '';
-      let koBtn = '';
-      if (bp) {
-        const leadNm = isZh() ? bp.leadZh : (bp.leadEn || bp.leadZh);
-        const hint = [bp.leadTypeMult >= 2 ? L('battleEff', { m: bp.leadTypeMult }) : '', bp.favored ? L('battleFavored') : bp.close ? L('battleClose') : L('battleRisky')].filter(Boolean).join('·');
-        if (leadFainted) {
-          battleBtn = renderHealBtn('act-btn');
-        } else {
-          if (!w.weakened) {
-            battleBtn = `<button class="act-btn ${bp.favored ? 'gold' : 'ghost'}" data-battle="${w.id}" data-mode="weaken">${L('battleBtn', { lead: esc(leadNm) })} (${hint})</button>`;
-          }
-          const koLabel = L(w.weakened ? 'koFinishBtn' : 'koBtn', { exp: w.koExpPreview || 100 });
-          koBtn = `<button class="act-btn coral" data-battle="${w.id}" data-mode="ko">${koLabel}</button>`;
-        }
-      }
-      const wHpPct = w.maxHp ? Math.round(((w.hp ?? w.maxHp) / w.maxHp) * 100) : 100;
-      const wHpCls = wHpPct <= 25 ? 'hp-low' : wHpPct <= 55 ? 'hp-mid' : '';
-      return `<div class="wild-card ${cls}">
-        <div class="wild-art"><img src="${w.shiny ? sp.artShiny : sp.art}" alt="${esc(spName(sp))}" /></div>
-        <div class="wild-info">
-          <h3>${w.shiny ? `<span class="rarity-tag shiny">${L('shinyTag')}</span>` : ''}${isLeg ? `<span class="rarity-tag legendary">${L('legendTag')}</span>` : ''}<span>${esc(spName(sp))}</span>${genderBadge(w.gender)}<span class="rarity-tag">Lv.${w.level}</span>${sp.types.map(typePill).join('')}</h3>
-          <div class="wild-hp-mini"><span>HP ${w.hp ?? w.maxHp}/${w.maxHp}</span><div class="hp-track"><div class="hp-fill ${wHpCls}" style="width:${wHpPct}%"></div></div>${w.status ? `<span class="pk-status-pill" style="background:${w.status === 'BRN' ? '#ea580c' : w.status === 'PAR' ? '#ca8a04' : '#9333ea'}">${w.status}</span>` : ''}<span class="spe-tag">⚡${isZh() ? '速' : 'Spe'} ${w.wildSpe || 20}</span></div>
-          <div style="font-size:11.5px;opacity:.85">${L('natureLabel')}: <b>${esc(isZh() ? w.natureZh : (w.natureEn || w.natureZh))}</b> · <b>${w.perfectIvs}V</b> ${w.weakened ? `· <b style="color:#b45309">${L('weakenedTag')}</b>` : ''} ${w.leadLvBonus ? `· <b style="color:#0f766e">${L('lvBonusTag')}</b>` : ''} ${w.fedBerry ? `· ${L('fedBerry')}` : ''}</div>
-          <div class="ball-row">
-            ${battleBtn}
-            ${koBtn}
-            ${!w.fedBerry && (state.bag.razz_berry || 0) > 0 ? `<button class="act-btn coral" data-berry="${w.id}">${L('feedBerryBtn')}(${state.bag.razz_berry})</button>` : ''}
-            ${ballBtns || `<span style="font-size:11.5px;color:#b91c1c">${L('noBalls')}</span>`}
-            <button class="act-btn ghost" data-flee="${w.id}">${L('flee')}</button>
-          </div>
-        </div>
-      </div>`;
-    }).join('');
-  }
-  html += `</div>`;
+      <span class="rarity-tag">${zone.icon} ${esc(zoneName(zone))}</span>
+    </div>
+    <div class="grass-field zone-${state.zoneId}">
+      <div class="grass-breeze-layer"></div>
+      ${fieldInner}
+    </div>
+    ${leadFooter}
+  </div>`;
   html += `<div class="section-card"><div class="sec-title"><span>${L('zoneTitle')}</span></div><div class="zone-grid">${catalog.zones.map((z) => `<button class="zone-btn" data-zone="${z.id}" aria-pressed="${z.id === state.zoneId}"><div><b>${z.icon} ${esc(zoneName(z))}</b> <span style="font-size:11px;opacity:.75">Lv.${z.minLv}–${z.maxLv}</span> <span class="rarity-tag" style="background:#fef3c7;color:#92400e">EXP ×${z.expMult || 1}</span></div><small>${esc(zoneDesc(z))}</small></button>`).join('')}</div></div>`;
   html += `<div class="section-card"><div class="sec-title"><span>${L('logTitle')}</span></div><div class="log-list">${state.logs.slice(0, 8).map((l) => `<div class="log-item">${esc(logText(l))}</div>`).join('')}</div></div>`;
   return html;
@@ -534,18 +551,23 @@ appEl.addEventListener('click', (e) => {
       triggerTicker(L('leadFaintedWarn'));
       return;
     }
+    const battleOpts = {
+      catalog,
+      isZh: isZh(),
+      defaultMode: d.mode || 'ko',
+      getState: () => state,
+      onTurn: (moveId, mode) => callAction({ type: 'battle_wild', wildId: wild.id, mode, moveId }, { inBattle: true }),
+      onCatch: (wId, ballId) => callAction({ type: 'throw_ball', wildId: wId, ballId, inBattle: true }, { inBattle: true }),
+      onBerry: (wId) => callAction({ type: 'feed_berry', wildId: wId }, { inBattle: true }),
+      onSwitch: (uid) => callAction({ type: 'set_lead', uid }, { inBattle: true }),
+      onMedicine: (uid, itemId, wId) => callAction({ type: 'use_medicine', uid, itemId, wildId: wId }, { inBattle: true }),
+    };
     try {
-      animStage.openTurnBattle(wild, lead, {
-        catalog,
-        isZh: isZh(),
-        defaultMode: d.mode || 'ko',
-        getState: () => state,
-        onTurn: (moveId, mode) => callAction({ type: 'battle_wild', wildId: wild.id, mode, moveId }, { inBattle: true }),
-        onCatch: (wId, ballId) => callAction({ type: 'throw_ball', wildId: wId, ballId, inBattle: true }, { inBattle: true }),
-        onBerry: (wId) => callAction({ type: 'feed_berry', wildId: wId }, { inBattle: true }),
-        onSwitch: (uid) => callAction({ type: 'set_lead', uid }, { inBattle: true }),
-        onMedicine: (uid, itemId, wId) => callAction({ type: 'use_medicine', uid, itemId, wildId: wId }, { inBattle: true }),
-      });
+      if (d.grassWalk && typeof animStage.playTallGrassEncounter === 'function') {
+        animStage.playTallGrassEncounter(wild, lead, battleOpts);
+      } else {
+        animStage.openTurnBattle(wild, lead, battleOpts);
+      }
     } catch (err) {
       triggerTicker(`⚠️ ${err?.message || err}`);
     }

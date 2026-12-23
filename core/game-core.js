@@ -745,7 +745,8 @@ function processPromptTick(state, meta = {}) {
   const srcLabel = source === 'codex' ? 'Codex' : source === 'gemini' || source === 'gemini-cli' ? 'Gemini' : '散步';
   if (wild) {
     const wsp = SPECIES_BY_ID.get(wild.speciesId);
-    parts.push(`${wild.shiny ? '✨闪光 ' : '🌿 野生 '}${wsp.zh} Lv.${wild.level} 出没`);
+    const isLeg = wsp?.rarity === 'legendary';
+    parts.push(wild.shiny ? '✨ 草丛闪耀着异色光芒！' : isLeg ? '🔮 草丛传来神秘波动！' : '🌿 草丛沙沙作响！');
   }
   parts.push(`+🪙${coinGain}`);
   if (laidEgg) {
@@ -766,7 +767,8 @@ function processPromptTick(state, meta = {}) {
   const srcEn = source === 'codex' ? 'Codex' : source === 'claude' ? 'Claude' : source === 'gemini' || source === 'gemini-cli' ? 'Gemini' : 'Walk';
   if (wild) {
     const wsp = SPECIES_BY_ID.get(wild.speciesId);
-    enParts.push(`${wild.shiny ? '✨ Shiny ' : '🌿 Wild '}${wsp.en} Lv.${wild.level} appeared`);
+    const isLeg = wsp?.rarity === 'legendary';
+    enParts.push(wild.shiny ? '✨ Sparkling tall grass!' : isLeg ? '🔮 Mystical rustling grass!' : '🌿 The tall grass rustled!');
   }
   enParts.push(`+🪙${coinGain}`);
   if (laidEgg) enParts.push(`🥚 ${laidEgg.babyEn} Egg laid`);

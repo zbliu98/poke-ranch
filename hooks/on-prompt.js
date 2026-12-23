@@ -189,10 +189,11 @@ function formatUserMarkdown(summary, state, localWebActive, lang) {
   const segs = [];
   if (summary.wild) {
     const wsp = SPECIES_BY_ID.get(summary.wild.speciesId);
+    const isLeg = wsp?.rarity === 'legendary';
     segs.push(
       isZh
-        ? `${summary.wild.shiny ? '✨ **闪光' : '🌿 野生 **'}${wsp.zh}** Lv.${summary.wild.level} 出没`
-        : `${summary.wild.shiny ? '✨ **Shiny ' : '🌿 Wild **'}${wsp.en}** Lv.${summary.wild.level} appeared`
+        ? (summary.wild.shiny ? '✨ **草丛闪耀异色光芒！**' : isLeg ? '🔮 **草丛传来神秘波动！**' : '🌿 **草丛沙沙作响！**')
+        : (summary.wild.shiny ? '✨ **Sparkling tall grass!**' : isLeg ? '🔮 **Mystical rustling grass!**' : '🌿 **The tall grass rustled!**')
     );
   }
   if (summary.coinGain) {
