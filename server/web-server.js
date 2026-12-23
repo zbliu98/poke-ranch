@@ -29,6 +29,7 @@ const MIME = {
   '.svg': 'image/svg+xml',
 };
 
+const SERVER_BOOT_ID = `${Date.now()}_${process.pid}`;
 let state = core.loadSave();
 let lastSaveSig = getSaveSig();
 const sseClients = new Set();
@@ -132,7 +133,7 @@ function sendJson(res, status, data) {
 function serveStaticFile(res, filePath) {
   if (!fs.existsSync(filePath)) { res.writeHead(404); res.end('Not Found'); return; }
   const ext = path.extname(filePath);
-  res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+  res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': 'no-store' });
   fs.createReadStream(filePath).pipe(res);
 }
 
@@ -154,7 +155,7 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'GET' && pathname === '/api/events') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
-    res.write(`event: connected\ndata: ${JSON.stringify({ ok: true, at: Date.now() })}\n\n`);
+    res.write(`event: connected\ndata: ${JSON.stringify({ ok: true, at: Date.now(), bootId: SERVER_BOOT_ID })}\n\n`);
     sseClients.add(res);
     const keepalive = setInterval(() => { try { res.write(': ping\n\n'); } catch {} }, 25000);
     req.on('close', () => { clearInterval(keepalive); sseClients.delete(res); });

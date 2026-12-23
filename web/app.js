@@ -148,9 +148,23 @@
     connectSSE();
   }
 
+  let serverBootId = null;
   function connectSSE() {
     const es = new EventSource('/api/events');
-    es.addEventListener('connected', () => { sseConnected = true; render(); });
+    es.addEventListener('connected', (ev) => {
+      try {
+        const info = JSON.parse(ev.data);
+        if (info?.bootId) {
+          if (serverBootId && serverBootId !== info.bootId) {
+            window.location.reload();
+            return;
+          }
+          serverBootId = info.bootId;
+        }
+      } catch {}
+      sseConnected = true;
+      render();
+    });
     es.addEventListener('prompt_tick', (ev) => {
       try {
         const data = JSON.parse(ev.data);
