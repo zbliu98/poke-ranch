@@ -419,6 +419,31 @@ function rpc(method, params = {}) {
     }
     assert(maxLift > 12, `jump_joy clip must lift sprite clearly off the ground, got ${maxLift}`);
 
+    // 9. Test Classic Procedural Dungeon Generation Framework (BSP, Cellular Automata, Braided Maze, Drunkard's Walk) & Maze Pickups
+    const dungeonGen = require('./core/dungeon-gen.js');
+    for (const algo of ['bsp', 'cellular', 'maze', 'drunkard']) {
+      const dg = dungeonGen.generateDungeon({ algo, seed: 4242, cols: 32, rows: 18, zoneId: 'cerulean_cave' });
+      assert.strictEqual(dg.grid.length, 18);
+      assert.strictEqual(dg.grid[0].length, 32);
+      assert(dg.reachableGrass.length >= 18, `Dungeon ${algo} must have >= 18 reachable tall grass tiles, got ${dg.reachableGrass.length}`);
+      assert(dg.pickupSpots.length >= 4, `Dungeon ${algo} must provide >= 4 treasure pickup spots`);
+      const isWalkDg = (x, y) => [0, 1, 2, 5].includes(dg.grid[y]?.[x]);
+      const toStairs = overworld.findPathAStar(isWalkDg, 32, 18, dg.spawn.x, dg.spawn.y, dg.stairs.x, dg.stairs.y, false);
+      assert(toStairs.length > 0, `Dungeon ${algo} stairs must be strictly reachable via A* from spawn`);
+    }
+
+    // Test probabilistic maze pickup spawning & collection + dungeon floor descent
+    const pkState = core.createInitialSave(4);
+    const spawned = core.spawnMapPickup(pkState, 'gold_ball');
+    assert.strictEqual(pkState.mapPickups.length, 1);
+    const colRes = core.collectMapPickup(pkState, spawned.id);
+    assert.strictEqual(colRes.ok, true, 'Collecting a spawned maze pickup must succeed');
+    assert.strictEqual(pkState.mapPickups.length, 0, 'Collected pickup must be removed from map');
+    const coinsBefore = pkState.coins;
+    const descRes = core.descendDungeonFloor(pkState, 2);
+    assert.strictEqual(descRes.ok, true);
+    assert(pkState.coins > coinsBefore, 'Descending dungeon floor must award exploration coins');
+
     console.log('ALL POKE-RANCH PLUGIN & MCP APP TESTS PASSED!');
   } finally {
     child.kill('SIGTERM');

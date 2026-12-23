@@ -63,6 +63,11 @@
       const notes = [[659.25, 0, 0.11], [659.25, 0.14, 0.11], [659.25, 0.28, 0.11], [587.33, 0.42, 0.11], [783.99, 0.56, 0.32]];
       notes.forEach(([f, d, dur]) => this.tone(f, dur, 'triangle', 0.07, d));
     },
+    itemFound() {
+      // Classic upbeat Pokémon item-found 4-note fanfare (Da-da-da-DAAA!)
+      const notes = [[523.25, 0, 0.09], [659.25, 0.10, 0.09], [783.99, 0.20, 0.09], [1046.5, 0.31, 0.34]];
+      notes.forEach(([f, d, dur]) => this.tone(f, dur, 'square', 0.058, d));
+    },
     rustle() {
       // Crisp tall-grass footstep rustle!
       this.tone(240, 0.055, 'triangle', 0.05, 0, 140);

@@ -142,6 +142,10 @@
   const ZONE_LAYOUTS = {
     viridian_forest: {
       spawn: { x: 15, y: 14 },
+      pickupSpots: [
+        { x: 15, y: 2 }, { x: 5, y: 13 }, { x: 19, y: 13 }, { x: 25, y: 11 },
+        { x: 16, y: 8 }, { x: 7, y: 13 }, { x: 3, y: 5 }, { x: 26, y: 6 },
+      ],
       rows: [
         '33333333333333333333333333333333',
         '33333333333333333333333333333333',
@@ -165,6 +169,10 @@
     },
     cerulean_cave: {
       spawn: { x: 15, y: 12 },
+      pickupSpots: [
+        { x: 3, y: 6 }, { x: 5, y: 14 }, { x: 12, y: 6 }, { x: 24, y: 5 },
+        { x: 19, y: 13 }, { x: 8, y: 11 }, { x: 22, y: 9 }, { x: 13, y: 10 },
+      ],
       rows: [
         '33333333333333333333333333333333',
         '33333333333333333333333333333333',
@@ -188,6 +196,10 @@
     },
     victory_road: {
       spawn: { x: 15, y: 13 },
+      pickupSpots: [
+        { x: 17, y: 5 }, { x: 5, y: 5 }, { x: 22, y: 5 }, { x: 6, y: 10 },
+        { x: 25, y: 9 }, { x: 20, y: 12 }, { x: 16, y: 10 }, { x: 4, y: 3 },
+      ],
       rows: [
         '33333333333333333333333333333333',
         '33333333333333333333333333333333',
@@ -211,6 +223,10 @@
     },
     paldea_crater: {
       spawn: { x: 15, y: 13 },
+      pickupSpots: [
+        { x: 5, y: 13 }, { x: 13, y: 8 }, { x: 9, y: 6 }, { x: 23, y: 6 },
+        { x: 20, y: 10 }, { x: 7, y: 14 }, { x: 25, y: 9 }, { x: 15, y: 4 },
+      ],
       rows: [
         '33333333333333333333333333333333',
         '33333333333333333333333333333333',
@@ -262,9 +278,238 @@
       }
     }
 
-    const out = { grid, theme, spawn, reachableGrass, cols: MAP_COLS, rows: MAP_ROWS };
+    const pickupSpots = (layout.pickupSpots || []).filter((p) => visited.has(`${p.x},${p.y}`));
+    const out = { grid, theme, spawn, reachableGrass, pickupSpots, cols: MAP_COLS, rows: MAP_ROWS, mode: 'route' };
     mapCache.set(zoneId, out);
     return out;
+  }
+
+  // 16-bit Auto-Tiled Palettes for Mystery Dungeon Mode (themed per Zone!)
+  const DUNGEON_PALETTES = {
+    viridian_forest: {
+      wallTop: '#164e31', wallFace: '#0f3622', wallRim: '#2e7d4b',
+      floorA: '#3d6b47', floorB: '#35603e', path: '#b89a66', pathEdge: '#8a6f42',
+      grassBase: '#1b5e35', grassMid: '#22c55e', grassTip: '#86efac',
+      accent: '#fde047',
+    },
+    cerulean_cave: {
+      wallTop: '#1b2c46', wallFace: '#0f1b2e', wallRim: '#365882',
+      floorA: '#334d6e', floorB: '#2b4260', path: '#5c7596', pathEdge: '#435a78',
+      grassBase: '#0e4c68', grassMid: '#06b6d4', grassTip: '#a5f3fc',
+      accent: '#38bdf8',
+    },
+    victory_road: {
+      wallTop: '#5c2817', wallFace: '#3d190e', wallRim: '#8f4629',
+      floorA: '#945b38', floorB: '#854f2f', path: '#cfa16d', pathEdge: '#a17546',
+      grassBase: '#78350f', grassMid: '#d97706', grassTip: '#fde68a',
+      accent: '#fb923c',
+    },
+    paldea_crater: {
+      wallTop: '#241e52', wallFace: '#151036', wallRim: '#4b3f96',
+      floorA: '#302c63', floorB: '#272354', path: '#7c84ad', pathEdge: '#58608a',
+      grassBase: '#134e4a', grassMid: '#10b981', grassTip: '#a7f3d0',
+      accent: '#c084fc',
+    },
+  };
+
+  function renderDungeonTilemap(ctx, mapData, cw, ch, tSec, explored, px, py) {
+    const pal = DUNGEON_PALETTES[mapData.zoneId] || DUNGEON_PALETTES.viridian_forest;
+    const cols = mapData.cols;
+    const rows = mapData.rows;
+    const ts = cw / cols;
+
+    ctx.fillStyle = pal.wallFace;
+    ctx.fillRect(0, 0, cw, ch);
+
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < cols; x++) {
+        const t = mapData.grid[y][x];
+        const rx = Math.floor(x * ts);
+        const ry = Math.floor(y * ts);
+        const rw = Math.ceil(ts) + 0.5;
+        const rh = Math.ceil(ts) + 0.5;
+
+        if (t === 3) {
+          // 2.5D Auto-Tiled Wall: elevated cap + visible south cliff face when floor lies below!
+          const southOpen = y + 1 < rows && mapData.grid[y + 1][x] !== 3;
+          ctx.fillStyle = pal.wallTop;
+          ctx.fillRect(rx, ry, rw, rh);
+          if (southOpen) {
+            ctx.fillStyle = pal.wallFace;
+            ctx.fillRect(rx, ry + ts * 0.62, rw, ts * 0.42);
+            ctx.fillStyle = pal.wallRim;
+            ctx.fillRect(rx, ry + ts * 0.54, rw, Math.max(2, ts * 0.12));
+          } else if ((x + y) % 3 === 0) {
+            ctx.fillStyle = 'rgba(255,255,255,0.04)';
+            ctx.fillRect(rx + 2, ry + 2, ts - 4, ts - 4);
+          }
+          // Subtle stone brick seams
+          if ((x * 7 + y * 13) % 5 === 0) {
+            ctx.fillStyle = 'rgba(0,0,0,0.16)';
+            ctx.fillRect(rx + 3, ry + 4, ts * 0.4, 2);
+          }
+          continue;
+        }
+
+        // Floor / Path / Tall Grass / Stairs
+        if (t === 0) {
+          ctx.fillStyle = pal.path;
+          ctx.fillRect(rx, ry, rw, rh);
+          ctx.fillStyle = pal.pathEdge;
+          if ((x + y) % 2 === 0) ctx.fillRect(rx + 2, ry + 2, ts - 4, 1.5);
+        } else {
+          ctx.fillStyle = (x + y) % 2 === 0 ? pal.floorA : pal.floorB;
+          ctx.fillRect(rx, ry, rw, rh);
+        }
+
+        // Soft top drop shadow cast by north wall onto floor!
+        if (y > 0 && mapData.grid[y - 1][x] === 3) {
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+          ctx.fillRect(rx, ry, rw, ts * 0.28);
+        }
+
+        // Swaying 16-bit Tall Grass Tuft
+        if (t === 2) {
+          const sway = Math.sin(tSec * 2.6 + x * 0.8 + y) * 1.2;
+          ctx.fillStyle = pal.grassBase;
+          ctx.fillRect(rx + 1, ry + ts * 0.35, ts - 2, ts * 0.62);
+          ctx.fillStyle = pal.grassMid;
+          ctx.beginPath();
+          ctx.moveTo(rx + 2, ry + ts - 2);
+          ctx.lineTo(rx + ts * 0.28 + sway, ry + ts * 0.22);
+          ctx.lineTo(rx + ts * 0.5, ry + ts - 2);
+          ctx.lineTo(rx + ts * 0.72 + sway, ry + ts * 0.18);
+          ctx.lineTo(rx + ts - 2, ry + ts - 2);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = pal.grassTip;
+          ctx.fillRect(rx + ts * 0.26 + sway, ry + ts * 0.26, 2, 3);
+          ctx.fillRect(rx + ts * 0.70 + sway, ry + ts * 0.22, 2, 3);
+        }
+
+        // Glowing Floor Exit Stairs (Mystery Dungeon B1F -> B2F!)
+        if (t === 5) {
+          const pulse = 0.65 + 0.35 * Math.sin(tSec * 5);
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(rx + 1, ry + 1, ts - 2, ts - 2);
+          for (let s = 0; s < 4; s++) {
+            ctx.fillStyle = s % 2 === 0 ? '#94a3b8' : '#cbd5e1';
+            ctx.fillRect(rx + 2 + s * 1.5, ry + 2 + s * (ts * 0.21), ts - 4 - s * 3, Math.max(2, ts * 0.16));
+          }
+          ctx.strokeStyle = `rgba(254, 240, 138, ${pulse.toFixed(2)})`;
+          ctx.lineWidth = 2;
+          ctx.strokeRect(rx + 1, ry + 1, ts - 2, ts - 2);
+        }
+      }
+    }
+
+    // Soft Pokémon Mystery Dungeon exploration shading + warm lantern glow around Trainer!
+    if (explored) {
+      for (let y = 0; y < rows; y++) {
+        for (let x = 0; x < cols; x++) {
+          const d = Math.hypot(x - px, y - py);
+          if (d <= 5.2) continue;
+          const seen = explored.has(`${x},${y}`);
+          ctx.fillStyle = seen ? 'rgba(8, 14, 24, 0.14)' : 'rgba(7, 11, 20, 0.44)';
+          ctx.fillRect(Math.floor(x * ts), Math.floor(y * ts), Math.ceil(ts) + 0.5, Math.ceil(ts) + 0.5);
+        }
+      }
+      const lx = (px + 0.5) * ts;
+      const ly = (py + 0.5) * ts;
+      const lantern = ctx.createRadialGradient(lx, ly, ts * 0.4, lx, ly, ts * 5.2);
+      lantern.addColorStop(0, 'rgba(254, 240, 138, 0.14)');
+      lantern.addColorStop(1, 'rgba(254, 240, 138, 0)');
+      ctx.fillStyle = lantern;
+      ctx.beginPath();
+      ctx.arc(lx, ly, ts * 5.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Pixel-art Overworld Maze Collectibles (GBA/DS Ground Poké Ball, Rare Gold Ball, Hidden Dowsing Sparkle!)
+  function drawMapPickup(ctx, kind, cx, cy, ts, tSec) {
+    ctx.save();
+    if (kind === 'hidden_sparkle') {
+      const pulse = 0.55 + 0.45 * Math.sin(tSec * 6.5 + cx);
+      const r = ts * (0.34 + pulse * 0.16);
+      const grad = ctx.createRadialGradient(cx, cy, 1, cx, cy, ts * 0.75);
+      grad.addColorStop(0, `rgba(125, 211, 252, ${(0.55 * pulse).toFixed(2)})`);
+      grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, ts * 0.75, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 4-point shimmering hidden item star!
+      ctx.translate(cx, cy);
+      ctx.rotate(Math.sin(tSec * 2.5 + cx) * 0.25);
+      ctx.fillStyle = '#fef08a';
+      ctx.strokeStyle = '#0284c7';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(0, -r); ctx.lineTo(r * 0.26, -r * 0.26);
+      ctx.lineTo(r, 0); ctx.lineTo(r * 0.26, r * 0.26);
+      ctx.lineTo(0, r); ctx.lineTo(-r * 0.26, r * 0.26);
+      ctx.lineTo(-r, 0); ctx.lineTo(-r * 0.26, -r * 0.26);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
+    const isGold = kind === 'gold_ball';
+    const bob = Math.sin(tSec * 4.5 + cx) * 1.6;
+    const rad = Math.max(6.2, ts * 0.36);
+
+    // Subtle ground shadow + aura for Gold Ball
+    if (isGold) {
+      const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, ts * 0.92);
+      grad.addColorStop(0, 'rgba(254, 240, 138, 0.72)');
+      grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, ts * 0.92, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(10, 18, 16, 0.45)';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + rad * 0.85, rad * 0.85, rad * 0.32, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const by = cy - 1 + bob;
+    // Lower white half
+    ctx.fillStyle = '#f8fafc';
+    ctx.strokeStyle = '#18202c';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(cx, by, rad, 0, Math.PI * 2);
+    ctx.fill();
+    // Upper red or gold half
+    ctx.fillStyle = isGold ? '#f59e0b' : '#ef4444';
+    ctx.beginPath();
+    ctx.arc(cx, by, rad, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+    // Outer outline & equator band
+    ctx.beginPath();
+    ctx.arc(cx, by, rad, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx - rad, by);
+    ctx.lineTo(cx + rad, by);
+    ctx.stroke();
+    // Center button
+    ctx.fillStyle = isGold ? '#fef08a' : '#ffffff';
+    ctx.beginPath();
+    ctx.arc(cx, by, rad * 0.32, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Highlight sheen dot
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.beginPath();
+    ctx.arc(cx - rad * 0.36, by - rad * 0.38, rad * 0.16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 
   // Crisp outlined GBA FireRed / DS HeartGold style pixel-art Red-Cap Trainer
@@ -359,9 +604,13 @@
     }
   }
 
-  // === 4. Walkable 2D Tall-Grass Overworld Controller ===
+  // === 4. Walkable 2D Overworld & Mystery Dungeon Controller ===
   const ow = {
+    mapKey: null,
     zoneId: null,
+    mode: 'route',
+    dungeonData: null,
+    explored: new Set(),
     tx: 15,
     ty: 14,
     px: 15,
@@ -374,7 +623,11 @@
     stepProg: 0,
     stride: 0,
     wildSpots: new Map(), // wildId -> { x, y }
+    pickupSpots: new Map(), // pickupId -> { x, y }
+    collectingIds: new Set(),
     leaves: [],
+    sparks: [],
+    floaters: [], // { x, y, text, color, life }
     blockedPing: null, // { x, y, life } visual bump cue when clicking impassable terrain
     alertSpot: null,
     alertTimer: 0,
@@ -382,6 +635,20 @@
     rafId: 0,
     cleanupKey: null,
   };
+
+  function revealAround(cx, cy, cols, rows, radius = 5) {
+    for (let dy = -radius; dy <= radius; dy++) {
+      for (let dx = -radius; dx <= radius; dx++) {
+        if (dx * dx + dy * dy <= radius * radius) {
+          const nx = cx + dx;
+          const ny = cy + dy;
+          if (nx >= 0 && ny >= 0 && nx < cols && ny < rows) {
+            ow.explored.add(`${nx},${ny}`);
+          }
+        }
+      }
+    }
+  }
 
   function syncWildSpots(mapData, wildQueue) {
     const aliveIds = new Set((wildQueue || []).map((w) => w.id));
@@ -394,7 +661,6 @@
       else ow.wildSpots.delete(id);
     }
 
-    // Spread encounters across the 3 distinct tall-grass clearings (left / center / right)
     const candidates = mapData.reachableGrass.filter((c) => !(c.x === ow.tx && c.y === ow.ty));
     for (const w of wildQueue || []) {
       if (ow.wildSpots.has(w.id)) continue;
@@ -421,17 +687,90 @@
     }
   }
 
-  function mountWalkableGrass(canvas, { zoneId, wildQueue, assetBase = '/assets', sfx, onEncounter, onStepGrass }) {
+  function syncPickupSpots(mapData, mapPickups) {
+    const aliveIds = new Set((mapPickups || []).map((p) => p.id));
+    for (const k of Array.from(ow.pickupSpots.keys())) {
+      if (!aliveIds.has(k)) ow.pickupSpots.delete(k);
+    }
+    for (const k of Array.from(ow.collectingIds)) {
+      if (!aliveIds.has(k)) ow.collectingIds.delete(k);
+    }
+
+    const occupied = new Set();
+    for (const pos of ow.wildSpots.values()) occupied.add(`${pos.x},${pos.y}`);
+    for (const [id, pos] of ow.pickupSpots.entries()) {
+      const t = mapData.grid[pos.y]?.[pos.x];
+      if ((t === 0 || t === 1 || t === 2) && !occupied.has(`${pos.x},${pos.y}`)) {
+        occupied.add(`${pos.x},${pos.y}`);
+      } else {
+        ow.pickupSpots.delete(id);
+      }
+    }
+
+    const spots = (mapData.pickupSpots || []).filter((c) => !(c.x === ow.tx && c.y === ow.ty));
+    for (const pk of mapPickups || []) {
+      if (ow.pickupSpots.has(pk.id)) continue;
+      let hash = 0;
+      for (let i = 0; i < pk.id.length; i++) hash = ((hash << 5) - hash + pk.id.charCodeAt(i)) | 0;
+      const startIdx = Math.abs(hash) % Math.max(1, spots.length);
+      let picked = null;
+      for (let step = 0; step < spots.length; step++) {
+        const c = spots[(startIdx + step * 3) % spots.length];
+        const ck = `${c.x},${c.y}`;
+        if (!occupied.has(ck)) {
+          picked = c;
+          occupied.add(ck);
+          break;
+        }
+      }
+      if (picked) ow.pickupSpots.set(pk.id, { x: picked.x, y: picked.y });
+    }
+  }
+
+  function mountWalkableGrass(canvas, {
+    zoneId,
+    wildQueue,
+    mapPickups = [],
+    mode = 'route',
+    dungeonAlgo = 'auto',
+    dungeonFloor = 1,
+    dungeonSeed = 101,
+    assetBase = '/assets',
+    sfx,
+    onEncounter,
+    onCollectPickup,
+    onDescendStairs,
+    onStepGrass,
+  }) {
     if (!canvas) return () => {};
     if (ow.rafId) cancelAnimationFrame(ow.rafId);
     if (ow.cleanupKey) ow.cleanupKey();
 
-    const mapData = generateZoneMap(zoneId);
-    const bgAsset = loadMapImage(zoneId, assetBase);
+    const DG = (typeof global !== 'undefined' && global.RanchDungeonGen)
+      || (typeof require === 'function' ? (() => { try { return require('./dungeon-gen.js'); } catch { return null; } })() : null);
+
+    const mapKey = mode === 'dungeon'
+      ? `dungeon:${zoneId}:${dungeonAlgo}:${dungeonFloor}:${dungeonSeed}`
+      : `route:${zoneId}`;
+
+    let mapData;
+    if (mode === 'dungeon' && DG) {
+      if (ow.mapKey === mapKey && ow.dungeonData) {
+        mapData = ow.dungeonData;
+      } else {
+        const dg = DG.generateDungeon({ algo: dungeonAlgo, seed: dungeonSeed, cols: MAP_COLS, rows: MAP_ROWS, zoneId });
+        mapData = { ...dg, theme: ZONE_THEMES[zoneId] || ZONE_THEMES.viridian_forest, mode: 'dungeon' };
+        ow.dungeonData = mapData;
+      }
+    } else {
+      mapData = generateZoneMap(zoneId);
+    }
+
+    const bgAsset = mode === 'route' ? loadMapImage(zoneId, assetBase) : null;
 
     const isWalkable = (x, y) => {
       const t = mapData.grid[y]?.[x];
-      return t === 0 || t === 1 || t === 2;
+      return t === 0 || t === 1 || t === 2 || t === 5;
     };
     const tileCost = (x, y, gx, gy) => {
       if (x === gx && y === gy) return 0.9;
@@ -441,8 +780,10 @@
       return 1.0;
     };
 
-    if (ow.zoneId !== zoneId || !isWalkable(ow.tx, ow.ty)) {
+    if (ow.mapKey !== mapKey || !isWalkable(ow.tx, ow.ty)) {
+      ow.mapKey = mapKey;
       ow.zoneId = zoneId;
+      ow.mode = mode;
       ow.tx = mapData.spawn.x;
       ow.ty = mapData.spawn.y;
       ow.px = ow.tx;
@@ -451,12 +792,17 @@
       ow.path = [];
       ow.moving = false;
       ow.wildSpots.clear();
+      ow.pickupSpots.clear();
+      ow.collectingIds.clear();
+      ow.explored = new Set();
       ow.busyEncounter = false;
       ow.alertSpot = null;
+      if (mode === 'dungeon') revealAround(ow.tx, ow.ty, mapData.cols, mapData.rows, 5);
     }
     ow.busyEncounter = false;
     ow.alertSpot = null;
     syncWildSpots(mapData, wildQueue);
+    syncPickupSpots(mapData, mapPickups);
 
     const ctx = canvas.getContext('2d');
 
@@ -470,6 +816,62 @@
           color: i % 2 ? mapData.theme.grassLight : mapData.theme.grassMid,
         });
       }
+    }
+
+    function spawnPickupBurst(tx, ty, color = '#fde047') {
+      for (let i = 0; i < 12; i++) {
+        const ang = (i / 12) * Math.PI * 2 + Math.random() * 0.3;
+        const spd = 0.06 + Math.random() * 0.11;
+        ow.sparks.push({
+          x: tx + 0.5, y: ty + 0.4,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 0.04,
+          life: 1,
+          color: i % 2 ? '#ffffff' : color,
+        });
+      }
+    }
+
+    function pushFloater(tx, ty, text, color = '#fef08a') {
+      ow.floaters.push({ x: tx + 0.5, y: ty - 0.3, text, color, life: 1 });
+    }
+
+    function checkPickupAt(tx, ty) {
+      for (const pk of mapPickups || []) {
+        if (ow.collectingIds.has(pk.id)) continue;
+        const pos = ow.pickupSpots.get(pk.id);
+        if (pos && pos.x === tx && pos.y === ty) {
+          ow.collectingIds.add(pk.id);
+          ow.pickupSpots.delete(pk.id);
+          ow.path = [];
+          if (sfx?.itemFound) sfx.itemFound();
+          spawnPickupBurst(tx, ty, pk.kind === 'gold_ball' ? '#fbbf24' : pk.kind === 'hidden_sparkle' ? '#38bdf8' : '#f87171');
+          if (onCollectPickup) {
+            Promise.resolve(onCollectPickup(pk)).then((res) => {
+              const label = res?.popText || (pk.kind === 'gold_ball' ? '💛 稀有宝物!' : '🎁 道具入手!');
+              pushFloater(tx, ty, label, pk.kind === 'gold_ball' ? '#fde047' : '#ffffff');
+            }).catch(() => {});
+          }
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function checkStairsAt(tx, ty) {
+      if (mode === 'dungeon' && mapData.stairs && mapData.stairs.x === tx && mapData.stairs.y === ty) {
+        ow.path = [];
+        ow.busyEncounter = true;
+        if (sfx?.victory) sfx.victory();
+        spawnPickupBurst(tx, ty, '#38bdf8');
+        pushFloater(tx, ty, `🪜 B${dungeonFloor + 1}F!`, '#7dd3fc');
+        setTimeout(() => {
+          ow.busyEncounter = false;
+          if (onDescendStairs) onDescendStairs(dungeonFloor + 1);
+        }, 380);
+        return true;
+      }
+      return false;
     }
 
     function checkWildAt(tx, ty) {
@@ -512,7 +914,6 @@
     function walkToTile(gx, gy) {
       if (ow.busyEncounter) return;
       if (!isWalkable(gx, gy)) {
-        // Show crisp blocked-terrain feedback so players see trees/cliffs/ponds block movement!
         ow.blockedPing = { x: gx, y: gy, life: 1 };
         if (sfx?.back) sfx.back();
         return;
@@ -520,7 +921,7 @@
       const startX = ow.moving && ow.stepTo ? ow.stepTo.x : ow.tx;
       const startY = ow.moving && ow.stepTo ? ow.stepTo.y : ow.ty;
       if (gx === startX && gy === startY) {
-        checkWildAt(gx, gy);
+        if (!checkPickupAt(gx, gy) && !checkStairsAt(gx, gy)) checkWildAt(gx, gy);
         return;
       }
       const p = findPathAStar(isWalkable, mapData.cols, mapData.rows, startX, startY, gx, gy, false, tileCost);
@@ -532,7 +933,15 @@
       const rect = canvas.getBoundingClientRect();
       const fx = ((e.clientX - rect.left) / rect.width) * mapData.cols;
       const fy = ((e.clientY - rect.top) / rect.height) * mapData.rows;
-      // Forgiving click hit-target on rustling "!" encounter markers (including their floating bubble!)
+      // Forgiving click hit-target on maze item pickups!
+      for (const pk of mapPickups || []) {
+        const pos = ow.pickupSpots.get(pk.id);
+        if (pos && Math.hypot(fx - (pos.x + 0.5), fy - (pos.y + 0.45)) <= 1.25) {
+          walkToTile(pos.x, pos.y);
+          return;
+        }
+      }
+      // Forgiving click hit-target on rustling "!" encounter markers
       for (const w of wildQueue || []) {
         const pos = ow.wildSpots.get(w.id);
         if (pos && Math.hypot(fx - (pos.x + 0.5), fy - (pos.y + 0.1)) <= 1.35) {
@@ -568,6 +977,13 @@
       const pos = ow.wildSpots.get(wildId);
       if (pos) walkToTile(pos.x, pos.y);
     };
+    canvas._owWalkToPickup = (pickupId) => {
+      const pos = ow.pickupSpots.get(pickupId);
+      if (pos) walkToTile(pos.x, pos.y);
+    };
+    canvas._owWalkToStairs = () => {
+      if (mapData.stairs) walkToTile(mapData.stairs.x, mapData.stairs.y);
+    };
 
     const cleanup = () => {
       if (ow.rafId) cancelAnimationFrame(ow.rafId);
@@ -587,7 +1003,9 @@
           ow.px = ow.tx;
           ow.py = ow.ty;
           ow.moving = false;
-          if (!checkWildAt(ow.tx, ow.ty) && ow.path.length > 0) {
+          if (mode === 'dungeon') revealAround(ow.tx, ow.ty, mapData.cols, mapData.rows, 5);
+          const hitSpecial = checkPickupAt(ow.tx, ow.ty) || checkStairsAt(ow.tx, ow.ty) || checkWildAt(ow.tx, ow.ty);
+          if (!hitSpecial && ow.path.length > 0) {
             const nxt = ow.path.shift();
             tryStartStep(nxt.x - ow.tx, nxt.y - ow.ty);
           }
@@ -623,26 +1041,29 @@
       const th = mapData.theme;
       const tSec = now * 0.001;
 
-      // 1. Render authentic 16-bit Pixel-Art Route Map Background!
-      if (bgAsset.ready && bgAsset.img) {
-        ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(bgAsset.img, 0, 0, cw, ch);
+      // 1. Render either 16-bit Pixel-Art Route Map OR Auto-Tiled Mystery Dungeon!
+      if (mode === 'dungeon') {
+        renderDungeonTilemap(ctx, mapData, cw, ch, tSec, ow.explored, ow.px, ow.py);
       } else {
-        ctx.fillStyle = th.fallbackBg;
-        ctx.fillRect(0, 0, cw, ch);
+        if (bgAsset && bgAsset.ready && bgAsset.img) {
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(bgAsset.img, 0, 0, cw, ch);
+        } else {
+          ctx.fillStyle = th.fallbackBg;
+          ctx.fillRect(0, 0, cw, ch);
+        }
+        // Subtle animated sunlight / water glints over lower-right pond
+        const pg = th.pondGlint || { x: 22.8, y: 13.4 };
+        ctx.save();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+        for (let i = 0; i < 3; i++) {
+          const wx = (pg.x + i * 1.4 + Math.sin(tSec * 2 + i) * 0.25) * ts;
+          const wy = (pg.y + (i % 2) * 0.9) * ts;
+          ctx.globalAlpha = 0.25 + Math.abs(Math.sin(tSec * 3 + i * 1.7)) * 0.5;
+          ctx.fillRect(wx, wy, 5, 2);
+        }
+        ctx.restore();
       }
-
-      // 2. Subtle animated sunlight / water glints over lower-right pond
-      const pg = th.pondGlint || { x: 22.8, y: 13.4 };
-      ctx.save();
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
-      for (let i = 0; i < 3; i++) {
-        const wx = (pg.x + i * 1.4 + Math.sin(tSec * 2 + i) * 0.25) * ts;
-        const wy = (pg.y + (i % 2) * 0.9) * ts;
-        ctx.globalAlpha = 0.25 + Math.abs(Math.sin(tSec * 3 + i * 1.7)) * 0.5;
-        ctx.fillRect(wx, wy, 5, 2);
-      }
-      ctx.restore();
 
       // 3. Blocked-terrain bump feedback ping (no visible A* trail line on map!)
       if (ow.blockedPing) {
@@ -665,6 +1086,13 @@
           ctx.stroke();
           ctx.restore();
         }
+      }
+
+      // 3b. Draw Overworld Maze Collectibles (Ground Poké Balls, Rare Gold Balls & Hidden Dowsing Sparkles!)
+      for (const pk of mapPickups || []) {
+        const pos = ow.pickupSpots.get(pk.id);
+        if (!pos) continue;
+        drawMapPickup(ctx, pk.kind, (pos.x + 0.5) * ts, (pos.y + 0.52) * ts, ts, tSec);
       }
 
       // 4. Draw Rustling Tall-Grass Encounter Spots (spoiler-free, seamlessly layered onto the 16-bit map!)
@@ -755,6 +1183,44 @@
         ctx.beginPath();
         ctx.ellipse(lf.x * ts, lf.y * ts, 4, 2.2, lf.life * 5, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
+      }
+
+      // 8. Golden star burst sparks on item pickup / dungeon stairs
+      for (let i = ow.sparks.length - 1; i >= 0; i--) {
+        const sp = ow.sparks[i];
+        sp.x += sp.vx;
+        sp.y += sp.vy;
+        sp.vy += 0.005;
+        sp.life -= 0.036;
+        if (sp.life <= 0) { ow.sparks.splice(i, 1); continue; }
+        ctx.save();
+        ctx.globalAlpha = sp.life;
+        ctx.fillStyle = sp.color;
+        ctx.beginPath();
+        ctx.arc(sp.x * ts, sp.y * ts, 3.2 * sp.life + 1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 9. Floating item pickup reward popups ("🍬 神奇糖果 ×1!", "+🪙180 闪亮金珠!")
+      for (let i = ow.floaters.length - 1; i >= 0; i--) {
+        const fl = ow.floaters[i];
+        fl.y -= 0.022;
+        fl.life -= 0.015;
+        if (fl.life <= 0) { ow.floaters.splice(i, 1); continue; }
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, fl.life * 1.6);
+        const fx = Math.max(56, Math.min(cw - 56, fl.x * ts));
+        const fy = Math.max(18, fl.y * ts);
+        ctx.font = '900 12px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 3.5;
+        ctx.strokeText(fl.text, fx, fy);
+        ctx.fillStyle = fl.color;
+        ctx.fillText(fl.text, fx, fy);
         ctx.restore();
       }
 

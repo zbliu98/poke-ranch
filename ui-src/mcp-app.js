@@ -8,6 +8,7 @@ import {
 import i18n from '../core/i18n.js';
 import '../core/vfx-particles.js';
 import '../core/sprite-anim.js';
+import '../core/dungeon-gen.js';
 import overworld from '../core/overworld-map.js';
 import animStage from '../core/anim-stage.js';
 
@@ -32,6 +33,10 @@ let state = null;
 let catalog = null;
 let hostLocale = typeof navigator !== 'undefined' ? navigator.language : 'en';
 let activeTab = 'wild';
+let mapMode = 'route';
+let dungeonAlgo = 'auto';
+let dungeonFloor = 1;
+let dungeonSeed = 104729;
 let lastToast = '';
 let flashTicker = false;
 let modal = null;
@@ -249,6 +254,37 @@ function renderWildTab() {
     </span>`;
   }).join('');
 
+  const mapPickups = state.mapPickups || [];
+  const pickupPills = mapPickups.map((pk) => {
+    const cls = pk.kind === 'gold_ball' ? 'pickup-gold' : pk.kind === 'hidden_sparkle' ? 'pickup-sparkle' : 'pickup-ball';
+    const label = pk.kind === 'gold_ball'
+      ? (isZh() ? '💛 金色道具球' : '💛 Golden Ball')
+      : pk.kind === 'hidden_sparkle'
+        ? (isZh() ? '✨ 隐藏闪光' : '✨ Hidden Glint')
+        : (isZh() ? '🔴 道具球' : '🔴 Item Ball');
+    return `<span class="ow-spot-chip ${cls}">
+      <button class="ow-spot-go" data-walk-pickup="${pk.id}">${label}</button>
+    </span>`;
+  }).join('');
+  const stairsPill = mapMode === 'dungeon'
+    ? `<span class="ow-spot-chip pickup-stairs"><button class="ow-spot-go" data-walk-stairs="1">🪜 B${dungeonFloor + 1}F</button></span>`
+    : '';
+  const allPills = `${pickupPills}${spotPills}${stairsPill}`;
+  const dgAlgos = [
+    ['auto', isZh() ? '自动' : 'Auto'],
+    ['bsp', '🏛️ BSP'],
+    ['cellular', isZh() ? '🪨 洞窟' : '🪨 Cave'],
+    ['maze', isZh() ? '🌀 迷宫' : '🌀 Maze'],
+    ['drunkard', isZh() ? '🌿 秘境' : '🌿 Wilds'],
+  ];
+  const dungeonBar = mapMode === 'dungeon'
+    ? `<div class="dg-toolbar">
+        <span class="dg-floor-pill">🌀 B${dungeonFloor}F</span>
+        <div class="dg-algo-row">${dgAlgos.map(([id, lbl]) => `<button class="dg-algo-btn" data-dg-algo="${id}" aria-pressed="${dungeonAlgo === id}">${lbl}</button>`).join('')}</div>
+        <button class="dg-algo-btn dg-reroll" data-dg-reroll="1">🎲</button>
+      </div>`
+    : '';
+
   const leadFooter = lead
     ? `<div class="grass-lead-bar">
         <div class="grass-lead-info">
@@ -268,11 +304,15 @@ function renderWildTab() {
   let html = `<div class="section-card">
     <div class="sec-title">
       <span>${L('wildTitle')}</span>
-      <span class="rarity-tag">${zone.icon} ${esc(zoneName(zone))}</span>
+      <div class="ow-mode-switch">
+        <button class="ow-mode-btn" data-map-mode="route" aria-pressed="${mapMode === 'route'}">🗺️ ${isZh() ? '路线' : 'Route'}</button>
+        <button class="ow-mode-btn" data-map-mode="dungeon" aria-pressed="${mapMode === 'dungeon'}">🌀 ${isZh() ? '迷宫' : 'Dungeon'}</button>
+      </div>
     </div>
+    ${dungeonBar}
     <div class="ow-map-wrap">
       <canvas id="ow-grass-canvas" class="ow-canvas"></canvas>
-      ${state.wildQueue.length === 0 ? `<div class="ow-calm-banner"><span>🌿 ${isZh() ? '草丛静悄悄… 提个问题就会出现沙沙草丛！' : 'Tall grass is calm… Send a prompt to stir wild grass!'}</span><button class="act-btn gold" style="min-height:24px;font-size:10.5px" data-act="simulate-prompt">${L('simShort')}</button></div>` : ''}
+      ${mapMode === 'route' && state.wildQueue.length === 0 && mapPickups.length === 0 ? `<div class="ow-calm-banner"><span>🌿 ${isZh() ? '草丛静悄悄… 提个问题就会刷新草丛与道具球！' : 'Map is calm… Send a prompt to spawn grass & Item Balls!'}</span><button class="act-btn gold" style="min-height:24px;font-size:10.5px" data-act="simulate-prompt">${L('simShort')}</button></div>` : ''}
     </div>
     <div class="ow-controls-bar">
       <div class="ow-dpad" aria-label="D-pad">
@@ -282,8 +322,8 @@ function renderWildTab() {
         <button class="dpad-btn right" data-dpad="1,0">▶</button>
       </div>
       <div class="ow-controls-right">
-        <div class="ow-hint-line">${isZh() ? '🎮 <b>WASD/方向键</b> 走动，或 <b>点击地图/草丛</b> 自动寻路！' : '🎮 <b>WASD/Arrows</b> or <b>click any spot</b> to auto-pathfind!'}</div>
-        ${spotPills ? `<div class="ow-spot-pills">${spotPills}</div>` : ''}
+        <div class="ow-hint-line">${isZh() ? '🎮 <b>WASD/方向键</b> 捡道具与踩草丛，或 <b>点击地图</b> 自动寻路！' : '🎮 <b>WASD/Arrows</b> or <b>click any spot</b> to explore!'}</div>
+        ${allPills ? `<div class="ow-spot-pills">${allPills}</div>` : ''}
       </div>
     </div>
     ${leadFooter}
@@ -516,9 +556,24 @@ function render() {
     overworld.mountWalkableGrass(owCanvas, {
       zoneId: state.zoneId,
       wildQueue: state.wildQueue,
-      assetBase: 'https://raw.githubusercontent.com/zbliu98/poke-ranch/main/assets',
+      mapPickups: state.mapPickups || [],
+      mode: mapMode,
+      dungeonAlgo,
+      dungeonFloor,
+      dungeonSeed,
+      assetBase: ASSET_BASE,
       sfx: animStage?.Sfx,
       onEncounter: (wild) => launchEncounterBattle(wild, true),
+      onCollectPickup: async (pk) => {
+        const res = await callAction({ type: 'collect_pickup', pickupId: pk.id });
+        return { popText: res?.reward ? (isZh() ? res.reward.popZh : res.reward.popEn) : '' };
+      },
+      onDescendStairs: async (nextFloor) => {
+        dungeonFloor = nextFloor;
+        dungeonSeed = (dungeonSeed * 1664525 + 1013904223) >>> 0;
+        await callAction({ type: 'descend_dungeon', floor: nextFloor });
+        render();
+      },
     });
   }
 }
@@ -580,6 +635,19 @@ appEl.addEventListener('click', (e) => {
   if (d.act === 'simulate-prompt') return callAction({ type: 'simulate_prompt' });
   if (d.starter) return callAction({ type: 'choose_starter', speciesId: Number(d.starter) });
   if (d.zone) return callAction({ type: 'set_zone', zoneId: d.zone });
+  if (d.mapMode) { mapMode = d.mapMode; render(); return; }
+  if (d.dgAlgo) { dungeonAlgo = d.dgAlgo; dungeonSeed = (dungeonSeed * 1664525 + 1013904223) >>> 0; render(); return; }
+  if (d.dgReroll) { dungeonSeed = ((Date.now() ^ (dungeonSeed * 31)) >>> 0); render(); return; }
+  if (d.walkPickup) {
+    const cv = appEl.querySelector('#ow-grass-canvas');
+    if (cv && typeof cv._owWalkToPickup === 'function') { cv._owWalkToPickup(d.walkPickup); return; }
+    return callAction({ type: 'collect_pickup', pickupId: d.walkPickup });
+  }
+  if (d.walkStairs) {
+    const cv = appEl.querySelector('#ow-grass-canvas');
+    if (cv && typeof cv._owWalkToStairs === 'function') cv._owWalkToStairs();
+    return;
+  }
   if (d.dpad) {
     const [dx, dy] = d.dpad.split(',').map(Number);
     const cv = appEl.querySelector('#ow-grass-canvas');

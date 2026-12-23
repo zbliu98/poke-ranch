@@ -120,6 +120,7 @@ function createInitialSave(starterId = 4) {
     party: [starter],
     box: [],
     wildQueue: [],
+    mapPickups: [],
     eggs: [],
     daycare: {
       slots: [null, null], // [uidA, uidB]
@@ -442,6 +443,7 @@ function loadSave(customPath = SAVE_PATH) {
       if (raw && raw.version === 1 && Array.isArray(raw.party)) {
         for (const p of raw.party) { ensurePokemonMoves(p); ensurePokemonHp(p); }
         if (Array.isArray(raw.box)) for (const p of raw.box) { ensurePokemonMoves(p); ensurePokemonHp(p); }
+        if (!Array.isArray(raw.mapPickups)) raw.mapPickups = [];
         return raw;
       }
     }
@@ -645,13 +647,131 @@ function rollItemDrop(state) {
     { id: 'thunder_stone', qty: 1, w: 2 },
     { id: 'water_stone', qty: 1, w: 2 },
     { id: 'fire_stone', qty: 1, w: 2 },
-    { id: 'fairy_stone', qty: 1, w: 1.5 },
+    { id: 'fairy_stone', qty: 1.5, w: 1.5 },
     { id: 'metal_coat', qty: 1, w: 1.5 },
     { id: 'master_ball', qty: 1, w: 0.6 },
   ];
   const drop = pickWeighted(table);
-  state.bag[drop.id] = (state.bag[drop.id] || 0) + drop.qty;
-  return { itemId: drop.id, qty: drop.qty, item: BAG_ITEMS[drop.id] };
+  const qty = Math.max(1, Math.round(drop.qty));
+  state.bag[drop.id] = (state.bag[drop.id] || 0) + qty;
+  return { itemId: drop.id, qty, item: BAG_ITEMS[drop.id] };
+}
+
+function spawnMapPickup(state, forcedKind = null) {
+  if (!Array.isArray(state.mapPickups)) state.mapPickups = [];
+  const zone = ZONES.find((z) => z.id === state.zoneId) || ZONES[0];
+  const kind = forcedKind || pickWeighted([
+    { id: 'item_ball', w: 62 },
+    { id: 'hidden_sparkle', w: 25 },
+    { id: 'gold_ball', w: 13 },
+  ]).id;
+
+  const pickup = {
+    id: uid('pkp'),
+    kind, // 'item_ball' | 'hidden_sparkle' | 'gold_ball'
+    zoneId: zone.id,
+    createdAt: new Date().toISOString(),
+  };
+
+  // Cap at 4 active maze pickups; evict oldest common ball first (preserve rare gold balls!)
+  if (state.mapPickups.length >= 4) {
+    const evictIdx = state.mapPickups.findIndex((p) => p.kind !== 'gold_ball');
+    if (evictIdx >= 0) state.mapPickups.splice(evictIdx, 1);
+    else state.mapPickups.shift();
+  }
+  state.mapPickups.push(pickup);
+  return pickup;
+}
+
+function collectMapPickup(state, pickupId) {
+  if (!Array.isArray(state.mapPickups)) state.mapPickups = [];
+  const idx = state.mapPickups.findIndex((p) => p.id === pickupId);
+  if (idx < 0) {
+    return { ok: false, error: '该道具已经被拾取啦！', errorEn: 'That pickup was already collected!' };
+  }
+  const [pickup] = state.mapPickups.splice(idx, 1);
+  const zone = ZONES.find((z) => z.id === (pickup.zoneId || state.zoneId)) || ZONES[0];
+  const coinMult = zone.coinMult || 1.0;
+  const highTier = zone.id === 'victory_road' || zone.id === 'paldea_crater';
+
+  let table;
+  if (pickup.kind === 'gold_ball') {
+    table = [
+      { kind: 'item', id: 'rare_candy', qty: 2, w: 26 },
+      { kind: 'item', id: 'ultra_ball', qty: 2, w: 18 },
+      { kind: 'item', id: 'full_restore', qty: 1, w: 14 },
+      { kind: 'coins', min: 220, max: 380, labelZh: '巨大金珠', labelEn: 'Big Nugget', w: 18 },
+      { kind: 'item', id: 'thunder_stone', qty: 1, w: 5 },
+      { kind: 'item', id: 'water_stone', qty: 1, w: 5 },
+      { kind: 'item', id: 'fire_stone', qty: 1, w: 5 },
+      { kind: 'item', id: 'fairy_stone', qty: 1, w: 4 },
+      { kind: 'item', id: 'metal_coat', qty: 1, w: 3 },
+      { kind: 'item', id: 'master_ball', qty: 1, w: highTier ? 3.5 : 1.2 },
+    ];
+  } else if (pickup.kind === 'hidden_sparkle') {
+    table = [
+      { kind: 'coins', min: 95, max: 210, labelZh: '闪亮金珠', labelEn: 'Nugget', w: 30 },
+      { kind: 'item', id: 'rare_candy', qty: 1, w: 22 },
+      { kind: 'item', id: 'ultra_ball', qty: 1, w: 16 },
+      { kind: 'item', id: 'revive', qty: 1, w: 12 },
+      { kind: 'item', id: 'full_restore', qty: 1, w: 10 },
+      { kind: 'item', id: 'thunder_stone', qty: 1, w: 2.5 },
+      { kind: 'item', id: 'water_stone', qty: 1, w: 2.5 },
+      { kind: 'item', id: 'fire_stone', qty: 1, w: 2.5 },
+      { kind: 'item', id: 'fairy_stone', qty: 1, w: 2.5 },
+    ];
+  } else {
+    table = [
+      { kind: 'item', id: 'poke_ball', qty: 2, w: 24 },
+      { kind: 'item', id: 'great_ball', qty: 2, w: 20 },
+      { kind: 'item', id: 'razz_berry', qty: 2, w: 16 },
+      { kind: 'item', id: 'potion', qty: 1, w: 14 },
+      { kind: 'item', id: 'ultra_ball', qty: 1, w: 10 },
+      { kind: 'item', id: 'revive', qty: 1, w: 6 },
+      { kind: 'item', id: 'rare_candy', qty: 1, w: 7 },
+      { kind: 'coins', min: 65, max: 140, labelZh: '失落金币袋', labelEn: 'Coin Pouch', w: 8 },
+    ];
+  }
+
+  const rolled = pickWeighted(table);
+  let reward;
+  let msg;
+  let msgEn;
+  const tagZh = pickup.kind === 'gold_ball' ? '💛 打开金色道具球' : pickup.kind === 'hidden_sparkle' ? '✨ 发现隐藏宝物' : '🔴 拾取地图道具球';
+  const tagEn = pickup.kind === 'gold_ball' ? '💛 Opened Golden Item Ball' : pickup.kind === 'hidden_sparkle' ? '✨ Found Hidden Treasure' : '🔴 Picked up Item Ball';
+
+  if (rolled.kind === 'coins') {
+    const coins = Math.round(randInt(rolled.min, rolled.max) * coinMult);
+    state.coins = (state.coins || 0) + coins;
+    reward = { kind: 'coins', coins, labelZh: rolled.labelZh, labelEn: rolled.labelEn, popZh: `+🪙${coins} ${rolled.labelZh}!`, popEn: `+🪙${coins} ${rolled.labelEn}!` };
+    msg = `${tagZh}：获得 ${rolled.labelZh}（+🪙${coins} 金币）！`;
+    msgEn = `${tagEn}: Found ${rolled.labelEn} (+🪙${coins} Coins)!`;
+  } else {
+    const item = BAG_ITEMS[rolled.id];
+    const qty = rolled.qty || 1;
+    state.bag[rolled.id] = (state.bag[rolled.id] || 0) + qty;
+    reward = { kind: 'item', itemId: rolled.id, qty, item, popZh: `${item.icon} ${item.zh} ×${qty}!`, popEn: `${item.icon} ${item.en} ×${qty}!` };
+    msg = `${tagZh}：获得 ${item.icon}${item.zh} ×${qty}！`;
+    msgEn = `${tagEn}: Got ${item.icon}${item.en} ×${qty}!`;
+  }
+
+  pushLog(state, 'explore', msg, msgEn);
+  return { ok: true, pickup, reward, message: msg, messageEn: msgEn };
+}
+
+function descendDungeonFloor(state, floor = 2) {
+  const zone = ZONES.find((z) => z.id === state.zoneId) || ZONES[0];
+  const bonusCoins = Math.round(randInt(14, 26) * (zone.coinMult || 1));
+  state.coins = (state.coins || 0) + bonusCoins;
+  let spawnedPickup = null;
+  if (!Array.isArray(state.mapPickups)) state.mapPickups = [];
+  if (state.mapPickups.length < 4 && Math.random() < 0.55) {
+    spawnedPickup = spawnMapPickup(state);
+  }
+  const msg = `🪜 深入不可思议迷宫 B${floor}F！探索奖励 +🪙${bonusCoins}${spawnedPickup ? ' · 发现新道具点！' : ''}`;
+  const msgEn = `🪜 Descended to Mystery Dungeon B${floor}F! +🪙${bonusCoins}${spawnedPickup ? ' · New treasure spotted!' : ''}`;
+  pushLog(state, 'explore', msg, msgEn);
+  return { ok: true, floor, bonusCoins, spawnedPickup, message: msg, messageEn: msgEn };
 }
 
 // === MAIN TRIGGER: Fires on every Codex / Gemini user prompt ===
@@ -734,9 +854,19 @@ function processPromptTick(state, meta = {}) {
     state.stats.promptsSinceWild = 0;
   }
 
-  // 4. Item Drop (35% chance)
+  // 4. Maze Collectible Spawn (52% chance per prompt, guaranteed after 2 prompts if map has 0 pickups!)
+  if (!Array.isArray(state.mapPickups)) state.mapPickups = [];
+  state.stats.promptsSincePickup = (state.stats.promptsSincePickup || 0) + 1;
+  let spawnedPickup = null;
+  const shouldSpawnPickup = Math.random() < 0.52 || (state.mapPickups.length === 0 && state.stats.promptsSincePickup >= 2);
+  if (shouldSpawnPickup) {
+    spawnedPickup = spawnMapPickup(state);
+    state.stats.promptsSincePickup = 0;
+  }
+
+  // 4b. Lucky Direct Pocket Drop (18% chance)
   let drop = null;
-  if (Math.random() < 0.35) {
+  if (Math.random() < 0.18) {
     drop = rollItemDrop(state);
   }
 
@@ -747,6 +877,13 @@ function processPromptTick(state, meta = {}) {
     const wsp = SPECIES_BY_ID.get(wild.speciesId);
     const isLeg = wsp?.rarity === 'legendary';
     parts.push(wild.shiny ? '✨ 草丛闪耀着异色光芒！' : isLeg ? '🔮 草丛传来神秘波动！' : '🌿 草丛沙沙作响！');
+  }
+  if (spawnedPickup) {
+    parts.push(
+      spawnedPickup.kind === 'gold_ball' ? '💛 地图刷出稀有金色道具球！'
+        : spawnedPickup.kind === 'hidden_sparkle' ? '✨ 地图角落闪现隐藏宝物！'
+          : '🔴 地图刷新了道具球！'
+    );
   }
   parts.push(`+🪙${coinGain}`);
   if (laidEgg) {
@@ -759,7 +896,7 @@ function processPromptTick(state, meta = {}) {
     parts.push(`🥚 蛋 ${e0.steps}/${e0.needSteps}${hasFlameBody ? '(火躯×2)' : ''}`);
   }
   if (drop) {
-    parts.push(`🎁 捡到 ${drop.item.icon}${drop.item.zh}×${drop.qty}`);
+    parts.push(`🎁 顺手捡到 ${drop.item.icon}${drop.item.zh}×${drop.qty}`);
   }
 
   const summaryText = `[${srcLabel} #${state.stats.totalPrompts}] ${parts.join(' · ')}`;
@@ -769,6 +906,13 @@ function processPromptTick(state, meta = {}) {
     const wsp = SPECIES_BY_ID.get(wild.speciesId);
     const isLeg = wsp?.rarity === 'legendary';
     enParts.push(wild.shiny ? '✨ Sparkling tall grass!' : isLeg ? '🔮 Mystical rustling grass!' : '🌿 The tall grass rustled!');
+  }
+  if (spawnedPickup) {
+    enParts.push(
+      spawnedPickup.kind === 'gold_ball' ? '💛 Rare Golden Item Ball appeared!'
+        : spawnedPickup.kind === 'hidden_sparkle' ? '✨ Hidden treasure glinting on map!'
+          : '🔴 An Item Ball appeared on the map!'
+    );
   }
   enParts.push(`+🪙${coinGain}`);
   if (laidEgg) enParts.push(`🥚 ${laidEgg.babyEn} Egg laid`);
@@ -788,6 +932,7 @@ function processPromptTick(state, meta = {}) {
     levelUps,
     evoAlerts,
     wild,
+    spawnedPickup,
     laidEgg,
     readyEggs,
     drop,
@@ -1662,6 +1807,7 @@ function enrichStateForClient(state) {
 
   return {
     ...state,
+    mapPickups: Array.isArray(state.mapPickups) ? state.mapPickups : [],
     party: state.party.map(enrichPoke),
     box: state.box.map(enrichPoke),
     wildQueue: state.wildQueue.map((w) => {
@@ -1748,6 +1894,9 @@ module.exports = {
   loadSave,
   saveState,
   processPromptTick,
+  spawnMapPickup,
+  collectMapPickup,
+  descendDungeonFloor,
   throwBall,
   feedBerry,
   fleeWild,
