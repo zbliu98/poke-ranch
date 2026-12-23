@@ -372,6 +372,18 @@ function rpc(method, params = {}) {
     const afterGemini = core.loadSave(testSavePath).stats.geminiPrompts;
     assert.strictEqual(afterGemini, beforeGemini + 1, 'Gemini CLI prompt must increment shared save exactly once');
 
+    // 7. Test Procedural GBA Overworld Map (FastNoise2-inspired), 2D A* Pathfinding (Recast-inspired), and 18-Type Particle VFX
+    const overworld = require('./core/overworld-map.js');
+    const vfx = require('./core/vfx-particles.js');
+    assert.strictEqual(Object.keys(vfx.TYPE_PALETTES).length, 18, 'Particle VFX engine must cover all 18 Pokémon types');
+    for (const zid of ['viridian_forest', 'cerulean_cave', 'victory_road', 'paldea_crater']) {
+      const m = overworld.generateZoneMap(zid);
+      assert(m.reachableGrass.length >= 20, `Zone ${zid} must generate at least 20 reachable tall grass tiles, got ${m.reachableGrass.length}`);
+      const target = m.reachableGrass[0];
+      const path = overworld.findPathAStar((x, y) => m.grid[y]?.[x] !== 3 && m.grid[y]?.[x] !== 4, m.cols, m.rows, m.spawn.x, m.spawn.y, target.x, target.y, false);
+      assert(path.length > 0, `A* must find a valid path from spawn to tall grass in ${zid}`);
+    }
+
     console.log('ALL POKE-RANCH PLUGIN & MCP APP TESTS PASSED!');
   } finally {
     child.kill('SIGTERM');

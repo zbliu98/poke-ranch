@@ -1974,3 +1974,162 @@ body {
   75% { transform: translate(-50%, -8px) scale(1); opacity: 1; }
   100% { transform: translate(-50%, -16px) scale(0.92); opacity: 0; }
 }
+
+/* ===== Canvas Battle Particle VFX Overlay ===== */
+.pk-vfx-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 8;
+}
+
+/* ===== Walkable 2D Procedural GBA Tall-Grass Map ===== */
+.ow-map-wrap {
+  position: relative;
+  border: 2.5px solid var(--ink);
+  border-radius: 14px;
+  overflow: hidden;
+  background: #2f853c;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.16), 0 4px 12px rgba(15, 35, 24, 0.18);
+}
+.ow-canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  cursor: pointer;
+  image-rendering: pixelated;
+}
+.ow-calm-banner {
+  position: absolute; left: 10px; right: 10px; top: 8px;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  padding: 5px 10px; border-radius: 10px;
+  background: rgba(15, 28, 36, 0.82); color: #fffef5;
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  font-size: 11.5px; font-weight: 750;
+}
+.ow-controls-bar {
+  display: flex; align-items: center; gap: 12px; margin-top: 9px;
+  padding: 8px 10px; border-radius: 12px;
+  background: #f5f6eb; border: 1.5px solid #d4dccb;
+}
+.ow-dpad {
+  display: grid;
+  grid-template-columns: repeat(3, 26px);
+  grid-template-rows: repeat(3, 24px);
+  gap: 2px;
+  flex-shrink: 0;
+}
+.dpad-btn {
+  padding: 0; border-radius: 6px; border: 1.5px solid var(--ink);
+  background: linear-gradient(180deg, #334155 0%, #1e293b 100%);
+  color: #f8fafc; font-size: 10px; font-weight: 900;
+  display: grid; place-items: center; cursor: pointer;
+  box-shadow: 0 2px 0 #0f172a;
+}
+.dpad-btn:active { transform: translateY(1px); box-shadow: none; }
+.dpad-btn.up    { grid-column: 2; grid-row: 1; }
+.dpad-btn.left  { grid-column: 1; grid-row: 2; }
+.dpad-btn.down  { grid-column: 2; grid-row: 3; }
+.dpad-btn.right { grid-column: 3; grid-row: 2; }
+.ow-controls-right { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.ow-hint-line { font-size: 11.5px; color: #365055; line-height: 1.4; }
+.ow-spot-pills { display: flex; gap: 6px; flex-wrap: wrap; }
+.ow-spot-chip {
+  display: inline-flex; align-items: center; border-radius: 99px;
+  border: 1.5px solid #166534; background: #dcfce7; overflow: hidden;
+  box-shadow: 0 2px 0 rgba(22, 101, 52, 0.25);
+}
+.ow-spot-chip.shiny { border-color: #d97706; background: #fef3c7; }
+.ow-spot-chip.legendary { border-color: #6d28d9; background: #ede9fe; }
+.ow-spot-go {
+  border: 0; background: transparent; padding: 3px 8px;
+  font-size: 11px; font-weight: 850; color: #14532d; cursor: pointer;
+}
+.ow-spot-chip.shiny .ow-spot-go { color: #92400e; }
+.ow-spot-chip.legendary .ow-spot-go { color: #5b21b6; }
+.ow-spot-go:hover { background: rgba(255, 255, 255, 0.55); }
+.ow-spot-x {
+  border: 0; border-left: 1px solid rgba(0, 0, 0, 0.14);
+  background: transparent; padding: 3px 6px;
+  font-size: 10px; font-weight: 900; color: #64748b; cursor: pointer;
+}
+.ow-spot-x:hover { background: #fee2e2; color: #b91c1c; }
+
+/* ===== Autonomous A* Living Pasture ===== */
+.pasture-roam-stage {
+  min-height: 176px;
+  cursor: pointer;
+  user-select: none;
+}
+.pas-roam-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+}
+.pas-mon {
+  position: absolute;
+  transform: translate(-50%, -65%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: auto;
+  cursor: pointer;
+  will-change: left, top;
+}
+.pas-mon img {
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+  filter: drop-shadow(0 5px 3px rgba(15, 35, 24, 0.32));
+  transition: transform 0.08s linear;
+}
+.pas-mon .mini-lv {
+  margin-top: -2px;
+  padding: 0 5px;
+  border-radius: 99px;
+  background: rgba(255, 253, 244, 0.88);
+  border: 1px solid rgba(24, 47, 57, 0.25);
+  font-size: 9.5px;
+  font-weight: 850;
+  white-space: nowrap;
+}
+.pas-emote {
+  position: absolute;
+  top: -16px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 15px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.25));
+}
+.pas-nest {
+  position: absolute;
+  left: 10px;
+  bottom: 8px;
+  z-index: 22;
+  display: flex;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 12px;
+  background: rgba(254, 243, 199, 0.85);
+  border: 1.5px solid #b45309;
+}
+.pas-beacon {
+  position: absolute;
+  transform: translate(-50%, -50%) scale(0);
+  font-size: 18px;
+  pointer-events: none;
+  z-index: 18;
+  opacity: 0;
+}
+.pas-beacon.active { animation: pasBeaconPop 0.9s ease-out forwards; }
+@keyframes pasBeaconPop {
+  0% { transform: translate(-50%, -50%) scale(0.3); opacity: 1; }
+  50% { transform: translate(-50%, -70%) scale(1.35); opacity: 0.95; }
+  100% { transform: translate(-50%, -95%) scale(0.8); opacity: 0; }
+}

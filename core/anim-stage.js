@@ -387,6 +387,48 @@
     </div>`;
   }
 
+  // Fast GBA/DS Battle Wipe (used right after Trainer walks onto a rustling tile on the 2D overworld map!)
+  function playBattleWipe(wild, lead, opts) {
+    const isZh = Boolean(opts?.isZh);
+    const zoneId = wild.zoneId || 'viridian_forest';
+    let done = false;
+    const { el, after, close } = mountStage(`
+      <div class="pkmn-console enc-console">
+        <div class="pkmn-scene enc-overworld zone-${zoneId}">
+          <div class="enc-strobe active"></div>
+          <div class="enc-shutters" id="wipe-shutters">
+            <div class="shutter l"></div><div class="shutter r"></div>
+            <div class="shutter l"></div><div class="shutter r"></div>
+            <div class="shutter l"></div><div class="shutter r"></div>
+            <div class="shutter l"></div><div class="shutter r"></div>
+          </div>
+        </div>
+        <div class="pkmn-bottom">
+          <div class="pk-dialogue full">
+            <div class="pk-dial-text">${wild.shiny
+              ? (isZh ? '✨ <b>草丛中闪过异色光芒！野生的宝可梦跳出来了！</b>' : '✨ <b>A dazzling glint! A Shiny wild Pokémon jumped out!</b>')
+              : (isZh ? '❗ <b>野生的宝可梦从草丛中跳出来了！</b>' : '❗ <b>A wild Pokémon jumped out of the tall grass!</b>')}</div>
+            <span class="pk-blink-tri">▼</span>
+          </div>
+        </div>
+      </div>
+    `);
+    const cardEl = el.querySelector('.anim-card');
+    if (cardEl) cardEl.classList.add('pkmn-card-shell');
+    const shutters = el.querySelector('#wipe-shutters');
+    Sfx.encounter();
+    const go = () => {
+      if (done) return;
+      done = true;
+      close();
+      openTurnBattle(wild, lead, { ...opts, introReveal: true });
+    };
+    el.addEventListener('click', (e) => { if (e.target !== el) go(); });
+    after(40, () => { if (shutters) shutters.classList.add('closing'); });
+    after(680, go);
+    return close;
+  }
+
   // -1. AUTHENTIC POKÉMON WALK-INTO-TALL-GRASS CUTSCENE -> SEAMLESS BATTLE TRANSITION!
   function playTallGrassEncounter(wild, lead, opts) {
     const isZh = Boolean(opts?.isZh);
@@ -544,6 +586,7 @@
           </div>
 
           <div id="pk-vfx-slot"></div>
+          <canvas id="pk-vfx-canvas" class="pk-vfx-canvas"></canvas>
           <div id="pk-pop-slot" class="arena-pop-slot"></div>
           <div id="pk-flash" class="capture-flash"></div>
           <div id="pk-shiny-veil" class="pk-shiny-veil"></div>
@@ -600,6 +643,7 @@
     const speCmpEl = el.querySelector('#pk-spe-cmp');
     const expBarEl = el.querySelector('#pk-exp-bar');
     const vfxSlot = el.querySelector('#pk-vfx-slot');
+    const vfxCanvas = el.querySelector('#pk-vfx-canvas');
     const popSlot = el.querySelector('#pk-pop-slot');
     const flashEl = el.querySelector('#pk-flash');
     const shinyVeilEl = el.querySelector('#pk-shiny-veil');
@@ -884,7 +928,13 @@
       setNarration(`<b>${esc(atkName)}</b>${prioStr} ${isZh ? '使出了' : 'used'} <b>${act.move.icon} ${esc(mvName)}</b>！`);
       Sfx.launch();
       atkImg.classList.add(isLeadAtk ? 'pk-lunge-r' : 'pk-lunge-l');
-      vfxSlot.innerHTML = renderVfxHtml(act.move, !isLeadAtk);
+      const vfxEngine = (typeof window !== 'undefined' && window.RanchVfx) || global.RanchVfx;
+      let cancelCanvasVfx = null;
+      if (vfxEngine && vfxCanvas) {
+        cancelCanvasVfx = vfxEngine.playMoveVfx(vfxCanvas, act.move, { reverse: !isLeadAtk, eff: act.eff, crit: act.crit });
+      } else {
+        vfxSlot.innerHTML = renderVfxHtml(act.move, !isLeadAtk);
+      }
       if (act.move.vfx === 'quake') scene.classList.add('anim-shake');
 
       after(420, () => {
@@ -909,6 +959,7 @@
         atkImg.classList.remove('pk-lunge-r', 'pk-lunge-l');
         defImg.classList.remove('anim-hit');
         vfxSlot.innerHTML = '';
+        if (cancelCanvasVfx) cancelCanvasVfx();
         popSlot.innerHTML = '';
         onFinish();
       });
@@ -1673,7 +1724,7 @@
     return close;
   }
 
-  const api = { Sfx, playTallGrassEncounter, openTurnBattle, playBattle, playCatch, playBerry, playEvolve, playHatch };
+  const api = { Sfx, playBattleWipe, playTallGrassEncounter, openTurnBattle, playBattle, playCatch, playBerry, playEvolve, playHatch };
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;
   }

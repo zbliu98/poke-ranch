@@ -3,6 +3,7 @@
   const { TYPES } = window.PokeTypes;
   const i18n = window.RanchI18n;
   const animStage = window.RanchAnim;
+  const overworld = window.RanchOverworld;
   const appEl = document.getElementById('ranch-app');
 
   const TYPES_EN = {
@@ -205,33 +206,40 @@
     const zone = catalog.zones.find((z) => z.id === state.zoneId) || catalog.zones[0];
     const mons = state.party.map((p) => {
       const sp = p.species;
-      return `<div class="pasture-mon ${p.shiny ? 'shiny-glow' : ''}" data-jump="party" title="${esc(spName(sp))} Lv.${p.level}">
+      return `<div class="pas-mon ${p.shiny ? 'shiny-glow' : ''}" data-pas-uid="${p.uid}" title="${esc(spName(sp))} Lv.${p.level} (${isZh() ? '点击互动 · 双击进队伍' : 'Click to pet · Double-click for Party'})">
+        <span class="pas-emote"></span>
         <img src="${p.shiny ? sp.gifShiny : sp.gif}" onerror="this.onerror=null;this.src='${p.shiny ? sp.artShiny : sp.art}'" alt="${esc(spName(sp))}" />
-        <span class="mini-lv">${esc(spName(sp))} Lv.${p.level}</span>
+        <span class="mini-lv">${p.shiny ? '✨' : ''}${esc(spName(sp))} Lv.${p.level}</span>
       </div>`;
     }).join('');
-    const eggs = state.eggs.map((e) => `<div class="pasture-egg ${e.ready ? 'ready' : ''}" data-jump="daycare">
+    const eggs = state.eggs.map((e) => `<div class="pasture-egg ${e.ready ? 'ready' : ''}" data-jump="daycare" title="${isZh() ? '查看培育屋' : 'View Daycare'}">
       <span>${e.ready ? '🐣' : '🥚'}</span>
       <span class="mini-lv" style="font-size:10px;background:#fffdf4;border-radius:99px;padding:0 5px;border:1px solid #182f39">${e.ready ? L('hatchReadyTag') : `${e.steps}/${e.needSteps}`}</span>
     </div>`).join('');
 
-    return `<div class="pasture" style="position:relative;overflow:hidden">
-      <svg style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0" viewBox="0 0 700 180" preserveAspectRatio="none">
+    return `<div class="pasture pasture-roam-stage" id="pasture-stage" style="position:relative;overflow:hidden" title="${isZh() ? '点击草地呼唤宝可梦跑过来！' : 'Click lawn to call Pokémon over!'}">
+      <svg style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0" viewBox="0 0 700 190" preserveAspectRatio="none">
         <defs>
           <linearGradient id="pSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#60c2f7"/><stop offset="65%" stop-color="#c9f0ff"/><stop offset="100%" stop-color="#e8fae4"/></linearGradient>
           <linearGradient id="pGrs" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#87d86b"/><stop offset="100%" stop-color="#4da34a"/></linearGradient>
+          <radialGradient id="pPond" cx="50%" cy="45%" r="55%"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="70%" stop-color="#0ea5e9"/><stop offset="100%" stop-color="#0369a1"/></radialGradient>
         </defs>
-        <rect width="700" height="106" fill="url(#pSky)"/>
-        <g fill="#fff" opacity=".82"><ellipse cx="120" cy="30" rx="44" ry="12"/><ellipse cx="152" cy="27" rx="28" ry="10"/><ellipse cx="530" cy="26" rx="52" ry="13"/><ellipse cx="566" cy="22" rx="30" ry="10"/></g>
-        <path d="M0 104 Q120 64 260 92 T540 82 T700 96 L700 112 L0 112 Z" fill="#67be6e" opacity=".78"/>
-        <rect y="102" width="700" height="78" fill="url(#pGrs)"/>
-        <g stroke="#d4a373" stroke-width="3" opacity=".75"><line x1="0" y1="104" x2="700" y2="104"/><line x1="0" y1="112" x2="700" y2="112"/></g>
+        <rect width="700" height="86" fill="url(#pSky)"/>
+        <g fill="#fff" opacity=".84"><ellipse cx="120" cy="26" rx="44" ry="11"/><ellipse cx="152" cy="23" rx="28" ry="9"/><ellipse cx="530" cy="24" rx="52" ry="12"/><ellipse cx="566" cy="20" rx="30" ry="9"/></g>
+        <path d="M0 84 Q120 48 260 74 T540 66 T700 78 L700 94 L0 94 Z" fill="#67be6e" opacity=".78"/>
+        <rect y="82" width="700" height="108" fill="url(#pGrs)"/>
+        <g stroke="#b47b47" stroke-width="3" opacity=".82"><line x1="0" y1="84" x2="700" y2="84"/><line x1="0" y1="92" x2="700" y2="92"/></g>
+        <ellipse cx="628" cy="144" rx="56" ry="26" fill="#d9c698" opacity=".8"/>
+        <ellipse cx="628" cy="144" rx="48" ry="21" fill="url(#pPond)"/>
+        <ellipse cx="614" cy="138" rx="14" ry="4" fill="#e0f2fe" opacity=".65"/>
       </svg>
-      <div class="pasture-head" style="position:relative;z-index:2">
+      <div class="pasture-head" style="position:relative;z-index:20">
         <span class="zone-tag">${zone.icon} ${esc(zoneName(zone))} (Lv.${zone.minLv}–${zone.maxLv} · EXP ×${zone.expMult || 1})</span>
-        <span class="arena-link" style="cursor:default">💾 ~/.poke-ranch</span>
+        <span class="arena-link" style="cursor:default">${isZh() ? '🐾 点击草地呼唤宝可梦' : '🐾 Click lawn to call'}</span>
       </div>
-      <div class="pasture-floor" style="position:relative;z-index:2">${mons}${eggs}</div>
+      <div class="pas-beacon" id="pas-beacon">✨</div>
+      <div class="pas-roam-layer">${mons}</div>
+      ${eggs ? `<div class="pas-nest">${eggs}</div>` : ''}
     </div>`;
   }
 
@@ -276,35 +284,15 @@
     const leadHpPct = Math.max(0, Math.min(100, Math.round((leadHp / leadMax) * 100)));
     const leadHpCls = leadHpPct <= 25 ? 'hp-low' : leadHpPct <= 55 ? 'hp-mid' : '';
 
-    let fieldInner = '';
-    if (state.wildQueue.length === 0) {
-      fieldInner = `<div class="grass-calm-state">
-        <div class="grass-calm-tufts">${SVG_SPOT_TUFT}${SVG_SPOT_TUFT}${SVG_SPOT_TUFT}</div>
-        <div class="grass-calm-text">${L('wildEmpty')}</div>
-        <button class="act-btn gold" style="margin-top:8px" data-act="simulate-prompt">${L('simNow')}</button>
-      </div>`;
-    } else {
-      const spots = state.wildQueue.slice().reverse().map((w, idx) => {
-        const isLeg = w.species?.rarity === 'legendary';
-        const cls = w.shiny ? 'shiny' : isLeg ? 'legendary' : '';
-        const title = w.shiny ? L('grassShiny') : isLeg ? L('grassLegend') : L('grassRustle');
-        const subHint = w.weakened ? `<span class="grass-sub-pill">${L('grassWeakened')}</span>` : '';
-        return `<div class="grass-spot-wrap ${cls}" style="--delay:${idx * 0.22}s">
-          <button class="grass-spot ${cls}" data-battle="${w.id}" data-mode="ko" data-grass-walk="1" title="${L('stepIntoGrass')}">
-            <span class="grass-alert-dot">${w.shiny ? '✨' : isLeg ? '🔮' : '!'}</span>
-            <div class="grass-tuft-anim">
-              ${SVG_SPOT_TUFT}
-              <span class="grass-leaf g1">🍃</span>
-              <span class="grass-leaf g2">🌿</span>
-            </div>
-            <div class="grass-spot-title">${title}</div>
-            <div class="grass-spot-cta">${L('stepIntoGrass')} ${subHint}</div>
-          </button>
-          <button class="grass-skip-btn" data-flee="${w.id}" title="${L('dismissGrass')}">✕</button>
-        </div>`;
-      }).join('');
-      fieldInner = `<div class="grass-spots-row">${spots}</div>`;
-    }
+    const spotPills = state.wildQueue.slice().reverse().map((w, idx) => {
+      const isLeg = w.species?.rarity === 'legendary';
+      const cls = w.shiny ? 'shiny' : isLeg ? 'legendary' : '';
+      const label = w.shiny ? L('grassShiny') : isLeg ? L('grassLegend') : `${L('grassRustle')} #${idx + 1}`;
+      return `<span class="ow-spot-chip ${cls}">
+        <button class="ow-spot-go" data-walk-wild="${w.id}">👣 ${label}${w.weakened ? ` (${L('grassWeakened')})` : ''}</button>
+        <button class="ow-spot-x" data-flee="${w.id}" title="${L('dismissGrass')}">✕</button>
+      </span>`;
+    }).join('');
 
     const leadFooter = lead
       ? `<div class="grass-lead-bar">
@@ -327,9 +315,21 @@
         <span>${L('wildTitle')}</span>
         <span class="rarity-tag">${zone.icon} ${esc(zoneName(zone))}</span>
       </div>
-      <div class="grass-field zone-${state.zoneId}">
-        <div class="grass-breeze-layer"></div>
-        ${fieldInner}
+      <div class="ow-map-wrap">
+        <canvas id="ow-grass-canvas" class="ow-canvas"></canvas>
+        ${state.wildQueue.length === 0 ? `<div class="ow-calm-banner"><span>🌿 ${isZh() ? '草丛静悄悄… 提个问题就会出现沙沙作响的草丛！' : 'Tall grass is calm… Send a prompt to stir wild grass!'}</span><button class="act-btn gold" style="min-height:26px;font-size:11px" data-act="simulate-prompt">${L('simBtn')}</button></div>` : ''}
+      </div>
+      <div class="ow-controls-bar">
+        <div class="ow-dpad" aria-label="D-pad">
+          <button class="dpad-btn up" data-dpad="0,-1">▲</button>
+          <button class="dpad-btn left" data-dpad="-1,0">◀</button>
+          <button class="dpad-btn down" data-dpad="0,1">▼</button>
+          <button class="dpad-btn right" data-dpad="1,0">▶</button>
+        </div>
+        <div class="ow-controls-right">
+          <div class="ow-hint-line">${isZh() ? '🎮 <b>WASD / 方向键</b> 操控训练家走入草丛，或直接 <b>点击地图/草丛</b> 自动寻路！' : '🎮 Use <b>WASD / Arrows</b> to walk into tall grass, or <b>click any spot</b> to auto-pathfind!'}</div>
+          ${spotPills ? `<div class="ow-spot-pills">${spotPills}</div>` : ''}
+        </div>
       </div>
       ${leadFooter}
     </div>`;
@@ -547,6 +547,62 @@
       </nav>
       ${tabBody}
     </div>${renderModal()}`;
+
+    // Mount live 60fps A* Pasture & Procedural Walkable Tall-Grass Canvas!
+    const owEngine = window.RanchOverworld || overworld;
+    if (owEngine) {
+      const pasEl = appEl.querySelector('#pasture-stage');
+      if (pasEl) {
+        owEngine.mountLivingPasture(pasEl, {
+          party: state.party,
+          onJumpParty: () => { activeTab = 'party'; render(); },
+        });
+      }
+      const owCanvas = appEl.querySelector('#ow-grass-canvas');
+      if (owCanvas && activeTab === 'wild') {
+        owEngine.mountWalkableGrass(owCanvas, {
+          zoneId: state.zoneId,
+          wildQueue: state.wildQueue,
+          isZh: isZh(),
+          sfx: (window.RanchAnim || animStage)?.Sfx,
+          onEncounter: (wild) => launchEncounterBattle(wild, true),
+        });
+      }
+    }
+  }
+
+  function launchEncounterBattle(wild, fromWalk = false) {
+    const lead = state?.party?.[0];
+    if (!wild) return;
+    if (!lead || (lead.hp ?? lead.maxHp ?? 1) <= 0) {
+      triggerTicker(L('leadFaintedWarn'));
+      return;
+    }
+    const stage = window.RanchAnim || animStage;
+    if (!stage || typeof stage.openTurnBattle !== 'function') return;
+    const battleOpts = {
+      catalog,
+      isZh: isZh(),
+      defaultMode: 'ko',
+      getState: () => state,
+      onTurn: (moveId, mode) => sendAction({ type: 'battle_wild', wildId: wild.id, mode, moveId }, { inBattle: true }),
+      onCatch: (wId, ballId) => sendAction({ type: 'throw_ball', wildId: wId, ballId, inBattle: true }, { inBattle: true }),
+      onBerry: (wId) => sendAction({ type: 'feed_berry', wildId: wId }, { inBattle: true }),
+      onSwitch: (uid) => sendAction({ type: 'set_lead', uid }, { inBattle: true }),
+      onMedicine: (uid, itemId, wId) => sendAction({ type: 'use_medicine', uid, itemId, wildId: wId }, { inBattle: true }),
+    };
+    try {
+      if (fromWalk && typeof stage.playBattleWipe === 'function') {
+        stage.playBattleWipe(wild, lead, battleOpts);
+      } else if (typeof stage.playTallGrassEncounter === 'function') {
+        stage.playTallGrassEncounter(wild, lead, battleOpts);
+      } else {
+        stage.openTurnBattle(wild, lead, battleOpts);
+      }
+    } catch (err) {
+      console.error('[PokéRanch] battle launch failed:', err);
+      triggerTicker(`⚠️ ${err?.message || err}`);
+    }
   }
 
   appEl.addEventListener('click', async (e) => {
@@ -577,6 +633,19 @@
     }
     if (d.starter) return sendAction({ type: 'choose_starter', speciesId: Number(d.starter) });
     if (d.zone) return sendAction({ type: 'set_zone', zoneId: d.zone });
+    if (d.dpad) {
+      const [dx, dy] = d.dpad.split(',').map(Number);
+      const cv = appEl.querySelector('#ow-grass-canvas');
+      if (cv && typeof cv._owMove === 'function') cv._owMove(dx, dy);
+      return;
+    }
+    if (d.walkWild) {
+      const cv = appEl.querySelector('#ow-grass-canvas');
+      if (cv && typeof cv._owWalkToWild === 'function') { cv._owWalkToWild(d.walkWild); return; }
+      const wild = state.wildQueue.find((w) => w.id === d.walkWild);
+      if (wild) launchEncounterBattle(wild, false);
+      return;
+    }
     if (d.catch) return sendAction({ type: 'throw_ball', wildId: d.catch, ballId: d.ball });
     if (d.battle) {
       let wild = state.wildQueue.find((w) => w.id === d.battle);
