@@ -588,7 +588,7 @@
           <div class="pkmn-hud enemy-hud pk-slide-l" id="pk-enemy-hud">
             <div class="pk-hud-inner">
               <div class="pk-hud-row1">
-                <span class="pk-name">${wild.inPokedex ? SVG_POKEBALL_MINI : ''}${wild.shiny ? '<span class="pk-shiny-star">✨</span>' : ''}${esc(getWildName())} ${genderHtml(wild.gender)}</span>
+                <span class="pk-name">${wild.inPokedex ? SVG_POKEBALL_MINI : ''}${wild.shiny ? '<span class="pk-shiny-star">★</span>' : ''}${esc(getWildName())} ${genderHtml(wild.gender)}</span>
                 <span class="pk-lv"><small>Lv.</small>${wild.level}</span>
               </div>
               <div class="pk-hp-wrap">
@@ -630,7 +630,7 @@
             <div class="pk-party-strip">${renderPartyBallsHtml(initSt)}</div>
             <div class="pk-hud-inner">
               <div class="pk-hud-row1">
-                <span class="pk-name" id="pk-lead-name">${lead.shiny ? '<span class="pk-shiny-star">✨</span>' : ''}${esc(getLeadName())} ${genderHtml(lead.gender)} <span id="pk-lead-status">${statusPillHtml(wild.leadStatus, isZh)}</span></span>
+                <span class="pk-name" id="pk-lead-name">${lead.shiny ? '<span class="pk-shiny-star">★</span>' : ''}${esc(getLeadName())} ${genderHtml(lead.gender)} <span id="pk-lead-status">${statusPillHtml(wild.leadStatus, isZh)}</span></span>
                 <span class="pk-lv" id="pk-lead-lv"><small>Lv.</small>${lead.level}</span>
               </div>
               <div class="pk-hp-wrap">
@@ -721,7 +721,7 @@
     function refreshLeadHudFromState() {
       const sp = getLeadSp();
       const leadStatus = lead.status ?? wild.leadStatus ?? null;
-      leadNameEl.innerHTML = `${lead.shiny ? '<span class="pk-shiny-star">✨</span>' : ''}${esc(getLeadName())} ${genderHtml(lead.gender)} <span id="pk-lead-status">${statusPillHtml(leadStatus, isZh)}</span>`;
+      leadNameEl.innerHTML = `${lead.shiny ? '<span class="pk-shiny-star">★</span>' : ''}${esc(getLeadName())} ${genderHtml(lead.gender)} <span id="pk-lead-status">${statusPillHtml(leadStatus, isZh)}</span>`;
       leadLvEl.innerHTML = `<small>Lv.</small>${lead.level}`;
       leadImg.classList.remove('fallback-flip', 'anim-faint');
       leadImg.classList.toggle('shiny-glow', Boolean(lead.shiny));
@@ -863,13 +863,14 @@
           .map((bid) => {
             const it = catalog.items[bid];
             const tierTag = bid === 'master_ball' ? 'MAX' : `${it.mult}×`;
-            return `<button class="pk-bag-btn ${bid === 'master_ball' ? 'master' : ''}" data-pk-ball="${bid}">
-              <span>${it.icon} <b>${esc(isZh ? it.zh : it.en)}</b> ×${bag[bid]}</span>
+            return `<button class="pk-ds-bag-btn is-ball ${bid === 'master_ball' ? 'master' : ''}" data-pk-ball="${bid}">
+              <span class="mini-css-ball ball-${bid}"><span class="mb-top"></span><span class="mb-band"></span><span class="mb-btn"></span></span>
+              <span class="pk-ds-bag-info"><b>${esc(isZh ? it.zh : it.en)}</b><small>×${bag[bid]}</small></span>
               <span class="pk-chance-tag">${tierTag}</span>
             </button>`;
           }).join('');
         const berryBtn = !wild.fedBerry && (bag.razz_berry || 0) > 0
-          ? `<button class="pk-bag-btn berry" data-pk-berry="1"><span>🍓 <b>${isZh ? '蔓莓果' : 'Razz Berry'}</b> ×${bag.razz_berry}</span><span class="pk-chance-tag">+28%</span></button>`
+          ? `<button class="pk-ds-bag-btn is-berry" data-pk-berry="1"><span class="pk-ds-item-ico berry">●</span><span class="pk-ds-bag-info"><b>${isZh ? '蔓莓果' : 'Razz Berry'}</b><small>×${bag.razz_berry}</small></span><span class="pk-chance-tag">+28%</span></button>`
           : '';
         const leadHp = lead.hp ?? lead.maxHp ?? 1;
         const leadMax = lead.maxHp || 1;
@@ -878,21 +879,21 @@
         const medBtns = [];
         if ((bag.potion || 0) > 0 && leadNeedsMed && catalog.items.potion) {
           const it = catalog.items.potion;
-          medBtns.push(`<button class="pk-bag-btn med" data-pk-med="potion" data-pk-target="${lead.uid}"><span>${it.icon} <b>${esc(isZh ? it.zh : it.en)}</b> ×${bag.potion}</span><span class="pk-chance-tag">+50% HP</span></button>`);
+          medBtns.push(`<button class="pk-ds-bag-btn is-med" data-pk-med="potion" data-pk-target="${lead.uid}"><span class="pk-ds-item-ico med">+</span><span class="pk-ds-bag-info"><b>${esc(isZh ? it.zh : it.en)}</b><small>×${bag.potion}</small></span><span class="pk-chance-tag">+50%</span></button>`);
         }
         if ((bag.full_restore || 0) > 0 && leadNeedsMed && catalog.items.full_restore) {
           const it = catalog.items.full_restore;
-          medBtns.push(`<button class="pk-bag-btn med" data-pk-med="full_restore" data-pk-target="${lead.uid}"><span>${it.icon} <b>${esc(isZh ? it.zh : it.en)}</b> ×${bag.full_restore}</span><span class="pk-chance-tag">MAX HP</span></button>`);
+          medBtns.push(`<button class="pk-ds-bag-btn is-med" data-pk-med="full_restore" data-pk-target="${lead.uid}"><span class="pk-ds-item-ico med">★</span><span class="pk-ds-bag-info"><b>${esc(isZh ? it.zh : it.en)}</b><small>×${bag.full_restore}</small></span><span class="pk-chance-tag">MAX</span></button>`);
         }
         if ((bag.revive || 0) > 0 && faintedMate && catalog.items.revive) {
           const it = catalog.items.revive;
           const mSp = faintedMate.species;
           const mName = isZh ? mSp.zh : mSp.en;
-          medBtns.push(`<button class="pk-bag-btn med" data-pk-med="revive" data-pk-target="${faintedMate.uid}"><span>${it.icon} <b>${esc(isZh ? it.zh : it.en)}</b> ×${bag.revive}</span><span class="pk-chance-tag">${esc(mName)}</span></button>`);
+          medBtns.push(`<button class="pk-ds-bag-btn is-med" data-pk-med="revive" data-pk-target="${faintedMate.uid}"><span class="pk-ds-item-ico revive">◆</span><span class="pk-ds-bag-info"><b>${esc(isZh ? it.zh : it.en)}</b><small>×${bag.revive}</small></span><span class="pk-chance-tag">${esc(mName)}</span></button>`);
         }
-        bottomEl.innerHTML = `<div class="pk-sub-panel">
+        bottomEl.innerHTML = `<div class="pk-sub-panel pk-ds-bag-screen">
           <div class="pk-sub-head">
-            <span>🎒 ${isZh ? '战斗背包（精灵球 / 伤药 / 复活）' : 'Battle Bag (Balls & Medicine)'}</span>
+            <span class="pk-ds-pocket-tag">${isZh ? '战斗背包 · 精灵球 / 伤药' : 'BATTLE BAG · BALLS & MEDICINE'}</span>
             <button class="pk-back-btn sm" data-pk-menu="root">← ${isZh ? '返回' : 'BACK'}</button>
           </div>
           <div class="pk-bag-grid">
@@ -906,7 +907,13 @@
 
       if (menu === 'party') {
         const party = st?.party || [lead];
-        const rows = party.map((p, idx) => {
+        const slots = [];
+        for (let idx = 0; idx < 6; idx++) {
+          const p = party[idx];
+          if (!p) {
+            slots.push(`<div class="ds-slot ds-slot-sm is-empty"><span class="ds-empty-ball"></span></div>`);
+            continue;
+          }
           const sp = p.species;
           const active = idx === 0 && !mustSwitch;
           const pHp = p.hp ?? p.maxHp ?? 1;
@@ -915,30 +922,37 @@
           const hpPct = Math.max(0, Math.min(100, Math.round((pHp / pMax) * 100)));
           const hpCls = hpBarColorClass(pHp, pMax);
           const tag = fainted
-            ? (isZh ? '😵 濒死' : '😵 FNT')
+            ? (isZh ? '濒死' : 'FNT')
             : active
-              ? (isZh ? '出战中' : 'ACTIVE')
-              : (isZh ? '换上' : 'SWAP');
-          return `<button class="pk-party-btn ${active ? 'active' : ''} ${fainted ? 'fainted' : ''}" data-pk-switch="${p.uid}" ${active || fainted ? 'disabled' : ''}>
-            <img src="${p.shiny ? sp.artShiny : sp.art}" alt="" />
-            <div class="pk-party-meta">
-              <div><b>${p.shiny ? '✨' : ''}${esc(p.nickname || (isZh ? sp.zh : sp.en))}</b> <span>Lv.${p.level}</span> ${statusPillHtml(p.status, isZh)}</div>
-              <div class="pk-party-hp">
-                <div class="pk-party-hp-track"><div class="pk-hp-fill ${hpCls}" style="width:${hpPct}%"></div></div>
-                <span>${pHp}/${pMax}</span>
+              ? (isZh ? '出战' : 'OUT')
+              : (isZh ? '替换' : 'SWAP');
+          slots.push(`<button class="ds-slot ds-slot-sm ${active ? 'is-lead' : ''} ${fainted ? 'is-fainted' : ''}" data-pk-switch="${p.uid}" ${active || fainted ? 'disabled' : ''}>
+            <div class="ds-slot-ico"><img src="${spriteUrl(sp, p.shiny, true)}" onerror="this.onerror=null;this.src='${artUrl(sp, p.shiny)}'" alt="" /></div>
+            <div class="ds-slot-body">
+              <div class="ds-slot-top">
+                <span class="ds-slot-name">${p.shiny ? '<span class="ds-star">★</span>' : ''}${esc(p.nickname || (isZh ? sp.zh : sp.en))} ${genderHtml(p.gender)}</span>
+                <span class="ds-slot-lv"><small>Lv.</small>${p.level}</span>
+              </div>
+              <div class="ds-hp-bar">
+                <span class="pk-hp-tag">HP</span>
+                <div class="pk-hp-track"><div class="pk-hp-fill ${hpCls}" style="width:${hpPct}%"></div></div>
+              </div>
+              <div class="ds-slot-foot">
+                <span>${statusPillHtml(p.status, isZh)}</span>
+                <span class="ds-hp-digits">${pHp}/${pMax}</span>
               </div>
             </div>
-            <span class="pk-sw-tag ${fainted ? 'fainted' : ''}">${tag}</span>
-          </button>`;
-        }).join('');
-        bottomEl.innerHTML = `<div class="pk-sub-panel">
+            <span class="ds-slot-badge ${fainted ? 'fainted' : active ? 'active' : ''}">${tag}</span>
+          </button>`);
+        }
+        bottomEl.innerHTML = `<div class="pk-sub-panel pk-ds-party-screen">
           <div class="pk-sub-head">
-            <span>${mustSwitch ? (isZh ? '⚠️ 首发已濒死！请选择下一只健康宝可梦出战' : '⚠️ Lead fainted! Choose your next healthy Pokémon') : (isZh ? '🐾 切换出战宝可梦' : '🐾 Switch Active Pokémon')}</span>
+            <span class="pk-ds-pocket-tag">${mustSwitch ? (isZh ? '首发濒死 · 选择替补宝可梦' : 'LEAD FAINTED · CHOOSE NEXT POKÉMON') : (isZh ? '同行宝可梦 · 选择替换出战' : 'PARTY · CHOOSE A POKÉMON')}</span>
             ${mustSwitch
               ? `<button class="pk-back-btn sm" data-anim-close="1">${isZh ? '逃跑' : 'RUN'}</button>`
               : `<button class="pk-back-btn sm" data-pk-menu="root">← ${isZh ? '返回' : 'BACK'}</button>`}
           </div>
-          <div class="pk-party-grid">${rows}</div>
+          <div class="ds-party-grid compact">${slots.join('')}</div>
         </div>`;
       }
     }

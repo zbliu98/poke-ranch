@@ -33,6 +33,7 @@ let state = null;
 let catalog = null;
 let hostLocale = typeof navigator !== 'undefined' ? navigator.language : 'en';
 let activeTab = 'wild';
+let selectedMonUid = null;
 let lastToast = '';
 let flashTicker = false;
 let modal = null;
@@ -321,54 +322,139 @@ function renderWildTab() {
   return html;
 }
 
-function renderMonCard(p, inParty, isLead) {
+function renderDsPartySlot(p, isLead, isSelected) {
+  if (!p) {
+    return `<div class="ds-slot is-empty"><span class="ds-empty-ball"></span><span class="ds-empty-lbl">${isZh() ? '空位' : 'EMPTY'}</span></div>`;
+  }
   const sp = p.species;
-  const expPct = p.level >= 100 ? 100 : Math.min(100, Math.round((p.exp / p.expNext) * 100));
   const curHp = p.hp ?? p.maxHp ?? 1;
   const maxHp = p.maxHp || 1;
   const hpPct = Math.max(0, Math.min(100, Math.round((curHp / maxHp) * 100)));
   const hpCls = hpPct <= 25 ? 'hp-low' : hpPct <= 55 ? 'hp-mid' : '';
+  const expPct = p.level >= 100 ? 100 : Math.min(100, Math.round((p.exp / p.expNext) * 100));
+  const fainted = curHp <= 0;
+  const readyEvo = (p.evos || []).some((e) => e.ready);
+  return `<button class="ds-slot ${isLead ? 'is-lead' : ''} ${fainted ? 'is-fainted' : ''} ${isSelected ? 'is-selected' : ''}" data-select-mon="${p.uid}">
+    ${isSelected ? '<span class="ds-cursor-tri">▶</span>' : ''}
+    <div class="ds-slot-ico"><img src="${p.shiny ? sp.gifShiny : sp.gif}" onerror="this.onerror=null;this.src='${p.shiny ? sp.artShiny : sp.art}'" alt="${esc(spName(sp))}" /></div>
+    <div class="ds-slot-body">
+      <div class="ds-slot-top">
+        <span class="ds-slot-name">${p.shiny ? '<span class="ds-star">★</span>' : ''}${esc(spName(sp))} ${genderBadge(p.gender)}</span>
+        <span class="ds-slot-lv"><small>Lv.</small>${p.level}</span>
+      </div>
+      <div class="ds-hp-bar">
+        <span class="pk-hp-tag">HP</span>
+        <div class="pk-hp-track"><div class="pk-hp-fill ${hpCls}" style="width:${hpPct}%"></div></div>
+      </div>
+      <div class="ds-slot-foot">
+        <span class="ds-slot-tags">
+          ${isLead ? `<span class="ds-mini-tag lead">${L('leadBadge')}</span>` : ''}
+          ${fainted ? `<span class="ds-mini-tag fnt">${L('faintedTag')}</span>` : ''}
+          ${p.status ? `<span class="pk-status-pill" style="background:${p.status === 'BRN' ? '#ea580c' : p.status === 'PAR' ? '#ca8a04' : '#9333ea'}">${p.status}</span>` : ''}
+          ${readyEvo ? `<span class="ds-mini-tag evo">EVO!</span>` : ''}
+        </span>
+        <span class="ds-hp-digits">${curHp}/${maxHp}</span>
+      </div>
+      <div class="ds-exp-mini"><i style="width:${expPct}%"></i></div>
+    </div>
+  </button>`;
+}
+
+function renderDsSummaryPanel(p, inParty, isLead) {
+  if (!p) return '';
+  const sp = p.species;
+  const curHp = p.hp ?? p.maxHp ?? 1;
+  const maxHp = p.maxHp || 1;
+  const expPct = p.level >= 100 ? 100 : Math.min(100, Math.round((p.exp / p.expNext) * 100));
   const fainted = curHp <= 0;
   const readyEvos = (p.evos || []).filter((e) => e.ready);
   const nextEvoHint = !readyEvos.length && p.evos?.[0] ? (isZh() ? p.evos[0].label : (p.evos[0].labelEn || p.evos[0].label)) : '';
+  const ivRows = (isZh()
+    ? [['hp', 'HP'], ['atk', '物攻'], ['def', '物防'], ['spa', '特攻'], ['spd', '特防'], ['spe', '速度']]
+    : [['hp', 'HP'], ['atk', 'Atk'], ['def', 'Def'], ['spa', 'SpA'], ['spd', 'SpD'], ['spe', 'Spe']]
+  ).map(([k, lbl]) => {
+    const v = p.ivs?.[k] ?? 0;
+    const pct = Math.round((v / 31) * 100);
+    return `<div class="ds-iv-row"><span class="ds-iv-k">${lbl}</span><div class="ds-iv-track"><i class="${v === 31 ? 'max' : ''}" style="width:${pct}%"></i></div><span class="ds-iv-v ${v === 31 ? 'max' : ''}">${v === 31 ? '★31' : v}</span></div>`;
+  }).join('');
+  const moveCarts = (p.moveDetails || []).map((m) => {
+    const tInfo = TYPES[m.type] || { zh: m.type, en: m.type, color: '#64748b' };
+    return `<div class="ds-move-cart" style="--mv-c:${tInfo.color}">
+      <span class="ds-mv-name">${esc(isZh() ? m.zh : m.en)}</span>
+      <span class="ds-mv-meta"><span class="ds-mv-type" style="background:${tInfo.color}">${isZh() ? tInfo.zh : tInfo.en}</span><b>${m.power}</b></span>
+    </div>`;
+  }).join('');
 
-  return `<div class="mon-card ${isLead ? 'lead' : ''} ${p.shiny ? 'shiny' : ''} ${fainted ? 'fainted' : ''}">
-    <div class="mon-top">
-      <img src="${p.shiny ? sp.artShiny : sp.art}" alt="${esc(spName(sp))}" />
-      <div style="flex:1;min-width:0">
-        <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;font-weight:850;font-size:14px">
-          ${isLead ? `<span class="rarity-tag" style="background:#bbf7d0;color:#065f46">${L('leadBadge')}</span>` : ''}
-          ${fainted ? `<span class="rarity-tag fainted-tag">${L('faintedTag')}</span>` : ''}
-          ${p.status ? `<span class="pk-status-pill" style="background:${p.status === 'BRN' ? '#ea580c' : p.status === 'PAR' ? '#ca8a04' : '#9333ea'}">${p.status}</span>` : ''}
-          ${p.shiny ? '<span>✨</span>' : ''}<span>${esc(spName(sp))}</span>${genderBadge(p.gender)}<span style="font-size:12px;color:#0f5d4e">Lv.${p.level}</span>
+  return `<div class="ds-summary-panel">
+    <div class="ds-sum-left">
+      <div class="ds-sum-hero">
+        <div class="ds-sum-art ${p.shiny ? 'shiny' : ''}"><img src="${p.shiny ? sp.artShiny : sp.art}" alt="${esc(spName(sp))}" /></div>
+        <div class="ds-sum-id">
+          <div class="ds-sum-title">${p.shiny ? '<span class="ds-star">★</span> ' : ''}${esc(spName(sp))} ${genderBadge(p.gender)} <span class="ds-sum-lv">Lv.${p.level}</span></div>
+          <div class="ds-sum-badges">${sp.types.map(typePill).join('')}<span class="ds-meta-chip">${esc(isZh() ? p.natureZh : (p.natureEn || p.natureZh))}</span><span class="ds-meta-chip">${esc(isZh() ? sp.ability.zh : (sp.ability.en || sp.ability.zh))}</span></div>
+          <div class="ds-sum-exp"><span>EXP ${p.exp}/${p.expNext}</span><div class="ds-exp-mini lg"><i style="width:${expPct}%"></i></div></div>
+          ${nextEvoHint ? `<div class="ds-evo-hint">${L('evoCond')} ${esc(nextEvoHint)}</div>` : ''}
         </div>
-        <div style="display:flex;gap:3px;margin-top:3px;flex-wrap:wrap">${sp.types.map(typePill).join('')}<span class="rarity-tag">${esc(isZh() ? p.natureZh : (p.natureEn || p.natureZh))}</span><span class="rarity-tag">${p.perfectIvs}V</span></div>
-        <div class="mon-hp-mini"><span>HP ${curHp}/${maxHp}</span><div class="hp-track"><div class="hp-fill ${hpCls}" style="width:${hpPct}%"></div></div></div>
-        <div class="exp-bar"><i style="width:${expPct}%"></i></div>
-        <div style="font-size:10px;opacity:.75;margin-top:2px">EXP ${p.exp}/${p.expNext} · ${esc(isZh() ? sp.ability.zh : (sp.ability.en || sp.ability.zh))}</div>
       </div>
+      <div class="ds-sum-moves">${moveCarts}</div>
     </div>
-    <div class="iv-mini">${L('ivPrefix')} ${esc(formatIvLine(p.ivs))}</div>
-    <div class="mon-moves-row">${(p.moveDetails || []).map((m) => `<span class="mon-move-chip" style="--mv-c:${m.color}">${m.icon}${esc(isZh() ? m.zh : m.en)}</span>`).join('')}</div>
-    ${nextEvoHint ? `<div style="font-size:10.5px;opacity:.75">${L('evoCond')} ${esc(nextEvoHint)}</div>` : ''}
-    <div class="mon-actions">
-      ${fainted && (state.bag.revive || 0) > 0 ? `<button class="act-btn gold" data-med="${p.uid}" data-item="revive">${L('useReviveBtn')}(${state.bag.revive})</button>` : ''}
-      ${!fainted && (curHp < maxHp || p.status) && (state.bag.potion || 0) > 0 ? `<button class="act-btn" data-med="${p.uid}" data-item="potion">${L('usePotionBtn')}(${state.bag.potion})</button>` : ''}
-      ${!fainted && (curHp < maxHp || p.status) && (state.bag.full_restore || 0) > 0 ? `<button class="act-btn gold" data-med="${p.uid}" data-item="full_restore">${L('useFullRestoreBtn')}(${state.bag.full_restore})</button>` : ''}
-      ${readyEvos.map((e) => `<button class="act-btn gold" data-evolve="${p.uid}" data-to="${e.to}">${L('evoBtn')}${esc(isZh() ? e.toZh : (e.toEn || e.toZh))}</button>`).join('')}
-      ${(state.bag.rare_candy || 0) > 0 && p.level < 100 ? `<button class="act-btn" data-candy="${p.uid}">${L('candyBtn')}</button>` : ''}
-      <button class="act-btn ghost" data-open-tm="${p.uid}">${L('tmBtn')}</button>
-      ${inParty && !isLead ? `<button class="act-btn ghost" data-lead="${p.uid}">${L('setLead')}</button>` : ''}
-      ${inParty && state.party.length > 1 ? `<button class="act-btn ghost" data-move="${p.uid}" data-to="box">${L('toBox')}</button>` : ''}
-      ${!inParty ? `<button class="act-btn" data-move="${p.uid}" data-to="party">${L('toParty')}</button>` : ''}
-      ${!inParty ? `<button class="act-btn danger" data-release="${p.uid}">${L('release')}</button>` : ''}
+    <div class="ds-sum-right">
+      <div class="ds-iv-box">
+        <div class="ds-iv-head"><span>${isZh() ? '个体值 IV' : 'IV STATS'}</span><b>${p.perfectIvs}V · ${p.ivTotal}/186</b></div>
+        <div class="ds-iv-grid">${ivRows}</div>
+      </div>
+      <div class="ds-cmd-actions">
+        ${inParty && !isLead ? `<button class="ds-cmd-btn blue" data-lead="${p.uid}">${L('setLead')}</button>` : ''}
+        ${fainted && (state.bag.revive || 0) > 0 ? `<button class="ds-cmd-btn gold" data-med="${p.uid}" data-item="revive">${L('useReviveBtn')}(${state.bag.revive})</button>` : ''}
+        ${!fainted && (curHp < maxHp || p.status) && (state.bag.potion || 0) > 0 ? `<button class="ds-cmd-btn green" data-med="${p.uid}" data-item="potion">${L('usePotionBtn')}(${state.bag.potion})</button>` : ''}
+        ${!fainted && (curHp < maxHp || p.status) && (state.bag.full_restore || 0) > 0 ? `<button class="ds-cmd-btn gold" data-med="${p.uid}" data-item="full_restore">${L('useFullRestoreBtn')}(${state.bag.full_restore})</button>` : ''}
+        ${readyEvos.map((e) => `<button class="ds-cmd-btn evo" data-evolve="${p.uid}" data-to="${e.to}">★ ${L('evoBtn')}${esc(isZh() ? e.toZh : (e.toEn || e.toZh))}</button>`).join('')}
+        ${(state.bag.rare_candy || 0) > 0 && p.level < 100 ? `<button class="ds-cmd-btn teal" data-candy="${p.uid}">${L('candyBtn')}(${state.bag.rare_candy})</button>` : ''}
+        <button class="ds-cmd-btn purple" data-open-tm="${p.uid}">${L('tmBtn')}</button>
+        ${inParty && state.party.length > 1 ? `<button class="ds-cmd-btn slate" data-move="${p.uid}" data-to="box">${L('toBox')}</button>` : ''}
+        ${!inParty ? `<button class="ds-cmd-btn green" data-move="${p.uid}" data-to="party">${L('toParty')}</button>` : ''}
+        ${!inParty ? `<button class="ds-cmd-btn red" data-release="${p.uid}">${L('release')}</button>` : ''}
+      </div>
     </div>
   </div>`;
 }
 
 function renderPartyTab() {
-  return `<div class="section-card"><div class="sec-title"><span>${L('partyTitle')} (${state.party.length}/6)</span><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">${renderHealBtn('act-btn')}<span style="font-size:11px;opacity:.8">${L('partyHint')} ${state.bag.rare_candy || 0}</span></div></div><div class="mon-grid">${state.party.map((p, i) => renderMonCard(p, true, i === 0)).join('')}</div></div>
-  <div class="section-card"><div class="sec-title"><span>${L('boxTitle')} (${state.box.length})</span></div>${state.box.length ? `<div class="mon-grid">${state.box.map((p) => renderMonCard(p, false, false)).join('')}</div>` : `<div class="empty-box">${L('boxEmpty')}</div>`}</div>`;
+  const allOwned = [...state.party, ...state.box];
+  if (!selectedMonUid || !allOwned.some((m) => m.uid === selectedMonUid)) {
+    selectedMonUid = state.party[0]?.uid || state.box[0]?.uid || null;
+  }
+  const selInPartyIdx = state.party.findIndex((m) => m.uid === selectedMonUid);
+  const selMon = selInPartyIdx >= 0 ? state.party[selInPartyIdx] : state.box.find((m) => m.uid === selectedMonUid);
+  const slotsHtml = Array.from({ length: 6 }, (_, i) => renderDsPartySlot(state.party[i] || null, i === 0, state.party[i]?.uid === selectedMonUid)).join('');
+  const pcCells = state.box.map((p) => {
+    const sp = p.species;
+    const isSel = p.uid === selectedMonUid;
+    return `<button class="ds-pc-cell ${isSel ? 'is-selected' : ''}" data-select-mon="${p.uid}" title="${esc(spName(sp))} Lv.${p.level}">
+      ${p.shiny ? '<span class="ds-pc-star">★</span>' : ''}
+      <img src="${p.shiny ? sp.gifShiny : sp.gif}" onerror="this.onerror=null;this.src='${p.shiny ? sp.artShiny : sp.art}'" alt="${esc(spName(sp))}" />
+      <span class="ds-pc-lv">Lv.${p.level}</span>
+    </button>`;
+  }).join('');
+
+  return `<div class="ds-party-shell">
+    <div class="ds-party-topbar">
+      <div class="ds-party-title"><span class="ds-ball-dot"></span><span>${L('partyTitle')} (${state.party.length}/6)</span></div>
+      <div class="ds-party-tools">
+        ${renderHealBtn('ds-heal-pill')}
+        <span class="ds-candy-pill">${isZh() ? '糖果' : 'Candy'} ×${state.bag.rare_candy || 0}</span>
+      </div>
+    </div>
+    <div class="ds-party-grid">${slotsHtml}</div>
+    ${renderDsSummaryPanel(selMon, selInPartyIdx >= 0, selInPartyIdx === 0)}
+  </div>
+  <div class="ds-pc-shell">
+    <div class="ds-pc-head">
+      <span>💻 ${L('boxTitle')} (${state.box.length})</span>
+      <span class="ds-pc-sub">${isZh() ? '点击查看或取出' : 'Click to inspect/withdraw'}</span>
+    </div>
+    ${state.box.length ? `<div class="ds-pc-grid">${pcCells}</div>` : `<div class="ds-pc-empty">${L('boxEmpty')}</div>`}
+  </div>`;
 }
 
 function renderDaycareTab() {
@@ -481,6 +567,7 @@ function renderModal() {
         </div>
       </div>
       <div style="display:grid;gap:7px;margin-bottom:8px">
+        <button class="act-btn" style="width:100%;background:linear-gradient(180deg,#f43f5e,#be123c);color:#fff;border-color:#881337" data-open-url="https://github.com/sponsors/zbliu98">💖 ${isZh() ? 'GitHub Sponsors 赞助支持' : 'Sponsor on GitHub'}</button>
         <button class="act-btn gold" style="width:100%" data-open-url="https://github.com/zbliu98/poke-ranch">${L('sponsorStar')}</button>
       </div>
       <button class="act-btn ghost" style="width:100%" data-close-modal="1">${L('sponsorClose')}</button>
@@ -604,6 +691,7 @@ appEl.addEventListener('click', (e) => {
   if (!btn || btn.disabled) return;
   const d = btn.dataset;
   if (d.tab) { activeTab = d.tab; render(); return; }
+  if (d.selectMon) { selectedMonUid = d.selectMon; animStage?.Sfx?.blip?.(); render(); return; }
   if (d.openUrl) {
     if (typeof app.openLink === 'function') app.openLink({ url: d.openUrl }).catch(() => window.open(d.openUrl, '_blank'));
     else window.open(d.openUrl, '_blank');
