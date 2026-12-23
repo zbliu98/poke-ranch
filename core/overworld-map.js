@@ -644,35 +644,7 @@
       }
       ctx.restore();
 
-      // 3. Draw active A* route path line + destination beacon (visibly weaving around cliffs, ponds & signs!)
-      if (ow.path.length > 0) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.moveTo((ow.px + 0.5) * ts, (ow.py + 0.5) * ts);
-        for (let i = 0; i < ow.path.length; i++) {
-          ctx.lineTo((ow.path[i].x + 0.5) * ts, (ow.path[i].y + 0.5) * ts);
-        }
-        ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
-        ctx.lineWidth = 4.5;
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        ctx.stroke();
-        ctx.strokeStyle = 'rgba(254, 240, 138, 0.92)';
-        ctx.lineWidth = 2.4;
-        ctx.setLineDash([5, 4]);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        const goal = ow.path[ow.path.length - 1];
-        ctx.fillStyle = '#fde047';
-        ctx.strokeStyle = '#18202c';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.arc((goal.x + 0.5) * ts, (goal.y + 0.5) * ts, 4.5, 0, Math.PI * 2);
-        ctx.fill(); ctx.stroke();
-        ctx.restore();
-      }
-
-      // 3b. Blocked-terrain bump feedback ping
+      // 3. Blocked-terrain bump feedback ping (no visible A* trail line on map!)
       if (ow.blockedPing) {
         ow.blockedPing.life -= 0.055;
         if (ow.blockedPing.life <= 0) {
