@@ -230,16 +230,21 @@ function renderWildTab() {
           return `<button class="act-btn ${bid === 'master_ball' ? 'gold' : ''}" data-catch="${w.id}" data-ball="${bid}">${it.icon} ${esc(itemName(it))}(${state.bag[bid]})·${w.chances[bid]}%</button>`;
         }).join('');
       const bp = w.battlePreview;
+      const leadFainted = Boolean(state.party[0] && (state.party[0].hp ?? state.party[0].maxHp ?? 1) <= 0);
       let battleBtn = '';
       let koBtn = '';
       if (bp) {
         const leadNm = isZh() ? bp.leadZh : (bp.leadEn || bp.leadZh);
         const hint = [bp.leadTypeMult >= 2 ? L('battleEff', { m: bp.leadTypeMult }) : '', bp.favored ? L('battleFavored') : bp.close ? L('battleClose') : L('battleRisky')].filter(Boolean).join('·');
-        if (!w.weakened) {
-          battleBtn = `<button class="act-btn ${bp.favored ? 'gold' : 'ghost'}" data-battle="${w.id}" data-mode="weaken">${L('battleBtn', { lead: esc(leadNm) })} (${hint})</button>`;
+        if (leadFainted) {
+          battleBtn = `<button class="act-btn heal-btn" data-act="heal-party">${L('healBtn')}</button>`;
+        } else {
+          if (!w.weakened) {
+            battleBtn = `<button class="act-btn ${bp.favored ? 'gold' : 'ghost'}" data-battle="${w.id}" data-mode="weaken">${L('battleBtn', { lead: esc(leadNm) })} (${hint})</button>`;
+          }
+          const koLabel = L(w.weakened ? 'koFinishBtn' : 'koBtn', { exp: w.koExpPreview || 100 });
+          koBtn = `<button class="act-btn coral" data-battle="${w.id}" data-mode="ko">${koLabel}</button>`;
         }
-        const koLabel = L(w.weakened ? 'koFinishBtn' : 'koBtn', { exp: w.koExpPreview || 100 });
-        koBtn = `<button class="act-btn coral" data-battle="${w.id}" data-mode="ko">${koLabel}</button>`;
       }
       const wHpPct = w.maxHp ? Math.round(((w.hp ?? w.maxHp) / w.maxHp) * 100) : 100;
       const wHpCls = wHpPct <= 25 ? 'hp-low' : wHpPct <= 55 ? 'hp-mid' : '';
@@ -269,18 +274,26 @@ function renderWildTab() {
 function renderMonCard(p, inParty, isLead) {
   const sp = p.species;
   const expPct = p.level >= 100 ? 100 : Math.min(100, Math.round((p.exp / p.expNext) * 100));
+  const curHp = p.hp ?? p.maxHp ?? 1;
+  const maxHp = p.maxHp || 1;
+  const hpPct = Math.max(0, Math.min(100, Math.round((curHp / maxHp) * 100)));
+  const hpCls = hpPct <= 25 ? 'hp-low' : hpPct <= 55 ? 'hp-mid' : '';
+  const fainted = curHp <= 0;
   const readyEvos = (p.evos || []).filter((e) => e.ready);
   const nextEvoHint = !readyEvos.length && p.evos?.[0] ? (isZh() ? p.evos[0].label : (p.evos[0].labelEn || p.evos[0].label)) : '';
 
-  return `<div class="mon-card ${isLead ? 'lead' : ''} ${p.shiny ? 'shiny' : ''}">
+  return `<div class="mon-card ${isLead ? 'lead' : ''} ${p.shiny ? 'shiny' : ''} ${fainted ? 'fainted' : ''}">
     <div class="mon-top">
       <img src="${p.shiny ? sp.artShiny : sp.art}" alt="${esc(spName(sp))}" />
       <div style="flex:1;min-width:0">
         <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;font-weight:850;font-size:14px">
           ${isLead ? `<span class="rarity-tag" style="background:#bbf7d0;color:#065f46">${L('leadBadge')}</span>` : ''}
+          ${fainted ? `<span class="rarity-tag fainted-tag">${L('faintedTag')}</span>` : ''}
+          ${p.status ? `<span class="pk-status-pill" style="background:${p.status === 'BRN' ? '#ea580c' : p.status === 'PAR' ? '#ca8a04' : '#9333ea'}">${p.status}</span>` : ''}
           ${p.shiny ? '<span>✨</span>' : ''}<span>${esc(spName(sp))}</span>${genderBadge(p.gender)}<span style="font-size:12px;color:#0f5d4e">Lv.${p.level}</span>
         </div>
         <div style="display:flex;gap:3px;margin-top:3px;flex-wrap:wrap">${sp.types.map(typePill).join('')}<span class="rarity-tag">${esc(isZh() ? p.natureZh : (p.natureEn || p.natureZh))}</span><span class="rarity-tag">${p.perfectIvs}V</span></div>
+        <div class="mon-hp-mini"><span>HP ${curHp}/${maxHp}</span><div class="hp-track"><div class="hp-fill ${hpCls}" style="width:${hpPct}%"></div></div></div>
         <div class="exp-bar"><i style="width:${expPct}%"></i></div>
         <div style="font-size:10px;opacity:.75;margin-top:2px">EXP ${p.exp}/${p.expNext} · ${esc(isZh() ? sp.ability.zh : (sp.ability.en || sp.ability.zh))}</div>
       </div>
@@ -301,7 +314,7 @@ function renderMonCard(p, inParty, isLead) {
 }
 
 function renderPartyTab() {
-  return `<div class="section-card"><div class="sec-title"><span>${L('partyTitle')} (${state.party.length}/6)</span><span style="font-size:11px;opacity:.8">${L('partyHint')} ${state.bag.rare_candy || 0}</span></div><div class="mon-grid">${state.party.map((p, i) => renderMonCard(p, true, i === 0)).join('')}</div></div>
+  return `<div class="section-card"><div class="sec-title"><span>${L('partyTitle')} (${state.party.length}/6)</span><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">${state.partyNeedsHeal ? `<button class="act-btn heal-btn" data-act="heal-party">${L('healBtn')}</button>` : ''}<span style="font-size:11px;opacity:.8">${L('partyHint')} ${state.bag.rare_candy || 0}</span></div></div><div class="mon-grid">${state.party.map((p, i) => renderMonCard(p, true, i === 0)).join('')}</div></div>
   <div class="section-card"><div class="sec-title"><span>${L('boxTitle')} (${state.box.length})</span></div>${state.box.length ? `<div class="mon-grid">${state.box.map((p) => renderMonCard(p, false, false)).join('')}</div>` : `<div class="empty-box">${L('boxEmpty')}</div>`}</div>`;
 }
 
@@ -447,7 +460,10 @@ function render() {
         <span>💬 <b>${state.stats.totalPrompts}</b> (Codex ${state.stats.codexPrompts}·Gemini ${state.stats.geminiPrompts})</span>
         <span>📖 <b>${state.pokedexCount}/${state.totalSpecies}</b></span>
       </div>
-      <button class="test-btn" data-act="simulate-prompt">${L('simShort')}</button>
+      <div style="display:flex;gap:5px;align-items:center">
+        ${state.partyNeedsHeal ? `<button class="test-btn heal-btn" data-act="heal-party">${L('healBtn')}</button>` : ''}
+        <button class="test-btn" data-act="simulate-prompt">${L('simShort')}</button>
+      </div>
     </div>
     ${renderPasture()}
     <div class="ticker ${flashTicker ? 'flash' : ''}"><span>${esc(lastToast || logText(state.logs?.[0]))}</span></div>
@@ -477,6 +493,7 @@ appEl.addEventListener('click', (e) => {
     return;
   }
   if (d.act === 'open-sponsor') { modal = { kind: 'sponsor' }; render(); return; }
+  if (d.act === 'heal-party') { animStage?.Sfx?.heal?.(); return callAction({ type: 'heal_party' }); }
   if (d.act === 'refresh') return refreshState();
   if (d.act === 'toggle-lang') return callAction({ type: 'set_lang', lang: isZh() ? 'en' : 'zh' });
   if (d.act === 'simulate-prompt') return callAction({ type: 'simulate_prompt' });
@@ -486,6 +503,10 @@ appEl.addEventListener('click', (e) => {
   if (d.battle) {
     const wild = state.wildQueue.find((w) => w.id === d.battle);
     const lead = state.party[0];
+    if (lead && (lead.hp ?? lead.maxHp ?? 1) <= 0) {
+      triggerTicker(L('leadFaintedWarn'));
+      return;
+    }
     if (wild && lead) {
       animStage.openTurnBattle(wild, lead, {
         catalog,
@@ -493,7 +514,7 @@ appEl.addEventListener('click', (e) => {
         defaultMode: d.mode || 'ko',
         getState: () => state,
         onTurn: (moveId, mode) => callAction({ type: 'battle_wild', wildId: wild.id, mode, moveId }, { inBattle: true }),
-        onCatch: (wId, ballId) => callAction({ type: 'throw_ball', wildId: wId, ballId }, { inBattle: true }),
+        onCatch: (wId, ballId) => callAction({ type: 'throw_ball', wildId: wId, ballId, inBattle: true }, { inBattle: true }),
         onBerry: (wId) => callAction({ type: 'feed_berry', wildId: wId }, { inBattle: true }),
         onSwitch: (uid) => callAction({ type: 'set_lead', uid }, { inBattle: true }),
       });

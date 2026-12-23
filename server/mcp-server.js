@@ -78,7 +78,7 @@ function runAction(args = {}) {
       break;
     }
     case 'throw_ball':
-      result = core.throwBall(state, args.wildId, args.ballId);
+      result = core.throwBall(state, args.wildId, args.ballId, Boolean(args.inBattle));
       break;
     case 'feed_berry':
       result = core.feedBerry(state, args.wildId);
@@ -103,6 +103,9 @@ function runAction(args = {}) {
       break;
     case 'set_lead':
       result = core.setLeadPokemon(state, args.uid);
+      break;
+    case 'heal_party':
+      result = core.healParty(state);
       break;
     case 'set_daycare':
       result = core.setDaycareSlot(state, Number(args.slot), args.uid || null);
@@ -212,6 +215,7 @@ const TOOLS = [
         moveId: { type: 'string' },
         tmId: { type: 'string' },
         slotIndex: { type: 'number' },
+        inBattle: { type: 'boolean' },
       },
       required: ['type'],
     },

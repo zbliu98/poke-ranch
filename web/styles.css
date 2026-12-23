@@ -1239,6 +1239,10 @@ body {
   width: 11px; height: 11px; border-radius: 50%;
   background: rgba(20, 32, 42, 0.45); border: 1.5px solid rgba(255,255,255,0.45);
 }
+.pk-pball.fainted {
+  filter: grayscale(1) brightness(0.65);
+  opacity: 0.48;
+}
 .pk-ico-ball { vertical-align: -2px; margin-right: 4px; flex-shrink: 0; }
 .pk-shiny-star { margin-right: 2px; }
 
@@ -1514,10 +1518,51 @@ body {
   border-radius: 8px; border: 2px solid #16232c; background: #fffdf6; cursor: pointer; text-align: left;
 }
 .pk-party-btn.active { background: #d9efe3; border-color: #0f5d4e; cursor: default; }
+.pk-party-btn.fainted { background: #fee2e2; border-color: #fca5a5; opacity: 0.72; cursor: not-allowed; }
+.pk-party-btn.fainted img { filter: grayscale(1); opacity: 0.6; }
 .pk-party-btn img { width: 34px; height: 34px; object-fit: contain; }
 .pk-party-meta { flex: 1; min-width: 0; font-size: 11px; color: #16232c; }
+.pk-party-hp { display: flex; align-items: center; gap: 5px; margin-top: 3px; font-size: 10px; font-weight: 800; color: #334155; font-variant-numeric: tabular-nums; }
+.pk-party-hp-track { flex: 1; height: 6px; border-radius: 99px; background: #cbd5e1; border: 1px solid #64748b; overflow: hidden; }
 .pk-party-types { display: flex; gap: 3px; margin-top: 2px; }
 .pk-sw-tag { font-size: 10px; font-weight: 900; padding: 2px 6px; border-radius: 5px; background: #e2e8f0; color: #1e293b; }
+.pk-sw-tag.fainted { background: #fecaca; color: #991b1b; }
+
+/* Persistent Party HP Bars, Fainted State & Pokémon Center Button */
+.mon-card.fainted {
+  background: #fef2f2;
+  border-color: #ef4444;
+}
+.mon-card.fainted .mon-top img {
+  filter: grayscale(0.95);
+  opacity: 0.58;
+}
+.fainted-tag {
+  background: #fecaca;
+  color: #991b1b;
+}
+.mon-hp-mini {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 10.5px;
+  font-weight: 850;
+  color: #2d424d;
+  font-variant-numeric: tabular-nums;
+}
+.mon-hp-mini .hp-track {
+  flex: 1;
+  margin-top: 0;
+  height: 7px;
+}
+.heal-btn {
+  background: linear-gradient(180deg, #ff7a90 0%, #ef4466 100%) !important;
+  color: #fff !important;
+  border-color: #9f1239 !important;
+  font-weight: 900 !important;
+}
+.heal-btn:hover { filter: brightness(1.06); }
 
 @media (max-width: 560px) {
   .pk-root-grid, .pk-fight-grid { grid-template-columns: 1fr; }

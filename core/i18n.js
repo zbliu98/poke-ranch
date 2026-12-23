@@ -157,6 +157,9 @@
       sponsorStar: '⭐ 去 GitHub 点个 Star',
       sponsorQrTip: '微信 / 支付宝扫码打赏',
       sponsorClose: '继续摸鱼',
+      healBtn: '🏥 精灵中心回血',
+      faintedTag: '😵 濒死',
+      leadFaintedWarn: '⚠️ 首位已濒死！请先点「🏥 精灵中心回血」或在队伍中切换健康首位！',
     },
     en: {
       appTitle: 'PokéRanch',
@@ -278,6 +281,9 @@
       sponsorStar: '⭐ Star on GitHub',
       sponsorQrTip: 'Scan QR code to tip directly',
       sponsorClose: 'Back to Ranch',
+      healBtn: '🏥 Poké Center',
+      faintedTag: '😵 FNT',
+      leadFaintedWarn: '⚠️ Lead has fainted! Click 🏥 Poké Center or switch to a healthy lead!',
     },
   };
 

@@ -178,7 +178,7 @@ const server = http.createServer(async (req, res) => {
       reloadState();
       let result = { ok: false, error: '未知操作', errorEn: 'Unknown action' };
       switch (body.type) {
-        case 'throw_ball': result = core.throwBall(state, body.wildId, body.ballId); break;
+        case 'throw_ball': result = core.throwBall(state, body.wildId, body.ballId, Boolean(body.inBattle)); break;
         case 'feed_berry': result = core.feedBerry(state, body.wildId); break;
         case 'flee_wild': result = core.fleeWild(state, body.wildId); break;
         case 'battle_wild': result = core.battleWild(state, body.wildId, body.mode || 'weaken', body.moveId || null); break;
@@ -187,6 +187,7 @@ const server = http.createServer(async (req, res) => {
         case 'rare_candy': result = core.useRareCandy(state, body.uid); break;
         case 'move_container': result = core.movePokemonContainer(state, body.uid, body.to); break;
         case 'set_lead': result = core.setLeadPokemon(state, body.uid); break;
+        case 'heal_party': result = core.healParty(state); break;
         case 'set_daycare': result = core.setDaycareSlot(state, Number(body.slot), body.uid || null); break;
         case 'toggle_daycare_item':
           if (body.item === 'destiny_knot') state.daycare.useDestinyKnot = !state.daycare.useDestinyKnot;

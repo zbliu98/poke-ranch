@@ -182,14 +182,32 @@ function rpc(method, params = {}) {
     assert(t2.leadSummary.gain > t1.leadSummary.gain * 2, `Higher zone must scale EXP (${t2.leadSummary.gain} vs ${t1.leadSummary.gain})`);
     assert(t2.coinGain > t1.coinGain * 2, `Higher zone must scale Coins (${t2.coinGain} vs ${t1.coinGain})`);
 
-    // 4a. Turn-based duel: Lv.12 Squirtle vs Lv.12 Squirtle (neutral mirror) -> both survive Turn 1, BOTH attack (2 actions in turnAnim)!
+    // 4a. Turn-based duel: Lv.12 Squirtle vs Lv.12 Squirtle (neutral mirror) -> both survive Turn 1, BOTH attack & HP persists!
     simState.party[0].level = 12;
+    core.healParty(simState);
     simState.wildQueue = [{ id: 'w_duel', speciesId: 7, level: 12, gender: 'M', nature: 'serious', ivs: { hp: 20, atk: 20, def: 20, spa: 20, spd: 20, spe: 20 }, shiny: false, fedBerry: false, weakened: false, throws: 0, zoneId: 'viridian_forest' }];
     const duelRes = core.battleWild(simState, 'w_duel', 'ko', 'tackle');
     assert.strictEqual(duelRes.ok, true);
     assert.strictEqual(duelRes.outcome, 'ongoing', 'Equal-level Tackle duel should continue to Turn 2');
     assert.strictEqual(duelRes.turnAnim.actions.length, 2, 'Both Pokémon must attack in a turn when both survive!');
     assert(duelRes.turnAnim.wildEndHp < duelRes.turnAnim.wildStartHp && duelRes.turnAnim.leadEndHp < duelRes.turnAnim.leadStartHp, 'Both sides must take real HP damage');
+    assert.strictEqual(simState.party[0].hp, duelRes.turnAnim.leadEndHp, 'Party lead HP must persist after battle turn!');
+
+    // 4a-2. Authentic Poké Ball breakout in battle -> Wild Pokémon counterattacks Lead!
+    const hpBeforeBall = simState.party[0].hp;
+    simState.bag.poke_ball = 5;
+    const origRandom = Math.random;
+    Math.random = () => 0.99; // deterministically break out without fleeing
+    let ballRes;
+    try {
+      ballRes = core.throwBall(simState, 'w_duel', 'poke_ball', true);
+    } finally {
+      Math.random = origRandom;
+    }
+    assert.strictEqual(ballRes.ok, true);
+    assert.strictEqual(ballRes.caught, false);
+    assert(ballRes.counterAction && ballRes.counterAction.damage > 0, 'Missed in-battle Poké Ball must trigger wild counterattack!');
+    assert(simState.party[0].hp < hpBeforeBall, 'Counterattack after failed ball throw must reduce persistent Lead HP!');
 
     // 4b. Priority move (+1 Quick Attack) MUST strike before a faster opponent (Lv.20 Mewtwo)!
     const pika = core.createPokemonInstance(25, { level: 12, nature: 'serious' });
@@ -199,14 +217,32 @@ function rpc(method, params = {}) {
     assert.strictEqual(prioRes.turnAnim.playerFirst, true, 'Priority +1 Quick Attack must outspeed faster Mewtwo');
     assert.strictEqual(prioRes.turnAnim.actions[0].side, 'lead', 'Lead must execute action 0 with priority move');
 
-    // 4c. Lv.5 Squirtle vs Lv.40 Mewtwo -> Mewtwo outspeeds and faints Lead cleanly (outcome === 'fainted')
-    simState.party[0] = core.createPokemonInstance(7, { level: 5, nature: 'serious' });
+    // 4c. Persistent Fainted Lead Protection + Pokémon Center Heal + Whiteout!
+    const backup = core.createPokemonInstance(1, { level: 10, nature: 'serious' });
+    simState.party = [core.createPokemonInstance(7, { level: 5, nature: 'serious' }), backup];
     simState.wildQueue = [{ id: 'w_mew', speciesId: 150, level: 40, gender: 'none', nature: 'timid', ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 }, shiny: false, fedBerry: false, weakened: false, throws: 0, zoneId: 'cerulean_cave' }];
     const loseRes = core.battleWild(simState, 'w_mew', 'ko', 'water_gun');
     assert.strictEqual(loseRes.ok, true);
     assert.strictEqual(loseRes.turnAnim.playerFirst, false, 'Lv.40 Mewtwo must outspeed Lv.5 Squirtle');
-    assert.strictEqual(loseRes.outcome, 'fainted', 'Lv.5 Squirtle must faint to Lv.40 Mewtwo');
-    assert(loseRes.message.includes('体力耗尽') && loseRes.messageEn.includes('fainted'));
+    assert.strictEqual(loseRes.outcome, 'fainted', 'Lv.5 Squirtle must faint with healthy teammate remaining');
+    assert.strictEqual(simState.party[0].hp, 0, 'Fainted Lead must stay at 0 HP (no free auto-heal!)');
+
+    // Re-engaging with 0 HP Lead MUST be blocked!
+    const blockedRes = core.battleWild(simState, 'w_mew', 'ko', 'water_gun');
+    assert.strictEqual(blockedRes.ok, false, 'Fainted 0-HP Lead must NOT be allowed to battle again!');
+    assert(blockedRes.error.includes('濒死') && blockedRes.errorEn.includes('fainted'));
+
+    // Pokémon Center Heal restores full HP!
+    const healRes = core.healParty(simState);
+    assert.strictEqual(healRes.ok, true);
+    assert.strictEqual(simState.party[0].hp, simState.party[0].maxHp, 'Pokémon Center must restore full HP');
+
+    // When last standing Pokémon faints -> classic Pokémon Whiteout heals party at Pokémon Center!
+    simState.party = [core.createPokemonInstance(7, { level: 5, nature: 'serious' })];
+    const whiteoutRes = core.battleWild(simState, 'w_mew', 'ko', 'water_gun');
+    assert.strictEqual(whiteoutRes.ok, true);
+    assert.strictEqual(whiteoutRes.outcome, 'whiteout', 'Last party member fainting must trigger whiteout');
+    assert.strictEqual(simState.party[0].hp, simState.party[0].maxHp, 'Whiteout rushes to Pokémon Center and restores party HP');
 
     // 4d. Candy -> TM Exchange + Authentic Compatibility + False Swipe holds at 1 HP & raises catch rate!
     simState.bag.rare_candy = 5;

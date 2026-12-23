@@ -58,6 +58,11 @@
     },
     faint() { this.tone(360, 0.32, 'sawtooth', 0.05, 0, 95); },
     breakout() { this.tone(320, 0.14, 'sawtooth', 0.055, 0, 580); },
+    heal() {
+      // Classic Nurse Joy 5-note Pokémon Center healing jingle!
+      const notes = [[659.25, 0, 0.11], [659.25, 0.14, 0.11], [659.25, 0.28, 0.11], [587.33, 0.42, 0.11], [783.99, 0.56, 0.32]];
+      notes.forEach(([f, d, dur]) => this.tone(f, dur, 'triangle', 0.07, d));
+    },
   };
 
   function statusPillHtml(st, isZh) {
@@ -291,9 +296,16 @@
     const party = st?.party || [];
     let html = '';
     for (let i = 0; i < 6; i++) {
-      html += i < party.length
-        ? `<span class="pk-pball filled" title="${esc(party[i].species?.zh || '')}">${SVG_POKEBALL_MINI}</span>`
-        : `<span class="pk-pball empty"></span>`;
+      if (i < party.length) {
+        const p = party[i];
+        const hp = p.hp ?? p.maxHp ?? 1;
+        const maxHp = p.maxHp || 1;
+        const fainted = hp <= 0;
+        const tip = `${p.species?.zh || ''} HP ${hp}/${maxHp}`;
+        html += `<span class="pk-pball ${fainted ? 'fainted' : 'filled'}" title="${esc(tip)}">${SVG_POKEBALL_MINI}</span>`;
+      } else {
+        html += `<span class="pk-pball empty"></span>`;
+      }
     }
     return html;
   }
@@ -309,6 +321,7 @@
     let rareKoArmed = false;
     let animating = false;
     let ended = false;
+    let mustSwitch = false;
     let hoveredMoveId = null;
 
     const getLeadSp = () => lead.species || findSpecies(catalog, lead.speciesId);
@@ -416,6 +429,13 @@
     const flashEl = el.querySelector('#pk-flash');
     const ballSlot = el.querySelector('#pk-enemy-ball-slot');
     const bottomEl = el.querySelector('#pk-bottom');
+    const partyStripEl = el.querySelector('.pk-party-strip');
+
+    function refreshPartyStrip() {
+      if (partyStripEl && typeof getState === 'function') {
+        partyStripEl.innerHTML = renderPartyBallsHtml(getState());
+      }
+    }
 
     function setHpUi(side, hp, maxHp) {
       const pct = Math.max(0, Math.min(100, Math.round((hp / Math.max(1, maxHp)) * 100)));
@@ -425,13 +445,14 @@
       bar.classList.remove('hp-low', 'hp-mid');
       const cls = hpBarColorClass(hp, maxHp);
       if (cls) bar.classList.add(cls);
-      txt.textContent = side === 'wild' ? `${hp}/${maxHp}` : `${hp} / ${maxHp}`;
+      txt.textContent = side === 'wild' ? `${hp} / ${maxHp}` : `${hp} / ${maxHp}`;
     }
 
     function refreshLeadHudFromState() {
       const sp = getLeadSp();
-      leadNameEl.innerHTML = `${lead.shiny ? '✨' : ''}${esc(getLeadName())} ${genderHtml(lead.gender)}`;
-      leadLvEl.textContent = `Lv.${lead.level}`;
+      const leadStatus = lead.status ?? wild.leadStatus ?? null;
+      leadNameEl.innerHTML = `${lead.shiny ? '<span class="pk-shiny-star">✨</span>' : ''}${esc(getLeadName())} ${genderHtml(lead.gender)} <span id="pk-lead-status">${statusPillHtml(leadStatus, isZh)}</span>`;
+      leadLvEl.innerHTML = `<small>Lv.</small>${lead.level}`;
       leadImg.classList.remove('fallback-flip', 'anim-faint');
       leadImg.src = backSpriteUrl(sp, lead.shiny);
       leadImg.onerror = () => {
@@ -439,10 +460,43 @@
         leadImg.classList.add('fallback-flip');
         leadImg.src = spriteUrl(sp, lead.shiny, true);
       };
-      setHpUi('lead', wild.leadHp ?? wild.leadMaxHp ?? 50, wild.leadMaxHp || 50);
-      speCmpEl.textContent = `⚡${wild.leadSpe || 20} vs ${wild.wildSpe || 20}`;
+      const curHp = lead.hp ?? wild.leadHp ?? wild.leadMaxHp ?? 50;
+      const curMax = lead.maxHp ?? wild.leadMaxHp ?? 50;
+      setHpUi('lead', curHp, curMax);
+      speCmpEl.textContent = `SPD ${wild.leadSpe || 20} vs ${wild.wildSpe || 20}`;
       const newExpPct = lead.level >= 100 ? 100 : Math.min(100, Math.round(((lead.exp || 0) / Math.max(1, lead.expNext || 100)) * 100));
       expBarEl.style.width = `${newExpPct}%`;
+      refreshPartyStrip();
+    }
+
+    function handleLeadDown(outcome, expGain = 0) {
+      Sfx.faint();
+      leadImg.classList.add('anim-faint');
+      refreshPartyStrip();
+      if (outcome === 'whiteout') {
+        ended = true;
+        mustSwitch = false;
+        setNarration(
+          isZh
+            ? `😵 <b>${esc(getLeadName())}</b> 倒下了！同行队伍全部耗尽体力，眼前一黑… 匆忙跑回 🏥 <b>宝可梦中心</b>恢复了全队体力！`
+            : `😵 <b>${esc(getLeadName())}</b> fainted! You're out of usable Pokémon… Scurried back to the 🏥 <b>Pokémon Center</b>!`,
+          true,
+          isZh ? '返回宝可梦中心 ▶' : 'Pokémon Center ▶'
+        );
+      } else {
+        const expNote = expGain ? ` (+${expGain} EXP)` : '';
+        setNarration(
+          isZh
+            ? `😵 <b>${esc(getLeadName())}</b> 倒下了（HP 0，需去 🏥 精灵中心恢复）${expNote}！请选择下一只健康的宝可梦出战！`
+            : `😵 <b>${esc(getLeadName())}</b> fainted (0 HP — heal at 🏥 Poké Center)${expNote}! Send out your next healthy Pokémon!`
+        );
+        after(1050, () => {
+          animating = false;
+          mustSwitch = true;
+          menu = 'party';
+          renderBottom();
+        });
+      }
     }
 
     function setNarration(html, showEndBtn = false, btnLabel = '') {
@@ -561,20 +615,35 @@
         const party = st?.party || [lead];
         const rows = party.map((p, idx) => {
           const sp = p.species;
-          const active = idx === 0;
-          return `<button class="pk-party-btn ${active ? 'active' : ''}" data-pk-switch="${p.uid}" ${active ? 'disabled' : ''}>
+          const active = idx === 0 && !mustSwitch;
+          const pHp = p.hp ?? p.maxHp ?? 1;
+          const pMax = p.maxHp || 1;
+          const fainted = pHp <= 0;
+          const hpPct = Math.max(0, Math.min(100, Math.round((pHp / pMax) * 100)));
+          const hpCls = hpBarColorClass(pHp, pMax);
+          const tag = fainted
+            ? (isZh ? '😵 濒死' : '😵 FNT')
+            : active
+              ? (isZh ? '出战中' : 'ACTIVE')
+              : (isZh ? '换上' : 'SWAP');
+          return `<button class="pk-party-btn ${active ? 'active' : ''} ${fainted ? 'fainted' : ''}" data-pk-switch="${p.uid}" ${active || fainted ? 'disabled' : ''}>
             <img src="${p.shiny ? sp.artShiny : sp.art}" alt="" />
             <div class="pk-party-meta">
-              <div><b>${p.shiny ? '✨' : ''}${esc(p.nickname || (isZh ? sp.zh : sp.en))}</b> <span>Lv.${p.level}</span></div>
-              <div class="pk-party-types">${sp.types.map((t) => typeLabelHtml(t, isZh)).join('')}</div>
+              <div><b>${p.shiny ? '✨' : ''}${esc(p.nickname || (isZh ? sp.zh : sp.en))}</b> <span>Lv.${p.level}</span> ${statusPillHtml(p.status, isZh)}</div>
+              <div class="pk-party-hp">
+                <div class="pk-party-hp-track"><div class="pk-hp-fill ${hpCls}" style="width:${hpPct}%"></div></div>
+                <span>${pHp}/${pMax}</span>
+              </div>
             </div>
-            <span class="pk-sw-tag">${active ? (isZh ? '出战中' : 'ACTIVE') : (isZh ? '换上' : 'SWAP')}</span>
+            <span class="pk-sw-tag ${fainted ? 'fainted' : ''}">${tag}</span>
           </button>`;
         }).join('');
         bottomEl.innerHTML = `<div class="pk-sub-panel">
           <div class="pk-sub-head">
-            <span>🐾 ${isZh ? '切换出战宝可梦' : 'Switch Active Pokémon'}</span>
-            <button class="pk-back-btn sm" data-pk-menu="root">← ${isZh ? '返回' : 'BACK'}</button>
+            <span>${mustSwitch ? (isZh ? '⚠️ 首发已濒死！请选择下一只健康宝可梦出战' : '⚠️ Lead fainted! Choose your next healthy Pokémon') : (isZh ? '🐾 切换出战宝可梦' : '🐾 Switch Active Pokémon')}</span>
+            ${mustSwitch
+              ? `<button class="pk-back-btn sm" data-anim-close="1">${isZh ? '逃跑' : 'RUN'}</button>`
+              : `<button class="pk-back-btn sm" data-pk-menu="root">← ${isZh ? '返回' : 'BACK'}</button>`}
           </div>
           <div class="pk-party-grid">${rows}</div>
         </div>`;
@@ -652,7 +721,7 @@
       if (!document.body.contains(el)) { window.removeEventListener('keydown', onKeyDown); return; }
       if (animating) return;
       if (e.key === 'Escape') {
-        if (menu !== 'root' && !ended) { Sfx.back(); menu = 'root'; renderBottom(); }
+        if (menu !== 'root' && !ended && !mustSwitch) { Sfx.back(); menu = 'root'; renderBottom(); }
         else close();
         return;
       }
@@ -692,18 +761,24 @@
       // IN-BATTLE SWITCH POKÉMON
       const swBtn = e.target.closest('[data-pk-switch]');
       if (swBtn && !swBtn.disabled && !ended && typeof onSwitch === 'function') {
+        const wasFainted = mustSwitch;
         animating = true;
+        mustSwitch = false;
         menu = 'anim';
         const oldName = getLeadName();
-        setNarration(isZh ? `回来吧，<b>${esc(oldName)}</b>！` : `Come back, <b>${esc(oldName)}</b>!`);
-        leadImg.classList.add('anim-absorb');
+        if (!wasFainted) {
+          setNarration(isZh ? `回来吧，<b>${esc(oldName)}</b>！` : `Come back, <b>${esc(oldName)}</b>!`);
+          leadImg.classList.add('anim-absorb');
+        } else {
+          setNarration(isZh ? `派出下一只宝可梦…` : `Sending out next Pokémon…`);
+        }
         const res = await onSwitch(swBtn.dataset.pkSwitch);
-        after(420, () => {
+        after(wasFainted ? 220 : 420, () => {
           const nextLead = res?.state?.party?.[0];
           const nextWild = res?.state?.wildQueue?.find((w) => w.id === wild.id);
           if (nextLead) lead = nextLead;
           if (nextWild) wild = nextWild;
-          leadImg.classList.remove('anim-absorb');
+          leadImg.classList.remove('anim-absorb', 'anim-faint');
           refreshLeadHudFromState();
           leadImg.classList.add('anim-caught-reveal');
           setNarration(isZh ? `去吧！<b>${esc(getLeadName())}</b>！` : `Go! <b>${esc(getLeadName())}</b>!`);
@@ -816,12 +891,29 @@
             } else {
               wildImg.classList.add('anim-breakout');
               setNarration(isZh ? `😅 啊！差一点就抓到了！<b>${esc(getWildName())}</b> 挣脱了出来！` : `😅 Oh no! <b>${esc(getWildName())}</b> broke free!`);
-              after(920, () => {
+              after(820, () => {
                 wildImg.classList.remove('anim-breakout');
                 ballSlot.innerHTML = '';
-                animating = false;
-                menu = 'root';
-                renderBottom();
+                if (ca.counterAction) {
+                  playSingleAction(ca.counterAction, () => {
+                    const nextLead = res.state?.party?.[0];
+                    if (nextLead) lead = nextLead;
+                    const leadStEl = el.querySelector('#pk-lead-status');
+                    if (leadStEl) leadStEl.innerHTML = statusPillHtml(ca.leadStatus, isZh);
+                    refreshPartyStrip();
+                    if (ca.leadOutcome === 'whiteout' || ca.leadOutcome === 'fainted') {
+                      handleLeadDown(ca.leadOutcome, 0);
+                    } else {
+                      animating = false;
+                      menu = 'root';
+                      renderBottom();
+                    }
+                  });
+                } else {
+                  animating = false;
+                  menu = 'root';
+                  renderBottom();
+                }
               });
             }
           }
@@ -867,10 +959,11 @@
           if (nextLead) lead = nextLead;
           const newExpPct = lead.level >= 100 ? 100 : Math.min(100, Math.round(((lead.exp || 0) / Math.max(1, lead.expNext || 100)) * 100));
           expBarEl.style.width = `${newExpPct}%`;
-          leadLvEl.textContent = `Lv.${lead.level}`;
+          leadLvEl.innerHTML = `<small>Lv.</small>${lead.level}`;
           wildStatusEl.innerHTML = `${statusPillHtml(ta.wildStatus, isZh)}${wild.fedBerry ? ' 🍓' : ''}${wild.weakened ? (isZh ? ' 红血' : ' LOW') : ''}`;
           const leadStEl = el.querySelector('#pk-lead-status');
           if (leadStEl) leadStEl.innerHTML = statusPillHtml(ta.leadStatus, isZh);
+          refreshPartyStrip();
 
           if (ta.outcome === 'ko') {
             ended = true;
@@ -887,17 +980,8 @@
               true,
               isZh ? '胜利结算 ▶' : 'Victory ▶'
             );
-          } else if (ta.outcome === 'fainted') {
-            ended = true;
-            Sfx.faint();
-            leadImg.classList.add('anim-faint');
-            setNarration(
-              isZh
-                ? `<b>${esc(getLeadName())}</b> 倒下了！已撤回牧场自动恢复满血（+${ta.expGain} 实战经验）。野生 ${esc(getWildName())} 剩余 HP ${ta.wildEndHp}/${ta.wildMaxHp}。`
-                : `<b>${esc(getLeadName())}</b> fainted! Safely healed at Ranch (+${ta.expGain} EXP). Wild ${esc(getWildName())} has ${ta.wildEndHp}/${ta.wildMaxHp} HP left.`,
-              true,
-              isZh ? '返回牧场 ▶' : 'Return ▶'
-            );
+          } else if (ta.outcome === 'fainted' || ta.outcome === 'whiteout') {
+            handleLeadDown(ta.outcome, ta.expGain);
           } else {
             animating = false;
             rareKoArmed = false;
@@ -909,14 +993,17 @@
 
         const runStatusTicks = (done) => {
           const ticks = ta.statusTicks || [];
-          if (ticks.length === 0) { done(); return; }
-          const t0 = ticks[0];
-          const isWildTick = t0.side === 'wild';
-          setHpUi(isWildTick ? 'wild' : 'lead', t0.hpAfter, t0.maxHp);
-          setNarration(isZh
-            ? `${t0.status === 'BRN' ? '🔥 灼伤' : '☠️ 中毒'} 造成了 <b>-${t0.damage} HP</b> 持续伤害！`
-            : `${t0.status === 'BRN' ? '🔥 Burn' : '☠️ Poison'} dealt <b>-${t0.damage} HP</b>!`);
-          after(620, done);
+          const runAt = (idx) => {
+            if (idx >= ticks.length) { done(); return; }
+            const tk = ticks[idx];
+            const isWildTick = tk.side === 'wild';
+            setHpUi(isWildTick ? 'wild' : 'lead', tk.hpAfter, tk.maxHp);
+            setNarration(isZh
+              ? `${tk.status === 'BRN' ? '🔥 灼伤' : '☠️ 中毒'} 造成了 <b>-${tk.damage} HP</b> 持续伤害！`
+              : `${tk.status === 'BRN' ? '🔥 Burn' : '☠️ Poison'} dealt <b>-${tk.damage} HP</b>!`);
+            after(600, () => runAt(idx + 1));
+          };
+          runAt(0);
         };
 
         after(260, () => {
@@ -1275,7 +1362,7 @@
     return close;
   }
 
-  const api = { openTurnBattle, playBattle, playCatch, playBerry, playEvolve, playHatch };
+  const api = { Sfx, openTurnBattle, playBattle, playCatch, playBerry, playEvolve, playHatch };
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;
   }
