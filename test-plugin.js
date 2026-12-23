@@ -182,9 +182,9 @@ function rpc(method, params = {}) {
     assert(t2.leadSummary.gain > t1.leadSummary.gain * 2, `Higher zone must scale EXP (${t2.leadSummary.gain} vs ${t1.leadSummary.gain})`);
     assert(t2.coinGain > t1.coinGain * 2, `Higher zone must scale Coins (${t2.coinGain} vs ${t1.coinGain})`);
 
-    // 4a. Turn-based duel: Lv.12 Squirtle vs Lv.12 Bulbasaur -> both survive Turn 1, BOTH attack (2 actions in turnAnim)!
+    // 4a. Turn-based duel: Lv.12 Squirtle vs Lv.12 Squirtle (neutral mirror) -> both survive Turn 1, BOTH attack (2 actions in turnAnim)!
     simState.party[0].level = 12;
-    simState.wildQueue = [{ id: 'w_duel', speciesId: 1, level: 12, gender: 'M', nature: 'serious', ivs: { hp: 20, atk: 20, def: 20, spa: 20, spd: 20, spe: 20 }, shiny: false, fedBerry: false, weakened: false, throws: 0, zoneId: 'viridian_forest' }];
+    simState.wildQueue = [{ id: 'w_duel', speciesId: 7, level: 12, gender: 'M', nature: 'serious', ivs: { hp: 20, atk: 20, def: 20, spa: 20, spd: 20, spe: 20 }, shiny: false, fedBerry: false, weakened: false, throws: 0, zoneId: 'viridian_forest' }];
     const duelRes = core.battleWild(simState, 'w_duel', 'ko', 'tackle');
     assert.strictEqual(duelRes.ok, true);
     assert.strictEqual(duelRes.outcome, 'ongoing', 'Equal-level Tackle duel should continue to Turn 2');

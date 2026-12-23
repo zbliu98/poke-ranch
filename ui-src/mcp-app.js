@@ -247,7 +247,7 @@ function renderWildTab() {
         <div class="wild-art"><img src="${w.shiny ? sp.artShiny : sp.art}" alt="${esc(spName(sp))}" /></div>
         <div class="wild-info">
           <h3>${w.shiny ? `<span class="rarity-tag shiny">${L('shinyTag')}</span>` : ''}${isLeg ? `<span class="rarity-tag legendary">${L('legendTag')}</span>` : ''}<span>${esc(spName(sp))}</span>${genderBadge(w.gender)}<span class="rarity-tag">Lv.${w.level}</span>${sp.types.map(typePill).join('')}</h3>
-          <div class="wild-hp-mini"><span>HP ${w.hp ?? w.maxHp}/${w.maxHp}</span><div class="hp-track"><div class="hp-fill ${wHpCls}" style="width:${wHpPct}%"></div></div><span class="spe-tag">⚡${isZh() ? '速' : 'Spe'} ${w.wildSpe || 20}</span></div>
+          <div class="wild-hp-mini"><span>HP ${w.hp ?? w.maxHp}/${w.maxHp}</span><div class="hp-track"><div class="hp-fill ${wHpCls}" style="width:${wHpPct}%"></div></div>${w.status ? `<span class="pk-status-pill" style="background:${w.status === 'BRN' ? '#ea580c' : w.status === 'PAR' ? '#ca8a04' : '#9333ea'}">${w.status}</span>` : ''}<span class="spe-tag">⚡${isZh() ? '速' : 'Spe'} ${w.wildSpe || 20}</span></div>
           <div style="font-size:11.5px;opacity:.85">${L('natureLabel')}: <b>${esc(isZh() ? w.natureZh : (w.natureEn || w.natureZh))}</b> · <b>${w.perfectIvs}V</b> ${w.weakened ? `· <b style="color:#b45309">${L('weakenedTag')}</b>` : ''} ${w.leadLvBonus ? `· <b style="color:#0f766e">${L('lvBonusTag')}</b>` : ''} ${w.fedBerry ? `· ${L('fedBerry')}` : ''}</div>
           <div class="ball-row">
             ${battleBtn}

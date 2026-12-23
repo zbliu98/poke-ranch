@@ -3,6 +3,74 @@
 // Razz Berry Heart Toss, Evolution White-Glow Morph, and Egg Wobble/Crack Hatch!
 (function (global) {
   let activeCleanup = null;
+  let sfxEnabled = true;
+  try { sfxEnabled = localStorage.getItem('pokeranch_sfx') !== '0'; } catch {}
+  let audioCtx = null;
+
+  // Zero-dependency Retro Pokémon Chiptune SFX Engine (Web Audio API)
+  const Sfx = {
+    ctx() {
+      if (!sfxEnabled) return null;
+      const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
+      if (!AC) return null;
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      return audioCtx;
+    },
+    tone(freq, dur = 0.08, type = 'square', vol = 0.06, delay = 0, freqEnd = null) {
+      const ctx = this.ctx();
+      if (!ctx) return;
+      const t0 = ctx.currentTime + delay;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, t0);
+      if (freqEnd) osc.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), t0 + dur);
+      gain.gain.setValueAtTime(vol, t0);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.01);
+    },
+    blip() { this.tone(880, 0.045, 'square', 0.045, 0, 1180); },
+    back() { this.tone(540, 0.05, 'square', 0.04, 0, 380); },
+    launch() { this.tone(420, 0.14, 'sawtooth', 0.045, 0, 960); },
+    hit(eff = 1, crit = false) {
+      if (eff >= 2) {
+        this.tone(240, 0.09, 'sawtooth', 0.075, 0, 110);
+        this.tone(620, 0.14, 'square', 0.065, 0.06, 180);
+      } else if (eff < 1) {
+        this.tone(170, 0.11, 'triangle', 0.06, 0, 110);
+      } else {
+        this.tone(220, 0.11, 'square', 0.06, 0, 95);
+      }
+      if (crit) { this.tone(1046, 0.08, 'square', 0.055, 0.1); this.tone(1568, 0.14, 'square', 0.055, 0.17); }
+    },
+    ballThrow() { this.tone(320, 0.18, 'sine', 0.05, 0, 940); },
+    wobble() { this.tone(440, 0.06, 'triangle', 0.055, 0, 560); },
+    gotcha() {
+      // Classic ascending Pokémon catch fanfare!
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => this.tone(f, i === 3 ? 0.34 : 0.11, 'square', 0.055, i * 0.11));
+    },
+    victory() {
+      [587.33, 739.99, 880, 1174.66].forEach((f, i) => this.tone(f, i === 3 ? 0.32 : 0.1, 'square', 0.05, i * 0.1));
+    },
+    faint() { this.tone(360, 0.32, 'sawtooth', 0.05, 0, 95); },
+    breakout() { this.tone(320, 0.14, 'sawtooth', 0.055, 0, 580); },
+  };
+
+  function statusPillHtml(st, isZh) {
+    if (!st) return '';
+    const map = {
+      BRN: [isZh ? '灼伤' : 'BRN', '#ea580c'],
+      PAR: [isZh ? '麻痹' : 'PAR', '#ca8a04'],
+      PSN: [isZh ? '中毒' : 'PSN', '#9333ea'],
+    };
+    const info = map[st];
+    if (!info) return '';
+    return `<span class="pk-status-pill" style="background:${info[1]}">${info[0]}</span>`;
+  }
 
   function esc(s) {
     return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -262,7 +330,7 @@
         <div class="pkmn-scene zone-${zoneId}" id="pk-scene">
           ${renderBattleBackdropSvg(zoneId)}
 
-          <div class="pkmn-hud enemy-hud" id="pk-enemy-hud">
+          <div class="pkmn-hud enemy-hud pk-slide-l" id="pk-enemy-hud">
             <div class="pk-hud-inner">
               <div class="pk-hud-row1">
                 <span class="pk-name">${wild.inPokedex ? SVG_POKEBALL_MINI : ''}${wild.shiny ? '<span class="pk-shiny-star">✨</span>' : ''}${esc(getWildName())} ${genderHtml(wild.gender)}</span>
@@ -274,12 +342,14 @@
               </div>
               <div class="pk-hud-sub">
                 <span id="pk-wild-hp-num">${wildInitHp} / ${wildMaxHp}</span>
-                <span id="pk-wild-status">${wild.fedBerry ? '🍓 ' : ''}${wild.weakened ? (isZh ? '红血' : 'LOW HP') : ''}</span>
+                <span id="pk-wild-status">${statusPillHtml(wild.status, isZh)}${wild.fedBerry ? ' 🍓' : ''}${wild.weakened ? (isZh ? ' 红血' : ' LOW') : ''}</span>
               </div>
             </div>
           </div>
 
-          <div class="pkmn-enemy-pad">
+          <button class="pk-sfx-btn" id="pk-sfx-btn" title="${isZh ? '开关战斗音效' : 'Toggle Retro SFX'}">${sfxEnabled ? '🔊' : '🔇'}</button>
+
+          <div class="pkmn-enemy-pad pk-enter-r">
             <div class="terrain-oval enemy-oval"></div>
             <img id="pk-wild-img" class="pk-sprite enemy-sprite ${wild.shiny ? 'shiny-glow' : ''}"
                  src="${spriteUrl(getWildSp(), wild.shiny, true)}"
@@ -291,18 +361,18 @@
           <div id="pk-pop-slot" class="arena-pop-slot"></div>
           <div id="pk-flash" class="capture-flash"></div>
 
-          <div class="pkmn-player-pad">
+          <div class="pkmn-player-pad pk-enter-l">
             <div class="terrain-oval player-oval"></div>
             <img id="pk-lead-img" class="pk-sprite player-sprite ${lead.shiny ? 'shiny-glow' : ''}"
                  src="${backSpriteUrl(getLeadSp(), lead.shiny)}"
                  onerror="this.onerror=null;this.classList.add('fallback-flip');this.src='${spriteUrl(getLeadSp(), lead.shiny, true)}'" alt="" />
           </div>
 
-          <div class="pkmn-hud player-hud" id="pk-player-hud">
+          <div class="pkmn-hud player-hud pk-slide-r" id="pk-player-hud">
             <div class="pk-party-strip">${renderPartyBallsHtml(initSt)}</div>
             <div class="pk-hud-inner">
               <div class="pk-hud-row1">
-                <span class="pk-name" id="pk-lead-name">${lead.shiny ? '<span class="pk-shiny-star">✨</span>' : ''}${esc(getLeadName())} ${genderHtml(lead.gender)}</span>
+                <span class="pk-name" id="pk-lead-name">${lead.shiny ? '<span class="pk-shiny-star">✨</span>' : ''}${esc(getLeadName())} ${genderHtml(lead.gender)} <span id="pk-lead-status">${statusPillHtml(wild.leadStatus, isZh)}</span></span>
                 <span class="pk-lv" id="pk-lead-lv"><small>Lv.</small>${lead.level}</span>
               </div>
               <div class="pk-hp-wrap">
@@ -419,13 +489,13 @@
           if (eff < 1) return isZh ? '效果不好' : 'Not very effective';
           return isZh ? '效果一般' : 'Effective';
         };
-        const moveCards = moves.map((m) => {
+        const moveCards = moves.map((m, idx) => {
           const effCls = m.eff === 0 ? 'eff-zero' : m.eff >= 2 ? 'eff-super' : m.eff < 1 ? 'eff-weak' : 'eff-norm';
           const outOfPp = (m.pp ?? 15) <= 0;
           const tInfo = TYPE_LABELS[m.type] || [m.type, String(m.type).toUpperCase(), '#64748b'];
           return `<button class="pk-move-btn ${effCls}" style="--mv-c:${tInfo[2]}" data-pick-move="${m.id}" ${outOfPp ? 'disabled' : ''}>
             <div class="pk-mv-r1">
-              <span class="pk-mv-name">${esc(isZh ? m.zh : m.en)}</span>
+              <span class="pk-mv-name"><kbd class="pk-kbd">${idx + 1}</kbd>${esc(isZh ? m.zh : m.en)}</span>
               <span class="pk-mv-pp"><small>PP</small> ${m.pp ?? m.maxPp}/${m.maxPp || 15}</span>
             </div>
             <div class="pk-mv-r2">
@@ -520,20 +590,25 @@
       const prioStr = act.priority ? (isZh ? `（先制+${act.priority}）` : ` (Priority +${act.priority})`) : '';
 
       setNarration(`<b>${esc(atkName)}</b>${prioStr} ${isZh ? '使出了' : 'used'} <b>${act.move.icon} ${esc(mvName)}</b>！`);
+      Sfx.launch();
       atkImg.classList.add(isLeadAtk ? 'pk-lunge-r' : 'pk-lunge-l');
       vfxSlot.innerHTML = renderVfxHtml(act.move, !isLeadAtk);
       if (act.move.vfx === 'quake') scene.classList.add('anim-shake');
 
       after(420, () => {
         if (act.eff === 0 || act.damage === 0) {
+          Sfx.hit(0, false);
           popSlot.innerHTML = `<div class="eff-pop resist">${act.move.id === 'splash' ? (isZh ? '💦 什么也没发生…' : '💦 Nothing happened…') : (isZh ? '没有效果！' : "It doesn't affect…")}</div>`;
         } else {
+          Sfx.hit(act.eff, act.crit);
           defImg.classList.add('anim-hit');
           scene.classList.add('anim-shake');
           setHpUi(isLeadAtk ? 'wild' : 'lead', act.hpAfter, act.maxHp);
-          const effStr = act.eff >= 4 ? (isZh ? ' 四倍克制!' : ' 4× Super!') : act.eff >= 2 ? (isZh ? ' 效果拔群!' : ' Super Effective!') : act.eff < 1 ? (isZh ? ' 效果不好' : ' Not very effective') : '';
+          const critStr = act.crit ? (isZh ? ' ⚡要害!' : ' ⚡CRIT!') : '';
+          const effStr = act.eff >= 4 ? (isZh ? ' 四倍克制!' : ' 4× Super!') : act.eff >= 2 ? (isZh ? ' 效果拔群!' : ' Super Effective!') : act.eff < 1 ? (isZh ? ' 效果不好' : ' Resisted') : '';
+          const stStr = act.inflictedStatus ? ` · ${act.inflictedStatus}!` : '';
           const heldStr = act.heldAt1 ? (isZh ? ' · 留1HP!' : ' · Held 1HP!') : '';
-          popSlot.innerHTML = `<div class="eff-pop ${act.eff >= 2 ? 'super' : 'resist'}">-${act.damage} HP${effStr}${heldStr}</div>`;
+          popSlot.innerHTML = `<div class="eff-pop ${act.eff >= 2 || act.crit ? 'super' : 'resist'}">-${act.damage} HP${critStr}${effStr}${stStr}${heldStr}</div>`;
         }
       });
 
@@ -572,11 +647,42 @@
       }
     });
 
+    // Keyboard shortcuts: 1-4 pick move in FIGHT, F/B/P in root, Esc back/close!
+    const onKeyDown = (e) => {
+      if (!document.body.contains(el)) { window.removeEventListener('keydown', onKeyDown); return; }
+      if (animating) return;
+      if (e.key === 'Escape') {
+        if (menu !== 'root' && !ended) { Sfx.back(); menu = 'root'; renderBottom(); }
+        else close();
+        return;
+      }
+      if (ended) { if (e.key === 'Enter' || e.key === ' ') close(); return; }
+      if (menu === 'root') {
+        if (e.key === '1' || e.key.toLowerCase() === 'f') { Sfx.blip(); menu = 'fight'; renderBottom(); }
+        else if (e.key === '2' || e.key.toLowerCase() === 'b') { Sfx.blip(); menu = 'bag'; renderBottom(); }
+        else if (e.key === '3' || e.key.toLowerCase() === 'p') { Sfx.blip(); menu = 'party'; renderBottom(); }
+      } else if (menu === 'fight' && ['1', '2', '3', '4'].includes(e.key)) {
+        const idx = Number(e.key) - 1;
+        const btns = el.querySelectorAll('[data-pick-move]');
+        if (btns[idx] && !btns[idx].disabled) btns[idx].click();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+
     el.addEventListener('click', async (e) => {
+      const sfxBtn = e.target.closest('#pk-sfx-btn');
+      if (sfxBtn) {
+        sfxEnabled = !sfxEnabled;
+        try { localStorage.setItem('pokeranch_sfx', sfxEnabled ? '1' : '0'); } catch {}
+        sfxBtn.textContent = sfxEnabled ? '🔊' : '🔇';
+        if (sfxEnabled) Sfx.blip();
+        return;
+      }
       if (animating) return;
 
       const menuBtn = e.target.closest('[data-pk-menu]');
       if (menuBtn && !ended) {
+        if (menuBtn.dataset.pkMenu === 'root') Sfx.back(); else Sfx.blip();
         menu = menuBtn.dataset.pkMenu;
         rareKoArmed = false;
         renderBottom();
@@ -644,6 +750,7 @@
         animating = true;
         menu = 'anim';
         setNarration(isZh ? `去吧！<b>${ballIt.icon}${esc(ballIt.zh)}</b>！` : `Go! <b>${ballIt.icon}${esc(ballIt.en)}</b>!`);
+        Sfx.ballThrow();
         ballSlot.innerHTML = `<div id="pk-live-ball" class="css-pokeball ball-${ballId} pk-ball-throw"><div class="pb-top"></div><div class="pb-band"></div><div class="pb-btn"></div></div>`;
 
         const res = await onCatch(wild.id, ballId);
@@ -670,6 +777,7 @@
         const shakes = ca.shakes || 2;
         for (let i = 0; i < shakes; i++) {
           after(900 + i * 440, () => {
+            Sfx.wobble();
             if (liveBall) {
               liveBall.classList.remove('pk-ball-wiggle');
               void liveBall.offsetWidth;
@@ -681,6 +789,7 @@
         after(980 + shakes * 440, () => {
           if (ca.caught) {
             ended = true;
+            Sfx.gotcha();
             if (liveBall) liveBall.classList.add('pb-locked');
             ballSlot.insertAdjacentHTML('beforeend', '<span class="cstar s1">⭐</span><span class="cstar s2">✨</span><span class="cstar s3">⭐</span>');
             setNarration(
@@ -691,6 +800,7 @@
               isZh ? '太棒了！▶' : 'Awesome! ▶'
             );
           } else {
+            Sfx.breakout();
             if (liveBall) liveBall.classList.add('anim-ball-burst');
             wildImg.classList.remove('anim-absorb');
             const nextWild = res.state?.wildQueue?.find((w) => w.id === wild.id);
@@ -758,10 +868,13 @@
           const newExpPct = lead.level >= 100 ? 100 : Math.min(100, Math.round(((lead.exp || 0) / Math.max(1, lead.expNext || 100)) * 100));
           expBarEl.style.width = `${newExpPct}%`;
           leadLvEl.textContent = `Lv.${lead.level}`;
-          wildStatusEl.textContent = `${wild.fedBerry ? '🍓' : ''}${wild.weakened ? (isZh ? '红血' : 'LOW') : ''}`;
+          wildStatusEl.innerHTML = `${statusPillHtml(ta.wildStatus, isZh)}${wild.fedBerry ? ' 🍓' : ''}${wild.weakened ? (isZh ? ' 红血' : ' LOW') : ''}`;
+          const leadStEl = el.querySelector('#pk-lead-status');
+          if (leadStEl) leadStEl.innerHTML = statusPillHtml(ta.leadStatus, isZh);
 
           if (ta.outcome === 'ko') {
             ended = true;
+            Sfx.victory();
             wildImg.classList.add('anim-faint');
             popSlot.innerHTML = `<div class="reward-pop">+${ta.expGain} EXP · +${ta.coinBonus} 🪙</div>`;
             const lvStr = (ta.levelUps || []).length
@@ -776,6 +889,7 @@
             );
           } else if (ta.outcome === 'fainted') {
             ended = true;
+            Sfx.faint();
             leadImg.classList.add('anim-faint');
             setNarration(
               isZh
@@ -793,14 +907,26 @@
           }
         };
 
-        after(280, () => {
+        const runStatusTicks = (done) => {
+          const ticks = ta.statusTicks || [];
+          if (ticks.length === 0) { done(); return; }
+          const t0 = ticks[0];
+          const isWildTick = t0.side === 'wild';
+          setHpUi(isWildTick ? 'wild' : 'lead', t0.hpAfter, t0.maxHp);
+          setNarration(isZh
+            ? `${t0.status === 'BRN' ? '🔥 灼伤' : '☠️ 中毒'} 造成了 <b>-${t0.damage} HP</b> 持续伤害！`
+            : `${t0.status === 'BRN' ? '🔥 Burn' : '☠️ Poison'} dealt <b>-${t0.damage} HP</b>!`);
+          after(620, done);
+        };
+
+        after(260, () => {
           const acts = ta.actions || [];
           if (acts.length === 0) { finishTurn(); return; }
           playSingleAction(acts[0], () => {
             if (acts.length >= 2) {
-              after(180, () => playSingleAction(acts[1], finishTurn));
+              after(180, () => playSingleAction(acts[1], () => runStatusTicks(finishTurn)));
             } else {
-              finishTurn();
+              runStatusTicks(finishTurn);
             }
           });
         });

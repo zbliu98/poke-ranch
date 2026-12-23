@@ -696,16 +696,27 @@ function calcTurnDamage(attacker, atkStats, defender, defStats, move) {
   const defSp = SPECIES_BY_ID.get(defender.speciesId);
   const eff = getTypeEffectiveness(move.type, defSp.types);
   if (eff === 0 || move.id === 'splash') {
-    return { damage: 0, eff, stab: false };
+    return { damage: 0, eff, stab: false, crit: false };
   }
   const isSpec = move.cat === 'spec';
-  const A = isSpec ? atkStats.spa : atkStats.atk;
+  const crit = Math.random() < 0.0625; // Authentic 1/16 Critical Hit rate!
+  let A = isSpec ? atkStats.spa : atkStats.atk;
+  if (!isSpec && attacker.status === 'BRN' && !crit) A = Math.max(1, Math.floor(A * 0.65));
   const D = isSpec ? defStats.spd : defStats.def;
   const stab = atkSp.types.includes(move.type) ? 1.5 : 1.0;
+  const critMult = crit ? 1.5 : 1.0;
   const rand = 0.88 + Math.random() * 0.12;
   const base = ((((2 * attacker.level) / 5 + 2) * (move.power || 50) * (A / Math.max(1, D))) / 50 + 2);
-  const dmg = Math.max(1, Math.floor(base * stab * eff * rand));
-  return { damage: dmg, eff, stab: stab > 1 };
+  const dmg = Math.max(1, Math.floor(base * stab * eff * critMult * rand));
+  return { damage: dmg, eff, stab: stab > 1, crit };
+}
+
+function rollMoveStatus(move, targetSp, currentStatus) {
+  if (currentStatus) return null;
+  if (move.type === 'fire' && !targetSp.types.includes('fire') && Math.random() < 0.14) return 'BRN';
+  if (move.type === 'electric' && !targetSp.types.includes('electric') && !targetSp.types.includes('ground') && Math.random() < 0.16) return 'PAR';
+  if (move.type === 'poison' && !targetSp.types.includes('poison') && !targetSp.types.includes('steel') && Math.random() < 0.22) return 'PSN';
+  return null;
 }
 
 function pickWildMove(wild, wildStats, lead, leadStats) {
@@ -808,7 +819,9 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
   const holdBack = Boolean(playerMove.falseSwipe || mode === 'weaken');
   const wildMove = pickWildMove(wild, wildStats, lead, leadStats);
 
-  // Authentic Speed + Priority turn order!
+  // Authentic Speed + Priority turn order! (Paralysis PAR halves effective Speed!)
+  const leadEffSpe = wild.activeBattle.leadStatus === 'PAR' ? Math.max(1, Math.floor(leadStats.spe * 0.5)) : leadStats.spe;
+  const wildEffSpe = wild.status === 'PAR' ? Math.max(1, Math.floor(wildStats.spe * 0.5)) : wildStats.spe;
   const pPrio = playerMove.priority || 0;
   const wPrio = wildMove.priority || 0;
   let playerFirst;
@@ -818,14 +831,14 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
     playerFirst = pPrio > wPrio;
     speedReasonZh = playerFirst ? `先制 +${pPrio}` : `对方先制 +${wPrio}`;
     speedReasonEn = playerFirst ? `Priority +${pPrio}` : `Foe Priority +${wPrio}`;
-  } else if (leadStats.spe !== wildStats.spe) {
-    playerFirst = leadStats.spe > wildStats.spe;
-    speedReasonZh = playerFirst ? `速度先手 (${leadStats.spe} > ${wildStats.spe})` : `对方速度更快 (${wildStats.spe} > ${leadStats.spe})`;
-    speedReasonEn = playerFirst ? `Faster (${leadStats.spe} > ${wildStats.spe} Spe)` : `Foe faster (${wildStats.spe} > ${leadStats.spe} Spe)`;
+  } else if (leadEffSpe !== wildEffSpe) {
+    playerFirst = leadEffSpe > wildEffSpe;
+    speedReasonZh = playerFirst ? `速度先手 (${leadEffSpe} > ${wildEffSpe})` : `对方速度更快 (${wildEffSpe} > ${leadEffSpe})`;
+    speedReasonEn = playerFirst ? `Faster (${leadEffSpe} > ${wildEffSpe} Spe)` : `Foe faster (${wildEffSpe} > ${leadEffSpe} Spe)`;
   } else {
     playerFirst = Math.random() < 0.5;
-    speedReasonZh = `同速拼先手 (${leadStats.spe})`;
-    speedReasonEn = `Speed tie (${leadStats.spe} Spe)`;
+    speedReasonZh = `同速拼先手 (${leadEffSpe})`;
+    speedReasonEn = `Speed tie (${leadEffSpe} Spe)`;
   }
 
   const leadStartHp = wild.activeBattle.leadHp;
@@ -833,7 +846,8 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
   const actions = [];
 
   const runLeadAttack = () => {
-    const res = calcTurnDamage(lead, leadStats, wild, wildStats, playerMove);
+    const leadWithStatus = { ...lead, status: wild.activeBattle.leadStatus || null };
+    const res = calcTurnDamage(leadWithStatus, leadStats, wild, wildStats, playerMove);
     const hpBefore = wild.hp;
     let rawAfter = Math.max(0, hpBefore - res.damage);
     let heldAt1 = false;
@@ -843,12 +857,16 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
     }
     const actualDmg = hpBefore - rawAfter;
     wild.hp = rawAfter;
+    const inflictedStatus = wild.hp > 0 && res.eff > 0 ? rollMoveStatus(playerMove, wildSp, wild.status) : null;
+    if (inflictedStatus) wild.status = inflictedStatus;
     actions.push({
       side: 'lead',
       move: playerMove,
       damage: actualDmg,
       eff: res.eff,
       stab: res.stab,
+      crit: res.crit,
+      inflictedStatus,
       hpBefore,
       hpAfter: wild.hp,
       maxHp: wild.maxHp,
@@ -862,12 +880,16 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
     const hpBefore = wild.activeBattle.leadHp;
     const hpAfter = Math.max(0, hpBefore - res.damage);
     wild.activeBattle.leadHp = hpAfter;
+    const inflictedStatus = hpAfter > 0 && res.eff > 0 ? rollMoveStatus(wildMove, leadSp, wild.activeBattle.leadStatus) : null;
+    if (inflictedStatus) wild.activeBattle.leadStatus = inflictedStatus;
     actions.push({
       side: 'wild',
       move: wildMove,
       damage: hpBefore - hpAfter,
       eff: res.eff,
       stab: res.stab,
+      crit: res.crit,
+      inflictedStatus,
       hpBefore,
       hpAfter,
       maxHp: wild.activeBattle.leadMaxHp,
@@ -882,6 +904,23 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
   } else {
     runWildAttack();
     if (wild.activeBattle.leadHp > 0) runLeadAttack();
+  }
+
+  // End-of-turn Burn (BRN) / Poison (PSN) chip damage!
+  const statusTicks = [];
+  if (wild.hp > 0 && (wild.status === 'BRN' || wild.status === 'PSN')) {
+    const chip = Math.max(1, Math.floor(wild.maxHp / 10));
+    const afterChip = holdBack ? Math.max(1, wild.hp - chip) : Math.max(0, wild.hp - chip);
+    const dealt = wild.hp - afterChip;
+    wild.hp = afterChip;
+    if (dealt > 0) statusTicks.push({ side: 'wild', status: wild.status, damage: dealt, hpAfter: wild.hp, maxHp: wild.maxHp });
+  }
+  if (wild.hp > 0 && wild.activeBattle && wild.activeBattle.leadHp > 0 && (wild.activeBattle.leadStatus === 'BRN' || wild.activeBattle.leadStatus === 'PSN')) {
+    const chip = Math.max(1, Math.floor(wild.activeBattle.leadMaxHp / 10));
+    const afterChip = Math.max(0, wild.activeBattle.leadHp - chip);
+    const dealt = wild.activeBattle.leadHp - afterChip;
+    wild.activeBattle.leadHp = afterChip;
+    if (dealt > 0) statusTicks.push({ side: 'lead', status: wild.activeBattle.leadStatus, damage: dealt, hpAfter: wild.activeBattle.leadHp, maxHp: wild.activeBattle.leadMaxHp });
   }
 
   const zone = ZONES.find((z) => z.id === (wild.zoneId || state.zoneId)) || ZONES[0];
@@ -986,7 +1025,10 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
       wildEndHp: wild.hp,
       wildMaxHp: wild.maxHp,
       weakened: Boolean(wild.weakened),
+      wildStatus: wild.status || null,
+      leadStatus: wild.activeBattle ? (wild.activeBattle.leadStatus || null) : null,
       actions,
+      statusTicks,
       outcome,
       expGain,
       coinBonus,
@@ -1013,7 +1055,8 @@ function calcCatchChance(wild, ballId, lead = null) {
     hpBonus = 1.35;
   }
   const leadBonus = lead && lead.level >= wild.level ? 1.15 : 1;
-  const raw = sp.catchRate * ball.mult * berryBonus * hpBonus * leadBonus * lvPenalty;
+  const statusBonus = wild.status ? 1.25 : 1; // Authentic +25% catch boost for BRN / PAR / PSN!
+  const raw = sp.catchRate * ball.mult * berryBonus * hpBonus * leadBonus * statusBonus * lvPenalty;
   return Math.max(0.08, Math.min(0.98, raw));
 }
 
@@ -1414,8 +1457,10 @@ function enrichStateForClient(state) {
         perfectIvs: countPerfectIvs(w.ivs),
         hp: w.hp,
         maxHp: w.maxHp,
-        wildSpe: wildStats.spe,
-        leadSpe: leadStats ? leadStats.spe : 0,
+        status: w.status || null,
+        leadStatus: w.activeBattle && lead && w.activeBattle.leadUid === lead.uid ? (w.activeBattle.leadStatus || null) : null,
+        wildSpe: w.status === 'PAR' ? Math.max(1, Math.floor(wildStats.spe * 0.5)) : wildStats.spe,
+        leadSpe: leadStats ? ((w.activeBattle && lead && w.activeBattle.leadUid === lead.uid && w.activeBattle.leadStatus === 'PAR') ? Math.max(1, Math.floor(leadStats.spe * 0.5)) : leadStats.spe) : 0,
         leadHp: activeLeadHp,
         leadMaxHp: leadStats ? leadStats.maxHp : 0,
         battleTurn: w.activeBattle && lead && w.activeBattle.leadUid === lead.uid ? w.activeBattle.turn : 0,
