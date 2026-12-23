@@ -944,6 +944,7 @@
     sfx,
     onEncounter,
     onCollectPickup,
+    onStairsPrompt,
     onDescendStairs,
     onLockedStairs,
     onStepGrass,
@@ -977,6 +978,7 @@
     const tileCost = (x, y, gx, gy) => {
       if (x === gx && y === gy) return 0.9;
       const t = mapData.grid[y]?.[x];
+      if (t === 5) return 1.45; // Route around stairs when heading elsewhere!
       if (t === 0) return 0.85; // Prefer stone corridors between BSP rooms!
       if (t === 2) return 1.12;
       return 1.0;
@@ -1073,6 +1075,17 @@
     function checkStairsAt(tx, ty) {
       if (mapData.stairs && mapData.stairs.x === tx && mapData.stairs.y === ty) {
         ow.path = [];
+        if (onStairsPrompt) {
+          if (sfx?.blip) sfx.blip();
+          onStairsPrompt({
+            floor: dungeonFloor,
+            nextFloor: dungeonFloor + 1,
+            floorCredits,
+            wildCount: (wildQueue || []).length,
+            pickupCount: (mapPickups || []).length,
+          });
+          return true;
+        }
         if (floorCredits < 1) {
           if (sfx?.back) sfx.back();
           pushFloater(tx, ty, isZh ? '🔒 提问 +1 解锁下层!' : '🔒 Send 1 prompt to unlock!', '#fca5a5');
@@ -1222,7 +1235,10 @@
           ow.py = ow.ty;
           ow.moving = false;
           revealAround(ow.tx, ow.ty, mapData, 7);
-          const hitSpecial = checkPickupAt(ow.tx, ow.ty) || checkStairsAt(ow.tx, ow.ty) || checkWildAt(ow.tx, ow.ty);
+          const arrivedDest = ow.path.length === 0;
+          const hitSpecial = checkPickupAt(ow.tx, ow.ty)
+            || (arrivedDest && checkStairsAt(ow.tx, ow.ty))
+            || checkWildAt(ow.tx, ow.ty);
           if (!hitSpecial && ow.path.length > 0) {
             const nxt = ow.path.shift();
             tryStartStep(nxt.x - ow.tx, nxt.y - ow.ty);

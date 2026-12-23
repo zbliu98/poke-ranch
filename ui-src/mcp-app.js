@@ -573,6 +573,29 @@ function renderModal() {
       <button class="act-btn ghost" style="width:100%" data-close-modal="1">${L('tmClose')}</button>
     </div></div>`;
   }
+  if (modal.kind === 'stairs') {
+    const dg = state.dungeon || { floor: modal.floor || 1, floorCredits: 0 };
+    const credits = dg.floorCredits || 0;
+    const wildCnt = state.wildQueue.length;
+    const pickCnt = (state.mapPickups || []).length;
+    const nextFloor = (dg.floor || 1) + 1;
+    const remainText = (wildCnt > 0 || pickCnt > 0)
+      ? (isZh()
+        ? `本层还有 <b>${wildCnt} 只野生宝可梦</b> · <b>${pickCnt} 个道具</b> 未探索`
+        : `${wildCnt} wild Pokémon & ${pickCnt} pickup(s) still unexplored on this floor`)
+      : (isZh() ? '本层宝物与野生宝可梦已全部探索完毕！' : 'This floor has been fully explored!');
+    return `<div class="modal-backdrop" data-close-modal="1"><div class="modal-box" style="max-width:370px">
+      <h2 style="margin:0 0 6px;font-size:16.5px">🪜 ${isZh() ? `通往 B${nextFloor}F 的楼梯` : `Stairs to B${nextFloor}F`}</h2>
+      <p style="margin:0 0 10px;font-size:12px;opacity:.88;line-height:1.5">${remainText}</p>
+      ${credits <= 0 ? `<div style="font-size:11.5px;color:#9a3412;background:#fef3c7;border:1px solid #fcd34d;border-radius:8px;padding:6px 9px;margin-bottom:9px">🔒 ${isZh() ? `当前可探索新层为 0，再发 1 次提问即可解锁 B${nextFloor}F` : `0 floor credits left — send 1 prompt to unlock B${nextFloor}F`}</div>` : ''}
+      <div style="display:grid;gap:7px">
+        ${credits > 0
+          ? `<button class="act-btn gold" style="width:100%" data-confirm-descend="1">🪜 ${isZh() ? `前往下一层 B${nextFloor}F (余 ${credits} 层)` : `Descend to B${nextFloor}F (${credits} left)`}</button>`
+          : `<button class="act-btn gold" style="width:100%" data-unlock-stairs="1">✏️ ${isZh() ? '模拟提问 +1 立刻解锁下层' : 'Simulate Prompt +1 to Unlock'}</button>`}
+        <button class="act-btn ghost" style="width:100%" data-close-modal="1">🧭 ${isZh() ? '继续探索本层' : 'Keep Exploring This Floor'}</button>
+      </div>
+    </div></div>`;
+  }
   if (modal.kind === 'sponsor') {
     return `<div class="modal-backdrop" data-close-modal="1"><div class="modal-box" style="max-width:380px">
       <h2 style="margin:0 0 6px;font-size:17px">${L('sponsorTitle')}</h2>
@@ -664,11 +687,16 @@ function render() {
         const res = await callAction({ type: 'collect_pickup', pickupId: pk.id });
         return { ok: Boolean(res?.ok), popText: res?.reward ? (isZh() ? res.reward.popZh : res.reward.popEn) : '' };
       },
+      onStairsPrompt: (info) => {
+        modal = { kind: 'stairs', ...info };
+        render();
+      },
       onDescendStairs: async () => {
         await callAction({ type: 'descend_dungeon' });
       },
       onLockedStairs: () => {
-        triggerTicker(isZh() ? `🔒 再提问 1 次即可解锁前往 B${dg.floor + 1}F！` : `🔒 Send 1 more prompt to unlock B${dg.floor + 1}F!`);
+        modal = { kind: 'stairs', floor: dg.floor, nextFloor: dg.floor + 1, floorCredits: dg.floorCredits || 0 };
+        render();
       },
     });
   }
@@ -692,6 +720,7 @@ function launchEncounterBattle(wild, fromWalk = false) {
     onBerry: (wId) => callAction({ type: 'feed_berry', wildId: wId }, { inBattle: true }),
     onSwitch: (uid) => callAction({ type: 'set_lead', uid }, { inBattle: true }),
     onMedicine: (uid, itemId, wId) => callAction({ type: 'use_medicine', uid, itemId, wildId: wId }, { inBattle: true }),
+    onRun: (wId) => callAction({ type: 'flee_wild', wildId: wId }, { inBattle: true }),
   };
   try {
     if (fromWalk && typeof animStage.playBattleWipe === 'function') {
@@ -742,6 +771,13 @@ appEl.addEventListener('click', (e) => {
     if (cv && typeof cv._owWalkToStairs === 'function') cv._owWalkToStairs();
     return;
   }
+  if (d.confirmDescend) {
+    modal = null;
+    return callAction({ type: 'descend_dungeon' });
+  }
+  if (d.unlockStairs) {
+    return callAction({ type: 'simulate_prompt' });
+  }
   if (d.dpad) {
     const [dx, dy] = d.dpad.split(',').map(Number);
     const cv = appEl.querySelector('#ow-grass-canvas');
@@ -778,6 +814,7 @@ appEl.addEventListener('click', (e) => {
       onBerry: (wId) => callAction({ type: 'feed_berry', wildId: wId }, { inBattle: true }),
       onSwitch: (uid) => callAction({ type: 'set_lead', uid }, { inBattle: true }),
       onMedicine: (uid, itemId, wId) => callAction({ type: 'use_medicine', uid, itemId, wildId: wId }, { inBattle: true }),
+      onRun: (wId) => callAction({ type: 'flee_wild', wildId: wId }, { inBattle: true }),
     };
     try {
       if (d.grassWalk && typeof animStage.playTallGrassEncounter === 'function') {

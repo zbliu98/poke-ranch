@@ -494,7 +494,7 @@ function rpc(method, params = {}) {
     assert.strictEqual(simBattleState.bag.leftovers, 0);
 
     simBattleState.wildQueue = [{
-      id: 'w_mimikyu', speciesId: 778, level: 25, gender: 'F', nature: 'jolly',
+      id: 'w_mimikyu', speciesId: 778, level: 25, gender: 'F', nature: 'jolly', moves: ['shadow_ball'],
       ivs: { hp: 20, atk: 20, def: 20, spa: 20, spd: 20, spe: 20 },
       shiny: false, fedBerry: false, weakened: false, throws: 0, zoneId: 'cerulean_cave',
     }];

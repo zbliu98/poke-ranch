@@ -607,7 +607,7 @@
   // 0. AUTHENTIC MAIN-SERIES POKÉMON BATTLE SCREEN (GBA Emerald × DS Platinum/HGSS × BW)
   // Top Screen: Bespoke 16-Bit Pixel-Art Zone Battle Arena + Skewed Metallic DS HUDs + Back/Front Sprites + Canvas Particle VFX
   // Bottom Touch Screen: Authentic DS Dialogue Box + Glossy 4-Color FIGHT/BAG/POKÉMON/RUN + Type-Emblem Move Cartridges!
-  function openTurnBattle(initialWild, initialLead, { catalog, isZh, defaultMode = 'ko', introReveal = false, assetBase = '/assets', getState, onTurn, onCatch, onBerry, onSwitch, onMedicine }) {
+  function openTurnBattle(initialWild, initialLead, { catalog, isZh, defaultMode = 'ko', introReveal = false, assetBase = '/assets', getState, onTurn, onCatch, onBerry, onSwitch, onMedicine, onRun }) {
     let wild = initialWild;
     let lead = initialLead;
     let menu = 'root'; // 'root' | 'fight' | 'bag' | 'party' | 'anim' | 'ended'
@@ -893,7 +893,7 @@
             <button class="pk-cmd fight" data-pk-menu="fight">${SVG_POKEBALL_WATERMARK}<span class="pk-tri">▶</span><span>${isZh ? '战斗' : 'FIGHT'}</span></button>
             <button class="pk-cmd bag" data-pk-menu="bag">${SVG_POKEBALL_WATERMARK}<span class="pk-tri">▶</span><span>${isZh ? '背包' : 'BAG'}</span></button>
             <button class="pk-cmd party" data-pk-menu="party">${SVG_POKEBALL_WATERMARK}<span class="pk-tri">▶</span><span>${isZh ? '宝可梦' : 'POKÉMON'}</span></button>
-            <button class="pk-cmd run" data-anim-close="1">${SVG_POKEBALL_WATERMARK}<span class="pk-tri">▶</span><span>${isZh ? '逃跑' : 'RUN'}</span></button>
+            <button class="pk-cmd run" data-pk-run="1">${SVG_POKEBALL_WATERMARK}<span class="pk-tri">▶</span><span>${isZh ? '逃跑' : 'RUN'}</span></button>
           </div>
         </div>`;
         return;
@@ -1044,7 +1044,7 @@
           <div class="pk-sub-head">
             <span class="pk-ds-pocket-tag">${mustSwitch ? (isZh ? '首发濒死 · 选择替补宝可梦' : 'LEAD FAINTED · CHOOSE NEXT POKÉMON') : (isZh ? '同行宝可梦 · 选择替换出战' : 'PARTY · CHOOSE A POKÉMON')}</span>
             ${mustSwitch
-              ? `<button class="pk-back-btn sm" data-anim-close="1">${isZh ? '逃跑' : 'RUN'}</button>`
+              ? `<button class="pk-back-btn sm" data-pk-run="1">${isZh ? '逃跑' : 'RUN'}</button>`
               : `<button class="pk-back-btn sm" data-pk-menu="root">← ${isZh ? '返回' : 'BACK'}</button>`}
           </div>
           <div class="ds-party-grid compact">${slots.join('')}</div>
@@ -1224,6 +1224,21 @@
         menu = menuBtn.dataset.pkMenu;
         rareKoArmed = false;
         renderBottom();
+        return;
+      }
+
+      // IN-BATTLE RUN AWAY (Flees encounter & clears the rustling grass spot!)
+      const runBtn = e.target.closest('[data-pk-run]');
+      if (runBtn && !ended) {
+        animating = true;
+        ended = true;
+        menu = 'anim';
+        Sfx.back();
+        setNarration(isZh ? '顺利逃跑了！' : 'Got away safely!');
+        if (typeof onRun === 'function') {
+          try { await onRun(wild.id); } catch {}
+        }
+        after(520, () => close());
         return;
       }
 
