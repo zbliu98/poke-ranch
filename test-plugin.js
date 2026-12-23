@@ -503,12 +503,21 @@ function rpc(method, params = {}) {
     assert.strictEqual(mimiT1.ok, true);
     assert.strictEqual(mimiT1.engine, '@pkmn/sim', 'Battle must run on official @pkmn/sim engine');
     assert(mimiT1.turnAnim.abilityEvents.some((e) => e.abilityEn === 'Disguise'), 'Mimikyu Disguise must trigger in @pkmn/sim!');
-    assert.strictEqual(simBattleState.wildQueue[0].activeBattle.wildDisguiseBroken, true, 'Mimikyu Disguise broken flag must persist');
+    assert.strictEqual(simBattleState.wildQueue[0].disguiseBroken, true, 'Mimikyu Disguise broken flag must persist on wild');
 
     // Turn 2: Swords Dance raises Azumarill Atk by +2!
     const mimiT2 = core.battleWild(simBattleState, 'w_mimikyu', 'ko', 'swords_dance');
     assert.strictEqual(mimiT2.ok, true);
     assert.strictEqual(mimiT2.turnAnim.leadBoosts.atk, 2, 'Swords Dance must boost lead Atk by +2 stages!');
+
+    // Turn 3 (Switch Pokémon!): Switching to Wartortle MUST NOT repair wild Mimikyu's Disguise!
+    const wartortle = core.createPokemonInstance(8, { level: 30, nature: 'modest', minIv: 25 });
+    simBattleState.party.unshift(wartortle);
+    simBattleState.wildQueue[0].activeBattle = null; // Also simulate after lead fainting!
+    const mimiAfterSwitch = core.battleWild(simBattleState, 'w_mimikyu', 'weaken', 'surf');
+    assert.strictEqual(mimiAfterSwitch.ok, true);
+    assert(!mimiAfterSwitch.turnAnim.abilityEvents.some((e) => e.abilityEn === 'Disguise'), 'Mimikyu Disguise MUST NOT trigger again after switching or fainting!');
+    assert(mimiAfterSwitch.turnAnim.actions.some((a) => a.side === 'lead' && a.damage > 10), 'Switched teammate must deal direct damage to already-busted Mimikyu!');
 
     // Turn 1 Weather Ability: Tyranitar Sand Stream summons Sandstorm!
     const ttar = core.createPokemonInstance(248, { level: 55, nature: 'adamant', minIv: 25 });

@@ -149,6 +149,14 @@ function simulateTurn({ lead, leadSp, leadMoves, leadMoveId, wild, wildSp, wildM
   const battle = new sim.Battle({ formatid: 'gen9customgame' });
   const p1Set = buildSimSet(lead, leadSp, leadMoves, false);
   const p2Set = buildSimSet(wild, wildSp, wildMoves, true);
+  const wildAlreadyBusted = Boolean(wild.disguiseBroken || activeBattle?.wildDisguiseBroken);
+  const leadAlreadyBusted = Boolean(activeBattle?.leadDisguiseBroken);
+  if (wildAlreadyBusted && p2Set.species === 'Mimikyu') {
+    p2Set.species = 'Mimikyu-Busted';
+  }
+  if (leadAlreadyBusted && p1Set.species === 'Mimikyu') {
+    p1Set.species = 'Mimikyu-Busted';
+  }
 
   battle.setPlayer('p1', { name: 'Trainer', team: [p1Set] });
   battle.setPlayer('p2', { name: 'Wild', team: [p2Set] });
@@ -159,13 +167,15 @@ function simulateTurn({ lead, leadSp, leadMoves, leadMoveId, wild, wildSp, wildM
   const p1 = battle.p1.active[0];
   const p2 = battle.p2.active[0];
 
-  // Capture switch-in abilities & weather fired on Turn 1!
+  // Capture switch-in abilities & weather fired on Turn 1 (wild only triggers on encounter start, not on player switch!)
   const abilityEvents = [];
+  const wildAlreadyOut = Boolean(activeBattle?.wildAlreadyOut);
   if (isFirstTurn) {
     for (const line of battle.log) {
       const parts = line.split('|');
       if (parts[1] === '-ability') {
         const side = parts[2]?.startsWith('p1') ? 'lead' : 'wild';
+        if (side === 'wild' && wildAlreadyOut) continue;
         const abEn = parts[3] || '';
         const abZh = ABILITY_ZH_MAP[abEn] || abEn;
         abilityEvents.push({
@@ -182,6 +192,7 @@ function simulateTurn({ lead, leadSp, leadMoves, leadMoveId, wild, wildSp, wildM
           const abEn = fromMatch[1].trim();
           const abZh = ABILITY_ZH_MAP[abEn] || abEn;
           const side = String(parts[4] || '').includes('p1') ? 'lead' : 'wild';
+          if (side === 'wild' && wildAlreadyOut) continue;
           abilityEvents.push({
             side,
             abilityEn: abEn,
@@ -192,9 +203,11 @@ function simulateTurn({ lead, leadSp, leadMoves, leadMoveId, wild, wildSp, wildM
         }
       }
     }
-  } else {
-    // Restore persistent mid-battle boosts, weather, and busted Disguise state!
-    if (activeBattle.leadBoosts) {
+  }
+
+  // ALWAYS restore persistent wild/field state & busted Disguise (even right after switching Pokémon!)
+  if (activeBattle) {
+    if (!isFirstTurn && activeBattle.leadBoosts) {
       for (const [k, v] of Object.entries(activeBattle.leadBoosts)) {
         if (p1.boosts[k] !== undefined) p1.boosts[k] = Math.max(-6, Math.min(6, Number(v) || 0));
       }
@@ -207,12 +220,12 @@ function simulateTurn({ lead, leadSp, leadMoves, leadMoveId, wild, wildSp, wildM
     if (activeBattle.weather && battle.field.weather !== sim.toID(activeBattle.weather)) {
       try { battle.field.setWeather(activeBattle.weather); } catch {}
     }
-    if (activeBattle.wildDisguiseBroken && p2.species.id === 'mimikyu') {
-      try { p2.formeChange('Mimikyu-Busted', null, true); } catch {}
-    }
-    if (activeBattle.leadDisguiseBroken && p1.species.id === 'mimikyu') {
-      try { p1.formeChange('Mimikyu-Busted', null, true); } catch {}
-    }
+  }
+  if (wildAlreadyBusted && p2.species.id === 'mimikyu') {
+    try { p2.formeChange('Mimikyu-Busted', null, true); } catch {}
+  }
+  if (leadAlreadyBusted && p1.species.id === 'mimikyu') {
+    try { p1.formeChange('Mimikyu-Busted', null, true); } catch {}
   }
 
   // Restore exact persistent HP & status onto both sides!

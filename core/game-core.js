@@ -1209,20 +1209,25 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
   }
   const wildStats = ensureWildBattleState(wild);
 
-  // Resume or initialize turn counter, PP, boosts & weather for this lead (HP is strictly persistent on lead.hp!)
+  // Resume or initialize turn counter, PP, boosts & weather for this lead
+  // Authentic Pokémon rule: Disguise only works ONCE per battle (persists across switches & lead faints!)
+  if (!wild.brokenLeadUids || typeof wild.brokenLeadUids !== 'object') wild.brokenLeadUids = {};
   if (!wild.activeBattle || wild.activeBattle.leadUid !== lead.uid) {
+    const hadPriorBattle = Boolean(wild.activeBattle || wild.disguiseBroken || wild.battleStarted);
     wild.activeBattle = {
       leadUid: lead.uid,
       turn: 0,
       pp: {},
       leadBoosts: { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
-      wildBoosts: { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
-      weather: wild.activeBattle?.weather || null,
-      weatherInfo: wild.activeBattle?.weatherInfo || null,
-      wildDisguiseBroken: Boolean(wild.activeBattle?.wildDisguiseBroken),
-      leadDisguiseBroken: false,
+      wildBoosts: wild.activeBattle?.wildBoosts || wild.savedWildBoosts || { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+      weather: wild.activeBattle?.weather || wild.savedWeather || null,
+      weatherInfo: wild.activeBattle?.weatherInfo || wild.savedWeatherInfo || null,
+      wildDisguiseBroken: Boolean(wild.disguiseBroken || wild.activeBattle?.wildDisguiseBroken),
+      leadDisguiseBroken: Boolean(wild.brokenLeadUids[lead.uid]),
+      wildAlreadyOut: hadPriorBattle,
     };
   }
+  wild.battleStarted = true;
   if (!wild.activeBattle.pp) wild.activeBattle.pp = {};
   const prevTurn = wild.activeBattle.turn || 0;
   wild.activeBattle.turn = prevTurn + 1;
@@ -1308,8 +1313,13 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
     wild.activeBattle.wildBoosts = simRes.wildBoosts;
     wild.activeBattle.weather = simRes.weather;
     wild.activeBattle.weatherInfo = simRes.weatherInfo;
-    wild.activeBattle.leadDisguiseBroken = simRes.leadDisguiseBroken;
-    wild.activeBattle.wildDisguiseBroken = simRes.wildDisguiseBroken;
+    wild.activeBattle.leadDisguiseBroken = Boolean(wild.activeBattle.leadDisguiseBroken || simRes.leadDisguiseBroken);
+    wild.activeBattle.wildDisguiseBroken = Boolean(wild.disguiseBroken || wild.activeBattle.wildDisguiseBroken || simRes.wildDisguiseBroken);
+    if (wild.activeBattle.wildDisguiseBroken) wild.disguiseBroken = true;
+    if (wild.activeBattle.leadDisguiseBroken) wild.brokenLeadUids[lead.uid] = true;
+    wild.savedWildBoosts = simRes.wildBoosts;
+    wild.savedWeather = simRes.weather;
+    wild.savedWeatherInfo = simRes.weatherInfo;
     weather = simRes.weather;
     weatherInfo = simRes.weatherInfo;
   } else {
