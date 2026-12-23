@@ -144,9 +144,95 @@
     return '';
   }
 
+  // Crisp authentic SVG icons (Poké Ball, Physical starburst, Special rings, Command icons)
+  const SVG_POKEBALL_MINI = `<svg class="pk-ico-ball" viewBox="0 0 20 20" width="13" height="13"><circle cx="10" cy="10" r="8.5" fill="#fff" stroke="#1b2631" stroke-width="2"/><path d="M1.5 10a8.5 8.5 0 0 1 17 0z" fill="#ef4444" stroke="#1b2631" stroke-width="1.5"/><line x1="1.5" y1="10" x2="18.5" y2="10" stroke="#1b2631" stroke-width="2.2"/><circle cx="10" cy="10" r="3" fill="#fff" stroke="#1b2631" stroke-width="1.8"/></svg>`;
+  const SVG_POKEBALL_WATERMARK = `<svg class="pk-btn-wm" viewBox="0 0 60 60" width="54" height="54"><circle cx="30" cy="30" r="24" fill="none" stroke="currentColor" stroke-width="5"/><line x1="6" y1="30" x2="54" y2="30" stroke="currentColor" stroke-width="5"/><circle cx="30" cy="30" r="8" fill="none" stroke="currentColor" stroke-width="5"/></svg>`;
+  const SVG_CAT_PHYS = `<svg class="pk-cat-svg" viewBox="0 0 28 18" width="24" height="15" title="Physical"><rect x="1" y="1" width="26" height="16" rx="4" fill="#dc2626" stroke="#7f1d1d" stroke-width="1.5"/><path d="M14 3l2.2 3.4 4-1.3-1.4 3.8 3.2 2.4-3.8 1.2.4 3.9-3.6-2-3.6 2 .4-3.9-3.8-1.2 3.2-2.4-1.4-3.8 4 1.3z" fill="#fde047"/></svg>`;
+  const SVG_CAT_SPEC = `<svg class="pk-cat-svg" viewBox="0 0 28 18" width="24" height="15" title="Special"><rect x="1" y="1" width="26" height="16" rx="4" fill="#2563eb" stroke="#1e3a8a" stroke-width="1.5"/><ellipse cx="14" cy="9" rx="9" ry="5" fill="none" stroke="#93c5fd" stroke-width="1.6"/><ellipse cx="14" cy="9" rx="5.2" ry="2.8" fill="none" stroke="#dbeafe" stroke-width="1.5"/><circle cx="14" cy="9" r="1.6" fill="#fff"/></svg>`;
+
+  function renderBattleBackdropSvg(zoneId) {
+    if (zoneId === 'cerulean_cave') {
+      return `<svg class="pk-bg-svg" viewBox="0 0 600 300" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="cgSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0f1d35"/><stop offset="56%" stop-color="#22456e"/><stop offset="100%" stop-color="#19304f"/></linearGradient>
+          <linearGradient id="cgFlr" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#2e4d70"/><stop offset="100%" stop-color="#182a40"/></linearGradient>
+        </defs>
+        <rect width="600" height="300" fill="url(#cgSky)"/>
+        <polygon points="0,0 55,0 32,78 0,55" fill="#162b47"/><polygon points="95,0 165,0 132,96" fill="#1b3557"/>
+        <polygon points="430,0 510,0 470,88" fill="#18304f"/><polygon points="520,0 600,0 600,70 558,95" fill="#12233b"/>
+        <polygon points="180,158 220,76 260,158" fill="#2c5f8f" opacity=".6"/><polygon points="212,158 240,98 268,158" fill="#67e8f9" opacity=".32"/>
+        <polygon points="488,162 522,82 558,162" fill="#2c5f8f" opacity=".55"/><polygon points="512,162 534,104 556,162" fill="#67e8f9" opacity=".28"/>
+        <rect y="154" width="600" height="146" fill="url(#cgFlr)"/>
+        <ellipse cx="300" cy="158" rx="320" ry="16" fill="#38bdf8" opacity=".18"/>
+        <circle cx="110" cy="64" r="2.5" fill="#bae6fd" opacity=".75"/><circle cx="340" cy="48" r="2" fill="#67e8f9" opacity=".8"/><circle cx="448" cy="108" r="3" fill="#bae6fd" opacity=".6"/>
+      </svg>`;
+    }
+    if (zoneId === 'victory_road') {
+      return `<svg class="pk-bg-svg" viewBox="0 0 600 300" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="vrSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#7c2d12"/><stop offset="48%" stop-color="#ea580c"/><stop offset="100%" stop-color="#fde68a"/></linearGradient>
+          <linearGradient id="vrFlr" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#b47b52"/><stop offset="100%" stop-color="#6b4428"/></linearGradient>
+        </defs>
+        <rect width="600" height="162" fill="url(#vrSky)"/>
+        <circle cx="320" cy="118" r="46" fill="#fef08a" opacity=".72"/>
+        <path d="M0 160 L75 72 L150 132 L245 58 L350 142 L452 64 L540 125 L600 84 L600 160 Z" fill="#9a4a2a" opacity=".72"/>
+        <path d="M0 162 L110 105 L210 148 L330 98 L445 144 L545 96 L600 132 L600 162 Z" fill="#7c381f" opacity=".88"/>
+        <rect y="156" width="600" height="144" fill="url(#vrFlr)"/>
+        <ellipse cx="300" cy="160" rx="340" ry="14" fill="#fde68a" opacity=".2"/>
+      </svg>`;
+    }
+    if (zoneId === 'paldea_crater') {
+      return `<svg class="pk-bg-svg" viewBox="0 0 600 300" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="azSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0f102e"/><stop offset="58%" stop-color="#312e81"/><stop offset="100%" stop-color="#6366f1"/></linearGradient>
+          <linearGradient id="azFlr" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#4338ca"/><stop offset="100%" stop-color="#1e1b4b"/></linearGradient>
+        </defs>
+        <rect width="600" height="162" fill="url(#azSky)"/>
+        <polygon points="60,160 112,56 155,160" fill="#818cf8" opacity=".45"/><polygon points="440,160 492,48 548,160" fill="#c084fc" opacity=".42"/>
+        <polygon points="270,160 304,88 336,160" fill="#38bdf8" opacity=".35"/>
+        <circle cx="95" cy="40" r="2.2" fill="#fff"/><circle cx="210" cy="28" r="1.8" fill="#e0e7ff"/><circle cx="380" cy="44" r="2.5" fill="#fde047"/><circle cx="515" cy="34" r="2" fill="#fff"/>
+        <rect y="156" width="600" height="144" fill="url(#azFlr)"/>
+        <ellipse cx="300" cy="158" rx="330" ry="18" fill="#a5b4fc" opacity=".25"/>
+      </svg>`;
+    }
+    // Viridian Forest — sunlit meadow, rolling hills, forest treeline, drifting clouds & sunbeams!
+    return `<svg class="pk-bg-svg" viewBox="0 0 600 300" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id="vfSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#38a3f1"/><stop offset="55%" stop-color="#8cd8ff"/><stop offset="100%" stop-color="#dff6ff"/></linearGradient>
+        <linearGradient id="vfHill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#58b865"/><stop offset="100%" stop-color="#3a8f49"/></linearGradient>
+        <linearGradient id="vfFlr" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#86d668"/><stop offset="48%" stop-color="#64bc56"/><stop offset="100%" stop-color="#459843"/></linearGradient>
+      </defs>
+      <rect width="600" height="164" fill="url(#vfSky)"/>
+      <g fill="#ffffff" opacity=".82">
+        <ellipse cx="115" cy="44" rx="44" ry="14"/><ellipse cx="145" cy="39" rx="30" ry="13"/>
+        <ellipse cx="455" cy="36" rx="52" ry="15"/><ellipse cx="490" cy="32" rx="32" ry="12"/>
+        <ellipse cx="290" cy="64" rx="34" ry="10" opacity=".6"/>
+      </g>
+      <path d="M0 156 Q95 96 210 136 T430 122 T600 142 L600 162 L0 162 Z" fill="#77cc83" opacity=".75"/>
+      <path d="M0 162 Q65 118 145 148 Q240 108 345 144 Q460 112 600 148 L600 164 L0 164 Z" fill="url(#vfHill)"/>
+      <g fill="#2e7d3b" opacity=".55">
+        <circle cx="42" cy="144" r="18"/><circle cx="72" cy="148" r="14"/><circle cx="535" cy="142" r="20"/><circle cx="568" cy="148" r="16"/>
+      </g>
+      <rect y="156" width="600" height="144" fill="url(#vfFlr)"/>
+      <path d="M0 176 Q150 166 300 176 T600 176 L600 186 Q450 178 300 186 T0 186 Z" fill="#9ee67c" opacity=".36"/>
+      <path d="M0 226 Q180 214 360 228 T600 224 L600 238 Q420 228 240 238 T0 236 Z" fill="#3a8a3e" opacity=".24"/>
+    </svg>`;
+  }
+
+  function renderPartyBallsHtml(st) {
+    const party = st?.party || [];
+    let html = '';
+    for (let i = 0; i < 6; i++) {
+      html += i < party.length
+        ? `<span class="pk-pball filled" title="${esc(party[i].species?.zh || '')}">${SVG_POKEBALL_MINI}</span>`
+        : `<span class="pk-pball empty"></span>`;
+    }
+    return html;
+  }
+
   // 0. AUTHENTIC MAIN-SERIES POKÉMON BATTLE SCREEN (GBA Emerald × DS Platinum × Switch SV)
-  // Top Screen: Zone scenery + Enemy Top-Left HUD + Front Sprite + Player Back Sprite + Bottom-Right HUD (HP + EXP)
-  // Bottom Console: Dialogue Box + Iconic 2x2 FIGHT / BAG / POKÉMON / RUN Menu (all live in-battle!)
+  // Top Screen: Illustrated SVG Zone Scenery + Skewed Metallic HUDs + Back/Front Animated Sprites + 6-Ball Party Strip
+  // Bottom Console: Authentic Dialogue Box + Diagonal Glossy FIGHT / BAG / POKÉMON / RUN + Type-Emblem Move Cards!
   function openTurnBattle(initialWild, initialLead, { catalog, isZh, defaultMode = 'ko', getState, onTurn, onCatch, onBerry, onSwitch }) {
     let wild = initialWild;
     let lead = initialLead;
@@ -163,29 +249,33 @@
     const getWildName = () => isZh ? getWildSp().zh : getWildSp().en;
     const isRareWild = () => Boolean(wild.shiny || getWildSp().rarity === 'legendary');
 
-    const zoneCls = `zone-${wild.zoneId || 'viridian_forest'}`;
+    const zoneId = wild.zoneId || 'viridian_forest';
     const leadInitHp = wild.leadHp ?? wild.leadMaxHp ?? 50;
     const leadMaxHp = wild.leadMaxHp || 50;
     const wildInitHp = wild.hp ?? wild.maxHp ?? 50;
     const wildMaxHp = wild.maxHp || 50;
     const expPct = lead.level >= 100 ? 100 : Math.min(100, Math.round(((lead.exp || 0) / Math.max(1, lead.expNext || 100)) * 100));
+    const initSt = typeof getState === 'function' ? getState() : null;
 
     const { el, after, close } = mountStage(`
       <div class="pkmn-console">
-        <div class="pkmn-scene ${zoneCls}" id="pk-scene">
-          <div class="pkmn-horizon"></div>
+        <div class="pkmn-scene zone-${zoneId}" id="pk-scene">
+          ${renderBattleBackdropSvg(zoneId)}
+
           <div class="pkmn-hud enemy-hud" id="pk-enemy-hud">
-            <div class="pk-hud-row1">
-              <span class="pk-name">${wild.inPokedex ? '<span class="pk-dex-dot" title="Caught">●</span>' : ''}${wild.shiny ? '✨' : ''}${esc(getWildName())} ${genderHtml(wild.gender)}</span>
-              <span class="pk-lv">Lv.${wild.level}</span>
-            </div>
-            <div class="pk-hp-wrap">
-              <span class="pk-hp-tag">HP</span>
-              <div class="pk-hp-track"><div class="pk-hp-fill ${hpBarColorClass(wildInitHp, wildMaxHp)}" id="pk-wild-hp" style="width:${Math.round((wildInitHp / wildMaxHp) * 100)}%"></div></div>
-            </div>
-            <div class="pk-hud-sub">
-              <span id="pk-wild-hp-num">${wildInitHp}/${wildMaxHp}</span>
-              <span id="pk-wild-status">${wild.fedBerry ? '🍓' : ''}${wild.weakened ? (isZh ? '红血' : 'LOW') : ''}</span>
+            <div class="pk-hud-inner">
+              <div class="pk-hud-row1">
+                <span class="pk-name">${wild.inPokedex ? SVG_POKEBALL_MINI : ''}${wild.shiny ? '<span class="pk-shiny-star">✨</span>' : ''}${esc(getWildName())} ${genderHtml(wild.gender)}</span>
+                <span class="pk-lv"><small>Lv.</small>${wild.level}</span>
+              </div>
+              <div class="pk-hp-wrap">
+                <span class="pk-hp-tag">HP</span>
+                <div class="pk-hp-track"><div class="pk-hp-fill ${hpBarColorClass(wildInitHp, wildMaxHp)}" id="pk-wild-hp" style="width:${Math.round((wildInitHp / wildMaxHp) * 100)}%"></div></div>
+              </div>
+              <div class="pk-hud-sub">
+                <span id="pk-wild-hp-num">${wildInitHp} / ${wildMaxHp}</span>
+                <span id="pk-wild-status">${wild.fedBerry ? '🍓 ' : ''}${wild.weakened ? (isZh ? '红血' : 'LOW HP') : ''}</span>
+              </div>
             </div>
           </div>
 
@@ -209,21 +299,24 @@
           </div>
 
           <div class="pkmn-hud player-hud" id="pk-player-hud">
-            <div class="pk-hud-row1">
-              <span class="pk-name" id="pk-lead-name">${lead.shiny ? '✨' : ''}${esc(getLeadName())} ${genderHtml(lead.gender)}</span>
-              <span class="pk-lv" id="pk-lead-lv">Lv.${lead.level}</span>
-            </div>
-            <div class="pk-hp-wrap">
-              <span class="pk-hp-tag">HP</span>
-              <div class="pk-hp-track"><div class="pk-hp-fill ${hpBarColorClass(leadInitHp, leadMaxHp)}" id="pk-lead-hp" style="width:${Math.round((leadInitHp / leadMaxHp) * 100)}%"></div></div>
-            </div>
-            <div class="pk-hud-sub">
-              <span id="pk-lead-hp-num">${leadInitHp} / ${leadMaxHp}</span>
-              <span class="pk-spe-mini" id="pk-spe-cmp">⚡${wild.leadSpe || 20} vs ${wild.wildSpe || 20}</span>
-            </div>
-            <div class="pk-exp-row">
-              <span class="pk-exp-tag">EXP</span>
-              <div class="pk-exp-track"><div class="pk-exp-fill" id="pk-exp-bar" style="width:${expPct}%"></div></div>
+            <div class="pk-party-strip">${renderPartyBallsHtml(initSt)}</div>
+            <div class="pk-hud-inner">
+              <div class="pk-hud-row1">
+                <span class="pk-name" id="pk-lead-name">${lead.shiny ? '<span class="pk-shiny-star">✨</span>' : ''}${esc(getLeadName())} ${genderHtml(lead.gender)}</span>
+                <span class="pk-lv" id="pk-lead-lv"><small>Lv.</small>${lead.level}</span>
+              </div>
+              <div class="pk-hp-wrap">
+                <span class="pk-hp-tag">HP</span>
+                <div class="pk-hp-track"><div class="pk-hp-fill ${hpBarColorClass(leadInitHp, leadMaxHp)}" id="pk-lead-hp" style="width:${Math.round((leadInitHp / leadMaxHp) * 100)}%"></div></div>
+              </div>
+              <div class="pk-hud-sub">
+                <span class="pk-hp-digits" id="pk-lead-hp-num">${leadInitHp} / ${leadMaxHp}</span>
+                <span class="pk-spe-mini" id="pk-spe-cmp">SPD ${wild.leadSpe || 20} vs ${wild.wildSpe || 20}</span>
+              </div>
+              <div class="pk-exp-row">
+                <span class="pk-exp-tag">EXP</span>
+                <div class="pk-exp-track"><div class="pk-exp-fill" id="pk-exp-bar" style="width:${expPct}%"></div></div>
+              </div>
             </div>
           </div>
         </div>
@@ -307,10 +400,10 @@
             <span class="pk-blink-tri">▼</span>
           </div>
           <div class="pk-cmd-grid">
-            <button class="pk-cmd fight" data-pk-menu="fight"><span class="pk-tri">▶</span>${isZh ? '战斗' : 'FIGHT'}</button>
-            <button class="pk-cmd bag" data-pk-menu="bag"><span class="pk-tri">▶</span>${isZh ? '背包' : 'BAG'}</button>
-            <button class="pk-cmd party" data-pk-menu="party"><span class="pk-tri">▶</span>${isZh ? '宝可梦' : 'POKÉMON'}</button>
-            <button class="pk-cmd run" data-anim-close="1"><span class="pk-tri">▶</span>${isZh ? '逃跑' : 'RUN'}</button>
+            <button class="pk-cmd fight" data-pk-menu="fight">${SVG_POKEBALL_WATERMARK}<span class="pk-tri">▶</span><span>${isZh ? '战斗' : 'FIGHT'}</span></button>
+            <button class="pk-cmd bag" data-pk-menu="bag">${SVG_POKEBALL_WATERMARK}<span class="pk-tri">▶</span><span>${isZh ? '背包' : 'BAG'}</span></button>
+            <button class="pk-cmd party" data-pk-menu="party">${SVG_POKEBALL_WATERMARK}<span class="pk-tri">▶</span><span>${isZh ? '宝可梦' : 'POKÉMON'}</span></button>
+            <button class="pk-cmd run" data-anim-close="1">${SVG_POKEBALL_WATERMARK}<span class="pk-tri">▶</span><span>${isZh ? '逃跑' : 'RUN'}</span></button>
           </div>
         </div>`;
         return;
@@ -329,15 +422,17 @@
         const moveCards = moves.map((m) => {
           const effCls = m.eff === 0 ? 'eff-zero' : m.eff >= 2 ? 'eff-super' : m.eff < 1 ? 'eff-weak' : 'eff-norm';
           const outOfPp = (m.pp ?? 15) <= 0;
-          return `<button class="pk-move-btn ${effCls}" style="--mv-c:${m.color}" data-pick-move="${m.id}" ${outOfPp ? 'disabled' : ''}>
+          const tInfo = TYPE_LABELS[m.type] || [m.type, String(m.type).toUpperCase(), '#64748b'];
+          return `<button class="pk-move-btn ${effCls}" style="--mv-c:${tInfo[2]}" data-pick-move="${m.id}" ${outOfPp ? 'disabled' : ''}>
             <div class="pk-mv-r1">
-              <span class="pk-mv-name">${m.icon} ${esc(isZh ? m.zh : m.en)}</span>
-              <span class="pk-mv-pp">PP ${m.pp ?? m.maxPp}/${m.maxPp || 15}</span>
+              <span class="pk-mv-name">${esc(isZh ? m.zh : m.en)}</span>
+              <span class="pk-mv-pp"><small>PP</small> ${m.pp ?? m.maxPp}/${m.maxPp || 15}</span>
             </div>
             <div class="pk-mv-r2">
               ${typeLabelHtml(m.type, isZh)}
-              ${m.priority ? `<span class="pk-prio-chip">${isZh ? `先制+${m.priority}` : `Prio+${m.priority}`}</span>` : ''}
-              ${m.falseSwipe ? `<span class="pk-fs-chip">${isZh ? '留1HP' : '1HP'}</span>` : ''}
+              ${m.cat === 'spec' ? SVG_CAT_SPEC : SVG_CAT_PHYS}
+              ${m.priority ? `<span class="pk-prio-chip">${isZh ? `先制+${m.priority}` : `+${m.priority}`}</span>` : ''}
+              ${m.falseSwipe ? `<span class="pk-fs-chip">1HP</span>` : ''}
               <span class="pk-eff-txt ${effCls}">${effLabel(m.eff)}</span>
             </div>
           </button>`;
@@ -349,7 +444,7 @@
             <div class="pk-side-info" id="pk-side-info">
               ${activeMv ? `
                 <div class="pk-side-row"><span>${isZh ? '属性' : 'TYPE'}</span>${typeLabelHtml(activeMv.type, isZh)}</div>
-                <div class="pk-side-row"><span>${isZh ? '分类' : 'CAT'}</span><b>${activeMv.cat === 'spec' ? (isZh ? '特殊' : 'SpA') : (isZh ? '物理' : 'Atk')}</b></div>
+                <div class="pk-side-row"><span>${isZh ? '分类' : 'CAT'}</span>${activeMv.cat === 'spec' ? SVG_CAT_SPEC : SVG_CAT_PHYS}</div>
                 <div class="pk-side-row"><span>${isZh ? '威力' : 'PWR'}</span><b>${activeMv.power}</b></div>
               ` : ''}
             </div>
@@ -464,7 +559,7 @@
       if (mv && sideInfo) {
         sideInfo.innerHTML = `
           <div class="pk-side-row"><span>${isZh ? '属性' : 'TYPE'}</span>${typeLabelHtml(mv.type, isZh)}</div>
-          <div class="pk-side-row"><span>${isZh ? '分类' : 'CAT'}</span><b>${mv.cat === 'spec' ? (isZh ? '特殊' : 'SpA') : (isZh ? '物理' : 'Atk')}</b></div>
+          <div class="pk-side-row"><span>${isZh ? '分类' : 'CAT'}</span>${mv.cat === 'spec' ? SVG_CAT_SPEC : SVG_CAT_PHYS}</div>
           <div class="pk-side-row"><span>${isZh ? '威力' : 'PWR'}</span><b>${mv.power}</b></div>`;
       }
     });

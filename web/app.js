@@ -208,12 +208,23 @@
       <span class="mini-lv" style="font-size:10px;background:#fffdf4;border-radius:99px;padding:0 5px;border:1px solid #182f39">${e.ready ? L('hatchReadyTag') : `${e.steps}/${e.needSteps}`}</span>
     </div>`).join('');
 
-    return `<div class="pasture">
-      <div class="pasture-head">
+    return `<div class="pasture" style="position:relative;overflow:hidden">
+      <svg style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0" viewBox="0 0 700 180" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="pSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#60c2f7"/><stop offset="65%" stop-color="#c9f0ff"/><stop offset="100%" stop-color="#e8fae4"/></linearGradient>
+          <linearGradient id="pGrs" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#87d86b"/><stop offset="100%" stop-color="#4da34a"/></linearGradient>
+        </defs>
+        <rect width="700" height="106" fill="url(#pSky)"/>
+        <g fill="#fff" opacity=".82"><ellipse cx="120" cy="30" rx="44" ry="12"/><ellipse cx="152" cy="27" rx="28" ry="10"/><ellipse cx="530" cy="26" rx="52" ry="13"/><ellipse cx="566" cy="22" rx="30" ry="10"/></g>
+        <path d="M0 104 Q120 64 260 92 T540 82 T700 96 L700 112 L0 112 Z" fill="#67be6e" opacity=".78"/>
+        <rect y="102" width="700" height="78" fill="url(#pGrs)"/>
+        <g stroke="#d4a373" stroke-width="3" opacity=".75"><line x1="0" y1="104" x2="700" y2="104"/><line x1="0" y1="112" x2="700" y2="112"/></g>
+      </svg>
+      <div class="pasture-head" style="position:relative;z-index:2">
         <span class="zone-tag">${zone.icon} ${esc(zoneName(zone))} (Lv.${zone.minLv}–${zone.maxLv} · EXP ×${zone.expMult || 1})</span>
         <span class="arena-link" style="cursor:default">💾 ~/.poke-ranch</span>
       </div>
-      <div class="pasture-floor">${mons}${eggs}</div>
+      <div class="pasture-floor" style="position:relative;z-index:2">${mons}${eggs}</div>
     </div>`;
   }
 

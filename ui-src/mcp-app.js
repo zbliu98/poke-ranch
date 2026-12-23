@@ -179,12 +179,22 @@ function renderPasture() {
     <span class="mini-lv">${e.ready ? L('hatchReadyTag') : `${e.steps}/${e.needSteps}`}</span>
   </div>`).join('');
 
-  return `<div class="pasture">
-    <div class="pasture-head">
+  return `<div class="pasture" style="position:relative;overflow:hidden">
+    <svg style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0" viewBox="0 0 700 180" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id="mSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#60c2f7"/><stop offset="65%" stop-color="#c9f0ff"/><stop offset="100%" stop-color="#e8fae4"/></linearGradient>
+        <linearGradient id="mGrs" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#87d86b"/><stop offset="100%" stop-color="#4da34a"/></linearGradient>
+      </defs>
+      <rect width="700" height="106" fill="url(#mSky)"/>
+      <g fill="#fff" opacity=".82"><ellipse cx="120" cy="30" rx="44" ry="12"/><ellipse cx="530" cy="26" rx="52" ry="13"/></g>
+      <path d="M0 104 Q120 64 260 92 T540 82 T700 96 L700 112 L0 112 Z" fill="#67be6e" opacity=".78"/>
+      <rect y="102" width="700" height="78" fill="url(#mGrs)"/>
+    </svg>
+    <div class="pasture-head" style="position:relative;z-index:2">
       <span class="zone-tag">${zone.icon} ${esc(zoneName(zone))} (Lv.${zone.minLv}–${zone.maxLv} · EXP ×${zone.expMult || 1})</span>
       <button class="refresh-pill" data-act="refresh">${L('refresh')}</button>
     </div>
-    <div class="pasture-floor">${mons}${eggs}</div>
+    <div class="pasture-floor" style="position:relative;z-index:2">${mons}${eggs}</div>
   </div>`;
 }
 
