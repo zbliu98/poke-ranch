@@ -1891,3 +1891,86 @@ body {
 .enc-shutters .shutter.l { transform: translateX(-102%); }
 .enc-shutters .shutter.r { transform: translateX(102%); }
 .enc-shutters.closing .shutter { transform: translateX(0); transition-delay: 0.22s; }
+
+/* ===== Authentic Main-Series Shiny Sparkle Ring & Diamond Burst ===== */
+.pk-shiny-veil {
+  position: absolute; inset: 0; pointer-events: none; z-index: 8; opacity: 0;
+  background: radial-gradient(circle at 65% 38%, rgba(254, 240, 138, 0.52) 0%, rgba(251, 191, 36, 0.16) 45%, rgba(15, 23, 42, 0.24) 100%);
+}
+.pk-shiny-veil.active { animation: shinyVeilFlash 0.95s ease-out forwards; }
+@keyframes shinyVeilFlash {
+  0% { opacity: 0; }
+  16% { opacity: 1; }
+  42% { opacity: 0.55; }
+  100% { opacity: 0; }
+}
+
+.shiny-reveal-flash { animation: shinySpriteBloom 0.92s ease-out; }
+@keyframes shinySpriteBloom {
+  0% { filter: drop-shadow(0 0 4px #fde047) brightness(1); }
+  22% { filter: drop-shadow(0 0 22px #fef08a) brightness(2.15) saturate(1.4); transform: scale(1.09); }
+  55% { filter: drop-shadow(0 0 14px #f59e0b) brightness(1.35); transform: scale(1.03); }
+  100% { filter: drop-shadow(0 0 8px rgba(251, 191, 36, 0.85)) brightness(1); transform: scale(1); }
+}
+
+.shiny-burst-fx {
+  position: relative; width: 100%; height: 100%;
+  display: grid; place-items: center; pointer-events: none;
+}
+.shiny-ring {
+  position: absolute; width: 28px; height: 28px; border-radius: 50%;
+  border: 3.5px solid #fef08a;
+  box-shadow: 0 0 16px #fbbf24, inset 0 0 10px #ffffff;
+  opacity: 0;
+  animation: shinyRingExpand 0.72s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.shiny-ring.r2 {
+  border-width: 2px; border-color: #ffffff;
+  animation-delay: 0.18s;
+}
+@keyframes shinyRingExpand {
+  0% { transform: scale(0.35); opacity: 0.95; }
+  65% { opacity: 0.85; }
+  100% { transform: scale(5.4); opacity: 0; }
+}
+
+.shiny-sp {
+  position: absolute; left: 50%; top: 48%;
+  opacity: 0; pointer-events: none;
+  filter: drop-shadow(0 0 6px #fbbf24);
+  animation: shinyStarFly 0.86s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+  animation-delay: var(--sd, 0s);
+}
+.shiny-sp.sub {
+  animation-name: shinyStarTwinkle;
+  animation-duration: 0.68s;
+}
+@keyframes shinyStarFly {
+  0% { transform: translate(-50%, -50%) scale(0.2) rotate(0deg); opacity: 0; }
+  18% { opacity: 1; }
+  62% { transform: translate(calc(-50% + var(--sx)), calc(-50% + var(--sy))) scale(1.18) rotate(135deg); opacity: 1; }
+  100% { transform: translate(calc(-50% + var(--sx) * 1.18), calc(-50% + var(--sy) * 1.18)) scale(0.2) rotate(220deg); opacity: 0; }
+}
+@keyframes shinyStarTwinkle {
+  0% { transform: translate(calc(-50% + var(--sx) * 0.55), calc(-50% + var(--sy) * 0.55)) scale(0.1) rotate(0deg); opacity: 0; }
+  35% { transform: translate(calc(-50% + var(--sx)), calc(-50% + var(--sy))) scale(1.25) rotate(90deg); opacity: 1; }
+  70% { transform: translate(calc(-50% + var(--sx)), calc(-50% + var(--sy))) scale(0.75) rotate(135deg); opacity: 0.9; }
+  100% { transform: translate(calc(-50% + var(--sx) * 1.1), calc(-50% + var(--sy) * 1.1)) scale(0) rotate(180deg); opacity: 0; }
+}
+
+.shiny-banner-pop {
+  position: absolute; top: -6px; left: 50%; transform: translateX(-50%);
+  padding: 2px 10px; border-radius: 99px; white-space: nowrap;
+  background: linear-gradient(180deg, #fef08a 0%, #f59e0b 100%);
+  color: #451a03; border: 2px solid #ffffff;
+  font-size: 11px; font-weight: 950; letter-spacing: 0.6px;
+  box-shadow: 0 3px 12px rgba(245, 158, 11, 0.7);
+  opacity: 0;
+  animation: shinyBannerRise 0.96s ease-out forwards;
+}
+@keyframes shinyBannerRise {
+  0% { transform: translate(-50%, 10px) scale(0.7); opacity: 0; }
+  20% { transform: translate(-50%, -4px) scale(1.08); opacity: 1; }
+  75% { transform: translate(-50%, -8px) scale(1); opacity: 1; }
+  100% { transform: translate(-50%, -16px) scale(0.92); opacity: 0; }
+}

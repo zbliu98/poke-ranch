@@ -75,8 +75,22 @@
     },
     encounter() {
       // Classic rapid wild-Pokémon battle transition arpeggio!
-      const seq = [330, 392, 440, 494, 587.33, 659.25, 783.99, 880, 783.99, 987.77];
+      const seq = [330, 392, 440, 494, 587.33, 659.25, 784, 880, 784, 987.77];
       seq.forEach((f, i) => this.tone(f, 0.065, 'square', 0.048, i * 0.055));
+    },
+    shiny() {
+      // Iconic shimmering high-register Pokémon Shiny sparkle chime!
+      const notes = [
+        [1318.51, 0.00, 0.12, 'triangle', 0.065],
+        [1760.00, 0.06, 0.14, 'sine', 0.07],
+        [2093.00, 0.13, 0.16, 'triangle', 0.065],
+        [2637.02, 0.21, 0.22, 'sine', 0.075],
+        [3135.96, 0.30, 0.18, 'triangle', 0.06],
+        [2637.02, 0.40, 0.15, 'sine', 0.055],
+        [3520.00, 0.49, 0.38, 'sine', 0.075],
+        [1760.00, 0.49, 0.35, 'triangle', 0.04],
+      ];
+      notes.forEach(([f, d, dur, t, v]) => this.tone(f, dur, t, v, d));
     },
   };
 
@@ -352,6 +366,27 @@
     <path d="M21 32 Q23 19 28 12 Q29 22 27 32 Z" fill="#4ade80"/>
   </svg>`;
 
+  const SVG_SHINY_STAR = `<svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 1 L14.6 9.4 L23 12 L14.6 14.6 L12 23 L9.4 14.6 L1 12 L9.4 9.4 Z" fill="#fef08a" stroke="#f59e0b" stroke-width="1.4" stroke-linejoin="round"/></svg>`;
+  const SVG_SHINY_DIAMOND = `<svg viewBox="0 0 18 18" width="14" height="14"><path d="M9 1 L11.5 6.5 L17 9 L11.5 11.5 L9 17 L6.5 11.5 L1 9 L6.5 6.5 Z" fill="#ffffff" stroke="#fbbf24" stroke-width="1.2"/></svg>`;
+
+  function renderShinyBurstHtml(isZh) {
+    const rays = [
+      [0, -68, 0], [48, -48, 0.04], [72, 0, 0.08], [48, 48, 0.12],
+      [0, 62, 0.16], [-48, 48, 0.2], [-72, 0, 0.24], [-48, -48, 0.28],
+    ];
+    const outer = [
+      [-62, -26, 0.22], [62, -26, 0.26], [-28, -74, 0.3], [30, -72, 0.34],
+      [-58, 28, 0.36], [58, 28, 0.4],
+    ];
+    return `<div class="shiny-burst-fx">
+      <div class="shiny-ring r1"></div>
+      <div class="shiny-ring r2"></div>
+      ${rays.map(([x, y, d]) => `<span class="shiny-sp main" style="--sx:${x}px;--sy:${y}px;--sd:${d}s">${SVG_SHINY_STAR}</span>`).join('')}
+      ${outer.map(([x, y, d]) => `<span class="shiny-sp sub" style="--sx:${x}px;--sy:${y}px;--sd:${d}s">${SVG_SHINY_DIAMOND}</span>`).join('')}
+      <span class="shiny-banner-pop">${isZh ? '✨ 闪光！' : '✨ SHINY!'}</span>
+    </div>`;
+  }
+
   // -1. AUTHENTIC POKÉMON WALK-INTO-TALL-GRASS CUTSCENE -> SEAMLESS BATTLE TRANSITION!
   function playTallGrassEncounter(wild, lead, opts) {
     const isZh = Boolean(opts?.isZh);
@@ -511,12 +546,14 @@
           <div id="pk-vfx-slot"></div>
           <div id="pk-pop-slot" class="arena-pop-slot"></div>
           <div id="pk-flash" class="capture-flash"></div>
+          <div id="pk-shiny-veil" class="pk-shiny-veil"></div>
 
           <div class="pkmn-player-pad pk-enter-l">
             <div class="terrain-oval player-oval"></div>
             <img id="pk-lead-img" class="pk-sprite player-sprite ${lead.shiny ? 'shiny-glow' : ''}"
                  src="${backSpriteUrl(getLeadSp(), lead.shiny)}"
                  onerror="this.onerror=null;this.classList.add('fallback-flip');this.src='${spriteUrl(getLeadSp(), lead.shiny, true)}'" alt="" />
+            <div id="pk-player-fx-slot" class="pk-enemy-ball-slot"></div>
           </div>
 
           <div class="pkmn-hud player-hud pk-slide-r" id="pk-player-hud">
@@ -565,9 +602,34 @@
     const vfxSlot = el.querySelector('#pk-vfx-slot');
     const popSlot = el.querySelector('#pk-pop-slot');
     const flashEl = el.querySelector('#pk-flash');
+    const shinyVeilEl = el.querySelector('#pk-shiny-veil');
     const ballSlot = el.querySelector('#pk-enemy-ball-slot');
+    const playerFxSlot = el.querySelector('#pk-player-fx-slot');
     const bottomEl = el.querySelector('#pk-bottom');
     const partyStripEl = el.querySelector('.pk-party-strip');
+
+    function playShinyBurst(side, onDone) {
+      const slot = side === 'player' ? playerFxSlot : ballSlot;
+      const img = side === 'player' ? leadImg : wildImg;
+      Sfx.shiny();
+      if (shinyVeilEl) {
+        shinyVeilEl.classList.remove('active');
+        void shinyVeilEl.offsetWidth;
+        shinyVeilEl.classList.add('active');
+      }
+      if (img) {
+        img.classList.remove('shiny-reveal-flash');
+        void img.offsetWidth;
+        img.classList.add('shiny-reveal-flash');
+      }
+      if (slot) slot.innerHTML = renderShinyBurstHtml(isZh);
+      after(1080, () => {
+        if (slot) slot.innerHTML = '';
+        if (shinyVeilEl) shinyVeilEl.classList.remove('active');
+        if (img) img.classList.remove('shiny-reveal-flash');
+        if (onDone) onDone();
+      });
+    }
 
     function refreshPartyStrip() {
       if (partyStripEl && typeof getState === 'function') {
@@ -592,6 +654,7 @@
       leadNameEl.innerHTML = `${lead.shiny ? '<span class="pk-shiny-star">✨</span>' : ''}${esc(getLeadName())} ${genderHtml(lead.gender)} <span id="pk-lead-status">${statusPillHtml(leadStatus, isZh)}</span>`;
       leadLvEl.innerHTML = `<small>Lv.</small>${lead.level}`;
       leadImg.classList.remove('fallback-flip', 'anim-faint');
+      leadImg.classList.toggle('shiny-glow', Boolean(lead.shiny));
       leadImg.src = backSpriteUrl(sp, lead.shiny);
       leadImg.onerror = () => {
         leadImg.onerror = null;
@@ -942,12 +1005,17 @@
           refreshLeadHudFromState();
           leadImg.classList.add('anim-caught-reveal');
           setNarration(isZh ? `去吧！<b>${esc(getLeadName())}</b>！` : `Go! <b>${esc(getLeadName())}</b>!`);
-          after(620, () => {
+          const finishSwitch = () => {
             leadImg.classList.remove('anim-caught-reveal');
             animating = false;
             menu = 'root';
             renderBottom();
-          });
+          };
+          if (lead.shiny) {
+            after(240, () => playShinyBurst('player', finishSwitch));
+          } else {
+            after(620, finishSwitch);
+          }
         });
         return;
       }
@@ -1244,21 +1312,29 @@
         ? (isZh ? `✨ 闪光的野生 <b>${esc(getWildName())}</b>` : `✨ A Shiny wild <b>${esc(getWildName())}</b>`)
         : (isZh ? `野生的 <b>${esc(getWildName())}</b>` : `A wild <b>${esc(getWildName())}</b>`);
       setNarration(isZh ? `${wildTitle} (Lv.${wild.level}) 跳出来了！` : `${wildTitle} (Lv.${wild.level}) appeared!`);
-      if (wild.shiny) {
-        ballSlot.innerHTML = '<span class="cstar s1">✨</span><span class="cstar s2">⭐</span><span class="cstar s3">✨</span>';
-        Sfx.gotcha();
-      }
-      after(860, () => {
-        ballSlot.innerHTML = '';
+
+      const sendOutLead = () => {
         setNarration(isZh ? `去吧！<b>${esc(getLeadName())}</b>！` : `Go! <b>${esc(getLeadName())}</b>!`);
-        after(560, () => {
+        const openMenu = () => {
           animating = false;
           menu = 'root';
           renderBottom();
-        });
-      });
+        };
+        if (lead.shiny) {
+          after(220, () => playShinyBurst('player', openMenu));
+        } else {
+          after(560, openMenu);
+        }
+      };
+
+      if (wild.shiny) {
+        after(260, () => playShinyBurst('enemy', sendOutLead));
+      } else {
+        after(800, sendOutLead);
+      }
     } else {
       renderBottom();
+      if (wild.shiny) after(240, () => playShinyBurst('enemy'));
     }
     return close;
   }
