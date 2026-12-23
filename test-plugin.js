@@ -372,17 +372,35 @@ function rpc(method, params = {}) {
     const afterGemini = core.loadSave(testSavePath).stats.geminiPrompts;
     assert.strictEqual(afterGemini, beforeGemini + 1, 'Gemini CLI prompt must increment shared save exactly once');
 
-    // 7. Test Procedural GBA Overworld Map (FastNoise2-inspired), 2D A* Pathfinding (Recast-inspired), and 18-Type Particle VFX
+    // 7. Test Per-Zone 32x18 Terrain Collision Maps, Weighted 2D A* Obstacle Avoidance, and 18-Type Particle VFX
     const overworld = require('./core/overworld-map.js');
     const vfx = require('./core/vfx-particles.js');
     assert.strictEqual(Object.keys(vfx.TYPE_PALETTES).length, 18, 'Particle VFX engine must cover all 18 Pokémon types');
     for (const zid of ['viridian_forest', 'cerulean_cave', 'victory_road', 'paldea_crater']) {
       const m = overworld.generateZoneMap(zid);
-      assert(m.reachableGrass.length >= 20, `Zone ${zid} must generate at least 20 reachable tall grass tiles, got ${m.reachableGrass.length}`);
+      let totalGrass = 0;
+      for (let r = 0; r < m.rows; r++) {
+        assert.strictEqual(m.grid[r].length, 32, `${zid} row ${r} must be 32 tiles wide`);
+        for (let c = 0; c < m.cols; c++) if (m.grid[r][c] === 2) totalGrass++;
+      }
+      assert.strictEqual(m.reachableGrass.length, totalGrass, `All ${totalGrass} tall-grass tiles in ${zid} must be reachable`);
+      const isWalk = (x, y) => { const t = m.grid[y]?.[x]; return t === 0 || t === 1 || t === 2; };
       const target = m.reachableGrass[0];
-      const path = overworld.findPathAStar((x, y) => m.grid[y]?.[x] !== 3 && m.grid[y]?.[x] !== 4, m.cols, m.rows, m.spawn.x, m.spawn.y, target.x, target.y, false);
-      assert(path.length > 0, `A* must find a valid path from spawn to tall grass in ${zid}`);
+      const p = overworld.findPathAStar(isWalk, m.cols, m.rows, m.spawn.x, m.spawn.y, target.x, target.y, false);
+      assert(p.length > 0, `A* must find a valid path from spawn to tall grass in ${zid}`);
+      assert(p.every((st) => isWalk(st.x, st.y)), `A* path in ${zid} must never step on blocked terrain`);
     }
+    // Landmark collision checks (signpost, cliffs, boulders, ponds, Victory Road bridge detour)
+    const vf = overworld.generateZoneMap('viridian_forest');
+    assert.strictEqual(vf.grid[9][15], 3, 'Viridian signpost must block movement');
+    assert.strictEqual(vf.grid[13][23], 4, 'Viridian mossy pond must block movement');
+    const vr = overworld.generateZoneMap('victory_road');
+    assert.strictEqual(vr.grid[7][15], 3, 'Victory Road center cliff wall must block direct climb');
+    const vrDetour = overworld.findPathAStar((x, y) => [0, 1, 2].includes(vr.grid[y]?.[x]), vr.cols, vr.rows, vr.spawn.x, vr.spawn.y, 15, 4, false);
+    assert(vrDetour.length >= 24, `Victory Road center terrace must detour via stairs + wooden bridge, got ${vrDetour.length} steps`);
+    const pc = overworld.generateZoneMap('paldea_crater');
+    assert.strictEqual(pc.grid[9][12], 3, 'Paldea central boulder must block movement');
+    assert.strictEqual(pc.grid[13][23], 4, 'Paldea crystal lake must block movement');
 
     console.log('ALL POKE-RANCH PLUGIN & MCP APP TESTS PASSED!');
   } finally {
