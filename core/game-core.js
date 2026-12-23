@@ -911,50 +911,18 @@ function processPromptTick(state, meta = {}) {
   }
 
   // 3. Every Prompt unlocks +1 New BSP Dungeon Floor to explore (capped at 10 banked)!
+  // Wild Pokémon & map item pickups NEVER appear out of thin air on the current floor;
+  // they are generated fresh as a fixed set when you descend the stairs into a new BSP floor!
   const dg = ensureDungeonState(state);
   dg.floorCredits = Math.min(10, (dg.floorCredits || 0) + 1);
-
-  // Also ensure the current floor has a wild encounter / item pickup if it was already cleared!
-  let wild = null;
-  state.stats.promptsSinceWild = (state.stats.promptsSinceWild || 0) + 1;
-  const shouldSpawn = state.wildQueue.length === 0 || (state.wildQueue.length < 2 && Math.random() < 0.55);
-  if (shouldSpawn) {
-    wild = spawnWildEncounter(state);
-    state.stats.promptsSinceWild = 0;
-  }
-
-  // 4. Maze Collectible Spawn (guaranteed if floor has 0 pickups, or 55% chance up to 3 on current floor)
-  if (!Array.isArray(state.mapPickups)) state.mapPickups = [];
-  state.stats.promptsSincePickup = (state.stats.promptsSincePickup || 0) + 1;
-  let spawnedPickup = null;
-  const shouldSpawnPickup = state.mapPickups.length === 0 || (state.mapPickups.length < 3 && Math.random() < 0.55);
-  if (shouldSpawnPickup) {
-    spawnedPickup = spawnMapPickup(state);
-    state.stats.promptsSincePickup = 0;
-  }
-
-  // 4b. Lucky Direct Pocket Drop (15% chance)
-  let drop = null;
-  if (Math.random() < 0.15) {
-    drop = rollItemDrop(state);
-  }
+  const wild = null;
+  const spawnedPickup = null;
+  const drop = null;
 
   // Build concise summary line
   const parts = [];
   const srcLabel = source === 'codex' ? 'Codex' : source === 'gemini' || source === 'gemini-cli' ? 'Gemini' : '散步';
   parts.push(`🪜 解锁新层 B${dg.floor + 1}F (余 ${dg.floorCredits} 层)`);
-  if (wild) {
-    const wsp = SPECIES_BY_ID.get(wild.speciesId);
-    const isLeg = wsp?.rarity === 'legendary';
-    parts.push(wild.shiny ? '✨ 异色草丛！' : isLeg ? '🔮 神秘草丛！' : '🌿 草丛沙沙作响');
-  }
-  if (spawnedPickup) {
-    parts.push(
-      spawnedPickup.kind === 'gold_ball' ? '💛 金色道具球'
-        : spawnedPickup.kind === 'hidden_sparkle' ? '✨ 隐藏宝物'
-          : '🔴 道具球'
-    );
-  }
   parts.push(`+🪙${coinGain}`);
   if (laidEgg) {
     parts.push(`🥚 培育屋产下 ${laidEgg.babyZh} 蛋`);
@@ -965,26 +933,11 @@ function processPromptTick(state, meta = {}) {
     const e0 = state.eggs[0];
     parts.push(`🥚 蛋 ${e0.steps}/${e0.needSteps}${hasFlameBody ? '(火躯×2)' : ''}`);
   }
-  if (drop) {
-    parts.push(`🎁 顺手捡到 ${drop.item.icon}${drop.item.zh}×${drop.qty}`);
-  }
 
   const summaryText = `[${srcLabel} #${state.stats.totalPrompts}] ${parts.join(' · ')}`;
   const enParts = [];
   const srcEn = source === 'codex' ? 'Codex' : source === 'claude' ? 'Claude' : source === 'gemini' || source === 'gemini-cli' ? 'Gemini' : 'Walk';
   enParts.push(`🪜 Unlocked Floor B${dg.floor + 1}F (${dg.floorCredits} left)`);
-  if (wild) {
-    const wsp = SPECIES_BY_ID.get(wild.speciesId);
-    const isLeg = wsp?.rarity === 'legendary';
-    enParts.push(wild.shiny ? '✨ Shiny grass!' : isLeg ? '🔮 Mystical grass!' : '🌿 Wild grass stirred');
-  }
-  if (spawnedPickup) {
-    enParts.push(
-      spawnedPickup.kind === 'gold_ball' ? '💛 Golden Ball'
-        : spawnedPickup.kind === 'hidden_sparkle' ? '✨ Hidden Glint'
-          : '🔴 Item Ball'
-    );
-  }
   enParts.push(`+🪙${coinGain}`);
   if (laidEgg) enParts.push(`🥚 ${laidEgg.babyEn} Egg laid`);
   if (readyEggs.length > 0) enParts.push(`🐣 ${readyEggs[0].babyEn || SPECIES_BY_ID.get(readyEggs[0].babyId)?.en} Egg ready!`);

@@ -440,8 +440,12 @@ function rpc(method, params = {}) {
     assert.strictEqual(lockedRes.ok, false, 'Descending with 0 floor credits must be blocked until a prompt is sent');
     assert.strictEqual(lockedRes.needPrompt, true);
 
+    const wildsBeforePrompt = pkState.wildQueue.length;
+    const pickupsBeforePrompt = pkState.mapPickups.length;
     core.processPromptTick(pkState, { source: 'gemini', chars: 36, hasCode: true });
     assert.strictEqual(pkState.dungeon.floorCredits, 1, 'Each prompt must grant +1 floor exploration credit');
+    assert.strictEqual(pkState.wildQueue.length, wildsBeforePrompt, 'Prompt must NOT spawn wilds mid-floor');
+    assert.strictEqual(pkState.mapPickups.length, pickupsBeforePrompt, 'Prompt must NOT spawn item balls mid-floor');
 
     const descRes = core.descendDungeonFloor(pkState);
     assert.strictEqual(descRes.ok, true, 'Descending with 1 floor credit must succeed');

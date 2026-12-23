@@ -187,6 +187,14 @@ function tryNotifyLocalWeb(meta) {
 function formatUserMarkdown(summary, state, localWebActive, lang) {
   const isZh = lang === 'zh';
   const segs = [];
+  if (state?.dungeon) {
+    const dg = state.dungeon;
+    segs.push(
+      isZh
+        ? `🪜 **解锁新层 B${(dg.floor || 1) + 1}F** (余 ${dg.floorCredits || 0} 层)`
+        : `🪜 **Unlocked B${(dg.floor || 1) + 1}F** (${dg.floorCredits || 0} left)`
+    );
+  }
   if (summary.wild) {
     const wsp = SPECIES_BY_ID.get(summary.wild.speciesId);
     const isLeg = wsp?.rarity === 'legendary';
