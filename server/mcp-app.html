@@ -1238,19 +1238,30 @@ body {
 
 .pkmn-scene {
   position: relative;
-  height: 344px;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  min-height: 220px;
+  max-height: 368px;
   overflow: hidden;
   background: #142230;
   border-bottom: 5px solid #080d12;
   user-select: none;
+  --player-x: 30%;
+  --player-b: 16%;
+  --enemy-x: 71%;
+  --enemy-b: 40%;
 }
+.pkmn-scene.zone-viridian_forest { --player-x: 30%; --player-b: 13%; --enemy-x: 70.5%; --enemy-b: 39%; }
+.pkmn-scene.zone-cerulean_cave   { --player-x: 31%; --player-b: 19%; --enemy-x: 71.5%; --enemy-b: 41%; }
+.pkmn-scene.zone-victory_road    { --player-x: 29%; --player-b: 13%; --enemy-x: 69.5%; --enemy-b: 41%; }
+.pkmn-scene.zone-paldea_crater   { --player-x: 28%; --player-b: 12%; --enemy-x: 69%;   --enemy-b: 40%; }
+
 .pk-bg-img {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  object-position: center;
+  object-fit: fill;
   image-rendering: pixelated;
   display: block;
   z-index: 1;
@@ -1358,23 +1369,33 @@ body {
   transition: width 0.6s ease-out;
 }
 
-/* Perspective Aligned Battle Pads (Sitting directly on the 16-bit painted platforms!) */
+/* Perspective Aligned Battle Pads (Centered dead-on each zone's 16:9 painted circular disc!) */
 .pkmn-enemy-pad {
-  position: absolute; right: 94px; top: 96px; width: 168px; height: 124px;
+  position: absolute;
+  left: var(--enemy-x);
+  bottom: var(--enemy-b);
+  margin-left: -84px;
+  width: 168px;
+  height: 124px;
   display: flex; align-items: flex-end; justify-content: center; z-index: 3;
 }
 .pkmn-player-pad {
-  position: absolute; left: 82px; bottom: 14px; width: 210px; height: 166px;
+  position: absolute;
+  left: var(--player-x);
+  bottom: var(--player-b);
+  margin-left: -105px;
+  width: 210px;
+  height: 160px;
   display: flex; align-items: flex-end; justify-content: center; z-index: 4;
 }
 .pk-contact-shadow {
   position: absolute; left: 50%; transform: translateX(-50%);
   border-radius: 50%;
-  background: radial-gradient(ellipse at center, rgba(10, 18, 14, 0.52) 0%, rgba(10, 18, 14, 0.18) 60%, transparent 100%);
+  background: radial-gradient(ellipse at center, rgba(10, 18, 14, 0.56) 0%, rgba(10, 18, 14, 0.2) 60%, transparent 100%);
   pointer-events: none;
 }
-.enemy-shadow { width: 102px; height: 22px; bottom: 8px; }
-.player-shadow { width: 142px; height: 28px; bottom: 4px; }
+.enemy-shadow { width: 98px; height: 20px; bottom: -8px; }
+.player-shadow { width: 136px; height: 26px; bottom: -10px; }
 
 .pk-sprite {
   position: relative; z-index: 3; object-fit: contain;
@@ -1382,8 +1403,8 @@ body {
   filter: drop-shadow(0 6px 5px rgba(0, 0, 0, 0.36));
   transition: transform 0.24s, opacity 0.32s;
 }
-.enemy-sprite { max-width: 118px; max-height: 112px; margin-bottom: 14px; }
-.player-sprite { max-width: 158px; max-height: 152px; margin-bottom: 8px; }
+.enemy-sprite { max-width: 118px; max-height: 108px; margin-bottom: 0; }
+.player-sprite { max-width: 152px; max-height: 144px; margin-bottom: 0; }
 .player-sprite.fallback-flip { transform: scaleX(-1); }
 
 .pk-lunge-r { animation: pkLungeR 0.42s cubic-bezier(0.22, 1, 0.36, 1); }
@@ -1631,8 +1652,10 @@ body {
   .pk-root-grid, .pk-fight-grid { grid-template-columns: 1fr; }
   .pkmn-hud { width: 196px; }
   .pkmn-hud.player-hud { width: 214px; }
-  .pkmn-enemy-pad { right: 10px; }
-  .pkmn-player-pad { left: 4px; }
+  .enemy-sprite { max-width: 86px; max-height: 80px; }
+  .player-sprite { max-width: 112px; max-height: 106px; }
+  .enemy-shadow { width: 72px; height: 15px; }
+  .player-shadow { width: 98px; height: 20px; }
 }
 
 /* Battle Entrance Choreography, Status Badges, SFX Button & Hotkey Caps */
