@@ -803,7 +803,7 @@ body {
   display: grid;
   place-items: center;
   padding: 14px;
-  z-index: 80;
+  z-index: 9999;
   animation: animFadeIn 0.18s ease-out;
 }
 @keyframes animFadeIn { from { opacity: 0; } to { opacity: 1; } }

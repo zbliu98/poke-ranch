@@ -526,11 +526,15 @@ appEl.addEventListener('click', (e) => {
   if (d.battle) {
     const wild = state.wildQueue.find((w) => w.id === d.battle);
     const lead = state.party[0];
-    if (lead && (lead.hp ?? lead.maxHp ?? 1) <= 0) {
+    if (!wild) {
+      refreshState();
+      return;
+    }
+    if (!lead || (lead.hp ?? lead.maxHp ?? 1) <= 0) {
       triggerTicker(L('leadFaintedWarn'));
       return;
     }
-    if (wild && lead) {
+    try {
       animStage.openTurnBattle(wild, lead, {
         catalog,
         isZh: isZh(),
@@ -542,9 +546,10 @@ appEl.addEventListener('click', (e) => {
         onSwitch: (uid) => callAction({ type: 'set_lead', uid }, { inBattle: true }),
         onMedicine: (uid, itemId, wId) => callAction({ type: 'use_medicine', uid, itemId, wildId: wId }, { inBattle: true }),
       });
-      return;
+    } catch (err) {
+      triggerTicker(`⚠️ ${err?.message || err}`);
     }
-    return callAction({ type: 'battle_wild', wildId: d.battle, mode: d.mode || 'ko' });
+    return;
   }
   if (d.openTm) { modal = { kind: 'teach_tm', uid: d.openTm, slotIndex: 0 }; render(); return; }
   if (d.tmSlot !== undefined) { if (modal && modal.kind === 'teach_tm') { modal.slotIndex = Number(d.tmSlot); render(); } return; }

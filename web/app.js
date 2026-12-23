@@ -172,10 +172,17 @@
         const info = JSON.parse(ev.data);
         if (info?.bootId) {
           if (serverBootId && serverBootId !== info.bootId) {
-            window.location.reload();
+            const nextUrl = new URL(window.location.href);
+            nextUrl.searchParams.set('_v', info.bootId);
+            window.location.replace(nextUrl.toString());
             return;
           }
           serverBootId = info.bootId;
+          if (window.location.search.includes('_v=')) {
+            const clean = new URL(window.location.href);
+            clean.searchParams.delete('_v');
+            window.history.replaceState({}, '', clean.pathname + clean.search);
+          }
         }
       } catch {}
       sseConnected = true;
@@ -554,27 +561,46 @@
     if (d.zone) return sendAction({ type: 'set_zone', zoneId: d.zone });
     if (d.catch) return sendAction({ type: 'throw_ball', wildId: d.catch, ballId: d.ball });
     if (d.battle) {
-      const wild = state.wildQueue.find((w) => w.id === d.battle);
+      let wild = state.wildQueue.find((w) => w.id === d.battle);
+      if (!wild) {
+        try {
+          const fresh = await apiGet('/api/state');
+          if (fresh?.state) { state = fresh.state; catalog = fresh.catalog || catalog; render(); }
+          wild = state.wildQueue.find((w) => w.id === d.battle);
+        } catch {}
+      }
       const lead = state.party[0];
-      if (lead && (lead.hp ?? lead.maxHp ?? 1) <= 0) {
+      if (!wild) {
+        triggerTicker(isZh() ? '⚠️ 该野生宝可梦已离开草丛，已为你刷新状态' : '⚠️ That wild Pokémon already left — refreshed state');
+        return;
+      }
+      if (!lead || (lead.hp ?? lead.maxHp ?? 1) <= 0) {
         triggerTicker(L('leadFaintedWarn'));
         return;
       }
-      if (wild && lead && animStage && typeof animStage.openTurnBattle === 'function') {
-        animStage.openTurnBattle(wild, lead, {
-          catalog,
-          isZh: isZh(),
-          defaultMode: d.mode || 'ko',
-          getState: () => state,
-          onTurn: (moveId, mode) => sendAction({ type: 'battle_wild', wildId: wild.id, mode, moveId }, { inBattle: true }),
-          onCatch: (wId, ballId) => sendAction({ type: 'throw_ball', wildId: wId, ballId, inBattle: true }, { inBattle: true }),
-          onBerry: (wId) => sendAction({ type: 'feed_berry', wildId: wId }, { inBattle: true }),
-          onSwitch: (uid) => sendAction({ type: 'set_lead', uid }, { inBattle: true }),
-          onMedicine: (uid, itemId, wId) => sendAction({ type: 'use_medicine', uid, itemId, wildId: wId }, { inBattle: true }),
-        });
+      const stage = window.RanchAnim || animStage;
+      if (stage && typeof stage.openTurnBattle === 'function') {
+        try {
+          stage.openTurnBattle(wild, lead, {
+            catalog,
+            isZh: isZh(),
+            defaultMode: d.mode || 'ko',
+            getState: () => state,
+            onTurn: (moveId, mode) => sendAction({ type: 'battle_wild', wildId: wild.id, mode, moveId }, { inBattle: true }),
+            onCatch: (wId, ballId) => sendAction({ type: 'throw_ball', wildId: wId, ballId, inBattle: true }, { inBattle: true }),
+            onBerry: (wId) => sendAction({ type: 'feed_berry', wildId: wId }, { inBattle: true }),
+            onSwitch: (uid) => sendAction({ type: 'set_lead', uid }, { inBattle: true }),
+            onMedicine: (uid, itemId, wId) => sendAction({ type: 'use_medicine', uid, itemId, wildId: wId }, { inBattle: true }),
+          });
+        } catch (err) {
+          console.error('[PokéRanch] openTurnBattle failed:', err);
+          triggerTicker(`⚠️ ${isZh() ? '战斗界面打开异常' : 'Battle UI error'}: ${err?.message || err}`);
+        }
         return;
       }
-      return sendAction({ type: 'battle_wild', wildId: d.battle, mode: d.mode || 'ko' });
+      triggerTicker(isZh() ? '⚠️ 战斗脚本版本已更新，正在为你自动刷新页面…' : '⚠️ Battle UI updated — reloading page…');
+      setTimeout(() => window.location.reload(), 400);
+      return;
     }
     if (d.openTm) { modal = { kind: 'teach_tm', uid: d.openTm, slotIndex: 0 }; render(); return; }
     if (d.tmSlot !== undefined) { if (modal && modal.kind === 'teach_tm') { modal.slotIndex = Number(d.tmSlot); render(); } return; }

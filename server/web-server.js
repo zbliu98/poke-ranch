@@ -133,7 +133,20 @@ function sendJson(res, status, data) {
 function serveStaticFile(res, filePath) {
   if (!fs.existsSync(filePath)) { res.writeHead(404); res.end('Not Found'); return; }
   const ext = path.extname(filePath);
-  res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+  const headers = {
+    'Content-Type': MIME[ext] || 'application/octet-stream',
+    'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+    Pragma: 'no-cache',
+    Expires: '0',
+  };
+  if (ext === '.html') {
+    const html = fs.readFileSync(filePath, 'utf8')
+      .replace(/(href|src)="(\.?\/[^"?]+\.(?:css|js))"/g, `$1="$2?v=${SERVER_BOOT_ID}"`);
+    res.writeHead(200, headers);
+    res.end(html);
+    return;
+  }
+  res.writeHead(200, headers);
   fs.createReadStream(filePath).pipe(res);
 }
 
