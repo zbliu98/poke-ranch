@@ -413,7 +413,7 @@
   ];
 
   const TM_BY_ID = new Map(TM_LIST.map((t) => {
-    const price = t.price || (t.candyCost >= 3 ? 1100 : t.candyCost === 2 ? 750 : 450);
+    const price = t.price || (t.candyCost >= 3 ? 2800 : t.candyCost === 2 ? 1800 : 1200);
     t.price = price;
     return [t.id, t];
   }));

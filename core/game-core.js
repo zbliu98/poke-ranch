@@ -722,7 +722,7 @@ function collectMapPickup(state, pickupId) {
       { kind: 'item', id: 'rare_candy', qty: 1, w: 20 },
       { kind: 'item', id: 'ultra_ball', qty: 2, w: 16 },
       { kind: 'item', id: 'full_restore', qty: 1, w: 12 },
-      { kind: 'coins', min: 220, max: 380, labelZh: '巨大金珠', labelEn: 'Big Nugget', w: 14 },
+      { kind: 'coins', min: 110, max: 190, labelZh: '巨大金珠', labelEn: 'Big Nugget', w: 14 },
       { kind: 'item', id: 'thunder_stone', qty: 1, w: 4 },
       { kind: 'item', id: 'water_stone', qty: 1, w: 4 },
       { kind: 'item', id: 'fire_stone', qty: 1, w: 4 },
@@ -733,7 +733,7 @@ function collectMapPickup(state, pickupId) {
   } else if (pickup.kind === 'hidden_sparkle') {
     table = [
       { kind: 'tm', w: 16 },
-      { kind: 'coins', min: 95, max: 210, labelZh: '闪亮金珠', labelEn: 'Nugget', w: 26 },
+      { kind: 'coins', min: 45, max: 95, labelZh: '闪亮金珠', labelEn: 'Nugget', w: 26 },
       { kind: 'item', id: 'rare_candy', qty: 1, w: 18 },
       { kind: 'item', id: 'ultra_ball', qty: 1, w: 15 },
       { kind: 'item', id: 'revive', qty: 1, w: 11 },
@@ -753,7 +753,7 @@ function collectMapPickup(state, pickupId) {
       { kind: 'item', id: 'ultra_ball', qty: 1, w: 9 },
       { kind: 'item', id: 'revive', qty: 1, w: 6 },
       { kind: 'item', id: 'rare_candy', qty: 1, w: 5 },
-      { kind: 'coins', min: 65, max: 140, labelZh: '失落金币袋', labelEn: 'Coin Pouch', w: 8 },
+      { kind: 'coins', min: 30, max: 65, labelZh: '失落金币袋', labelEn: 'Coin Pouch', w: 8 },
     ];
   }
 
@@ -816,7 +816,7 @@ function descendDungeonFloor(state) {
   dg.seed = ((Math.imul(dg.seed || 104729, 1664525) + 1013904223 + Date.now()) >>> 0) || 2654435761;
 
   const zone = ZONES.find((z) => z.id === state.zoneId) || ZONES[0];
-  const bonusCoins = Math.round(randInt(15, 28) * (zone.coinMult || 1));
+  const bonusCoins = Math.round(randInt(8, 15) * (zone.coinMult || 1));
   state.coins = (state.coins || 0) + bonusCoins;
 
   // Populate the brand-new BSP floor with fresh wild Pokémon (preserve any uncaught Shiny/Legendary!)
@@ -880,7 +880,7 @@ function processPromptTick(state, meta = {}) {
   const zone = ZONES.find((z) => z.id === state.zoneId) || ZONES[0];
   const coinMult = zone.coinMult || 1.0;
 
-  const coinGain = Math.round((25 + Math.min(20, Math.floor(chars / 35)) + (hasCode ? 10 : 0)) * coinMult);
+  const coinGain = Math.round((8 + Math.min(8, Math.floor(chars / 50)) + (hasCode ? 4 : 0)) * coinMult);
   state.coins += coinGain;
 
   // 1. Cozy walk recovery (no passive EXP — battle or catch wild Pokémon to level up!)
@@ -1464,7 +1464,7 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
 
   const zone = ZONES.find((z) => z.id === (wild.zoneId || state.zoneId)) || ZONES[0];
   const baseBattleExp = calcBaseBattleExp(wild, wildSp, zone);
-  const baseCoin = Math.round((16 + wild.level * 1.8) * (zone.coinMult || 1.0));
+  const baseCoin = Math.round((8 + wild.level * 0.9) * (zone.coinMult || 1.0));
   const leadZh = lead.nickname || leadSp.zh;
   const leadEn = lead.nickname || leadSp.en;
 
@@ -1486,7 +1486,7 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
     state.wildQueue.splice(wildIdx, 1);
     state.stats.totalDefeated = (state.stats.totalDefeated || 0) + 1;
     expGain = Math.round(baseBattleExp * 1.5);
-    coinBonus = Math.round(baseCoin * 1.6);
+    coinBonus = Math.round(baseCoin * 1.4);
     state.coins += coinBonus;
     const lvRes = awardPartyExp(state, expGain, 0.45);
     levelUps = lvRes.levelUps;
@@ -1638,7 +1638,7 @@ function throwBall(state, wildId, ballId, inBattle = false) {
       metSource: `wild:${wild.zoneId}`,
     });
     ensurePokemonHp(owned);
-    const bonusCoins = sp.rarity === 'legendary' ? 300 : sp.rarity === 'epic' ? 140 : 60;
+    const bonusCoins = sp.rarity === 'legendary' ? 150 : sp.rarity === 'epic' ? 60 : 25;
     state.coins += bonusCoins;
     const zone = ZONES.find((z) => z.id === (wild.zoneId || state.zoneId)) || ZONES[0];
     const catchExp = Math.round(calcBaseBattleExp(wild, sp, zone) * 0.5);
@@ -2006,9 +2006,9 @@ function releasePokemon(state, targetUid) {
     if (state.daycare.slots[i] === targetUid) state.daycare.slots[i] = null;
   }
   state[found.container].splice(found.index, 1);
-  state.coins += 30;
+  state.coins += 15;
   const sp = SPECIES_BY_ID.get(found.poke.speciesId);
-  pushLog(state, 'system', `🍃 放生了 ${sp.zh}，对方留下了 30 金币作纪念`, `🍃 Released ${sp.en} — it left 30 Coins behind`);
+  pushLog(state, 'system', `🍃 放生了 ${sp.zh}，对方留下了 15 金币作纪念`, `🍃 Released ${sp.en} — it left 15 Coins behind`);
   return { ok: true };
 }
 
