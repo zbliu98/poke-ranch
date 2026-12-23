@@ -95,7 +95,7 @@ function ingestPayload(sc, silent = false) {
   render();
 }
 
-async function callAction(args) {
+async function callAction(args, opts = {}) {
   if (busy) return;
   busy = true;
   try {
@@ -105,7 +105,13 @@ async function callAction(args) {
     if (data.state) state = data.state;
     if (data.catalog) catalog = data.catalog;
 
-    if (!data.ok && (data.error || data.errorEn)) { triggerTicker(`⚠️ ${pickErr(data)}`); return; }
+    if (!data.ok && (data.error || data.errorEn)) { triggerTicker(`⚠️ ${pickErr(data)}`); return data; }
+
+    if (opts.inBattle) {
+      if (data.message || data.messageEn) triggerTicker(pickMsg(data));
+      render();
+      return data;
+    }
 
     if (args.type === 'battle_wild') {
       triggerTicker(pickMsg(data) || logText(state.logs?.[0]));
@@ -475,7 +481,11 @@ appEl.addEventListener('click', (e) => {
         catalog,
         isZh: isZh(),
         defaultMode: d.mode || 'ko',
-        onTurn: (moveId, mode) => callAction({ type: 'battle_wild', wildId: wild.id, mode, moveId }),
+        getState: () => state,
+        onTurn: (moveId, mode) => callAction({ type: 'battle_wild', wildId: wild.id, mode, moveId }, { inBattle: true }),
+        onCatch: (wId, ballId) => callAction({ type: 'throw_ball', wildId: wId, ballId }, { inBattle: true }),
+        onBerry: (wId) => callAction({ type: 'feed_berry', wildId: wId }, { inBattle: true }),
+        onSwitch: (uid) => callAction({ type: 'set_lead', uid }, { inBattle: true }),
       });
       return;
     }

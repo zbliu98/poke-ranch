@@ -73,10 +73,16 @@
     }, 900);
   }
 
-  async function sendAction(payload) {
+  async function sendAction(payload, opts = {}) {
     const data = await apiPost('/api/action', payload);
     if (data.state) state = data.state;
-    if (!data.ok && (data.error || data.errorEn)) { triggerTicker(`⚠️ ${pickErr(data)}`); return; }
+    if (!data.ok && (data.error || data.errorEn)) { triggerTicker(`⚠️ ${pickErr(data)}`); return data; }
+
+    if (opts.inBattle) {
+      if (data.message || data.messageEn) triggerTicker(pickMsg(data));
+      render();
+      return data;
+    }
 
     if (payload.type === 'battle_wild') {
       triggerTicker(pickMsg(data) || logText(state.logs?.[0]));
@@ -142,6 +148,16 @@
     if (screenshotMode) {
       sseConnected = true;
       render();
+      const ob = urlParams.get('openBattle');
+      if (ob && state.wildQueue?.[0] && state.party?.[0] && animStage) {
+        animStage.openTurnBattle(state.wildQueue[0], state.party[0], {
+          catalog, isZh: isZh(), defaultMode: 'ko', getState: () => state,
+        });
+        if (ob === 'fight') {
+          const fBtn = document.querySelector('[data-pk-menu="fight"]');
+          if (fBtn) fBtn.click();
+        }
+      }
       return;
     }
     render();
@@ -492,7 +508,11 @@
           catalog,
           isZh: isZh(),
           defaultMode: d.mode || 'ko',
-          onTurn: (moveId, mode) => sendAction({ type: 'battle_wild', wildId: wild.id, mode, moveId }),
+          getState: () => state,
+          onTurn: (moveId, mode) => sendAction({ type: 'battle_wild', wildId: wild.id, mode, moveId }, { inBattle: true }),
+          onCatch: (wId, ballId) => sendAction({ type: 'throw_ball', wildId: wId, ballId }, { inBattle: true }),
+          onBerry: (wId) => sendAction({ type: 'feed_berry', wildId: wId }, { inBattle: true }),
+          onSwitch: (uid) => sendAction({ type: 'set_lead', uid }, { inBattle: true }),
         });
         return;
       }

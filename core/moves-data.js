@@ -286,7 +286,9 @@
   }
 
   function getMove(moveId) {
-    return MOVES[moveId] || MOVES.tackle;
+    const mv = MOVES[moveId] || MOVES.tackle;
+    const defaultPp = mv.power >= 110 ? 5 : mv.power >= 90 ? 15 : mv.power >= 70 ? 20 : 35;
+    return { ...mv, pp: mv.pp || defaultPp };
   }
 
   const api = {

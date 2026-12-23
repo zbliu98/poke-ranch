@@ -13,6 +13,11 @@
       ? `${SPRITE_ROOT}/other/showdown/shiny/${id}.gif`
       : `${SPRITE_ROOT}/other/showdown/${id}.gif`;
   }
+  function backGifUrl(id, shiny) {
+    return shiny
+      ? `${SPRITE_ROOT}/other/showdown/back/shiny/${id}.gif`
+      : `${SPRITE_ROOT}/other/showdown/back/${id}.gif`;
+  }
 
   const NATURES = [
     { id: 'adamant', zh: '固执', en: 'Adamant', up: 'atk', down: 'spa', short: '+攻 -特攻', shortEn: '+Atk -SpA' },
@@ -218,6 +223,8 @@
       artShiny: artUrl(s.id, true),
       gif: gifUrl(s.id, false),
       gifShiny: gifUrl(s.id, true),
+      backGif: backGifUrl(s.id, false),
+      backGifShiny: backGifUrl(s.id, true),
     };
   });
 

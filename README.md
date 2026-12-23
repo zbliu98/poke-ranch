@@ -38,6 +38,16 @@
         <sub><b>🇨🇳 简体中文界面</b> (1-click <code>EN / 中文</code> toggle)</sub>
       </td>
     </tr>
+    <tr>
+      <td align="center">
+        <img src="./docs/demo-battle-root.png" width="420" alt="Authentic Pokémon Battle Screen (FIGHT/BAG/POKÉMON/RUN)" /><br/>
+        <sub><b>⚔️ Classic Battle Console</b> (Back Sprites · FIGHT / BAG / POKÉMON / RUN)</sub>
+      </td>
+      <td align="center">
+        <img src="./docs/demo-battle-fight.png" width="420" alt="4-Move Battle Selector with PP & Effectiveness" /><br/>
+        <sub><b>🔥 4-Move Turn-Based Combat</b> (Speed Order · Priority · PP · Type Matchup)</sub>
+      </td>
+    </tr>
   </table>
   <sub><i>Catch wild ✨ Shinies & 👑 Legendaries, level up your 6-Pokémon party, evolve starters & pseudo-legendaries, and hatch 5V/Shiny eggs while your AI coding agent runs builds and tests.</i></sub>
 </div>

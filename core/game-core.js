@@ -770,15 +770,17 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
   const leadStats = calcBattleStats(lead);
   const wildStats = ensureWildBattleState(wild);
 
-  // Resume or initialize active battle HP for this lead
+  // Resume or initialize active battle HP & PP for this lead
   if (!wild.activeBattle || wild.activeBattle.leadUid !== lead.uid || wild.activeBattle.leadHp <= 0) {
     wild.activeBattle = {
       leadUid: lead.uid,
       leadHp: leadStats.maxHp,
       leadMaxHp: leadStats.maxHp,
       turn: 0,
+      pp: {},
     };
   }
+  if (!wild.activeBattle.pp) wild.activeBattle.pp = {};
   wild.activeBattle.leadMaxHp = leadStats.maxHp;
   wild.activeBattle.leadHp = Math.min(wild.activeBattle.leadHp, leadStats.maxHp);
   wild.activeBattle.turn += 1;
@@ -794,6 +796,15 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
     chosenMoveId = best ? best.move.id : leadMoves[0];
   }
   const playerMove = getMove(chosenMoveId);
+  const curPp = wild.activeBattle.pp[playerMove.id] ?? playerMove.pp;
+  if (curPp <= 0) {
+    return {
+      ok: false,
+      error: `${playerMove.zh} 的 PP 已用完，请选择其他招式！`,
+      errorEn: `${playerMove.en} has no PP left — pick another move!`,
+    };
+  }
+  wild.activeBattle.pp[playerMove.id] = curPp - 1;
   const holdBack = Boolean(playerMove.falseSwipe || mode === 'weaken');
   const wildMove = pickWildMove(wild, wildStats, lead, leadStats);
 
@@ -1369,12 +1380,18 @@ function enrichStateForClient(state) {
       const moveMatchups = lead
         ? leadMoves.map((mid) => {
             const ev = evaluateMoveScore(lead, w, mid);
+            const ppMap = (w.activeBattle && w.activeBattle.leadUid === lead.uid && w.activeBattle.pp) || {};
+            const maxPp = ev.move.pp || 15;
+            const curPp = ppMap[mid] !== undefined ? ppMap[mid] : maxPp;
             return {
               id: ev.move.id,
               zh: ev.move.zh,
               en: ev.move.en,
               type: ev.move.type,
+              cat: ev.move.cat || 'phys',
               power: ev.move.power,
+              pp: curPp,
+              maxPp,
               priority: ev.priority,
               icon: ev.move.icon,
               color: ev.move.color,
@@ -1391,6 +1408,7 @@ function enrichStateForClient(state) {
       return {
         ...w,
         species: sp,
+        inPokedex: Boolean(state.pokedex[w.speciesId]?.caught > 0),
         natureZh: nat.zh,
         natureEn: nat.en,
         perfectIvs: countPerfectIvs(w.ivs),
