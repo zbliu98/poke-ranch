@@ -195,7 +195,7 @@ const server = http.createServer(async (req, res) => {
         case 'feed_berry': result = core.feedBerry(state, body.wildId); break;
         case 'flee_wild': result = core.fleeWild(state, body.wildId); break;
         case 'collect_pickup': result = core.collectMapPickup(state, body.pickupId); break;
-        case 'descend_dungeon': result = core.descendDungeonFloor(state, Number(body.floor) || 2); break;
+        case 'descend_dungeon': result = core.descendDungeonFloor(state); break;
         case 'battle_wild': result = core.battleWild(state, body.wildId, body.mode || 'weaken', body.moveId || null); break;
         case 'hatch_egg': result = core.hatchEgg(state, body.eggId); break;
         case 'evolve': result = core.evolvePokemon(state, body.uid, body.targetSpeciesId); break;

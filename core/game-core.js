@@ -121,6 +121,12 @@ function createInitialSave(starterId = 4) {
     box: [],
     wildQueue: [],
     mapPickups: [],
+    dungeon: {
+      floor: 1,
+      maxFloor: 1,
+      seed: 104729,
+      floorCredits: 1,
+    },
     eggs: [],
     daycare: {
       slots: [null, null], // [uidA, uidB]
@@ -444,6 +450,14 @@ function loadSave(customPath = SAVE_PATH) {
         for (const p of raw.party) { ensurePokemonMoves(p); ensurePokemonHp(p); }
         if (Array.isArray(raw.box)) for (const p of raw.box) { ensurePokemonMoves(p); ensurePokemonHp(p); }
         if (!Array.isArray(raw.mapPickups)) raw.mapPickups = [];
+        if (!raw.dungeon || typeof raw.dungeon !== 'object') {
+          raw.dungeon = { floor: 1, maxFloor: 1, seed: 104729, floorCredits: 1 };
+        } else {
+          raw.dungeon.floor = Math.max(1, Number(raw.dungeon.floor) || 1);
+          raw.dungeon.maxFloor = Math.max(raw.dungeon.floor, Number(raw.dungeon.maxFloor) || 1);
+          raw.dungeon.seed = (Number(raw.dungeon.seed) >>> 0) || 104729;
+          raw.dungeon.floorCredits = Math.max(0, Math.min(10, Number(raw.dungeon.floorCredits ?? 1)));
+        }
         return raw;
       }
     }
@@ -759,19 +773,70 @@ function collectMapPickup(state, pickupId) {
   return { ok: true, pickup, reward, message: msg, messageEn: msgEn };
 }
 
-function descendDungeonFloor(state, floor = 2) {
-  const zone = ZONES.find((z) => z.id === state.zoneId) || ZONES[0];
-  const bonusCoins = Math.round(randInt(14, 26) * (zone.coinMult || 1));
-  state.coins = (state.coins || 0) + bonusCoins;
-  let spawnedPickup = null;
-  if (!Array.isArray(state.mapPickups)) state.mapPickups = [];
-  if (state.mapPickups.length < 4 && Math.random() < 0.55) {
-    spawnedPickup = spawnMapPickup(state);
+function ensureDungeonState(state) {
+  if (!state.dungeon || typeof state.dungeon !== 'object') {
+    state.dungeon = { floor: 1, maxFloor: 1, seed: 104729, floorCredits: 1 };
   }
-  const msg = `🪜 深入不可思议迷宫 B${floor}F！探索奖励 +🪙${bonusCoins}${spawnedPickup ? ' · 发现新道具点！' : ''}`;
-  const msgEn = `🪜 Descended to Mystery Dungeon B${floor}F! +🪙${bonusCoins}${spawnedPickup ? ' · New treasure spotted!' : ''}`;
+  return state.dungeon;
+}
+
+function descendDungeonFloor(state) {
+  const dg = ensureDungeonState(state);
+  if ((dg.floorCredits || 0) < 1) {
+    return {
+      ok: false,
+      needPrompt: true,
+      floor: dg.floor,
+      floorCredits: 0,
+      error: `🔒 需要再发起 1 次提问，才能解锁探索下一层迷宫 B${dg.floor + 1}F！`,
+      errorEn: `🔒 Send 1 more prompt to unlock exploring Dungeon Floor B${dg.floor + 1}F!`,
+    };
+  }
+
+  dg.floorCredits = Math.max(0, dg.floorCredits - 1);
+  dg.floor = (dg.floor || 1) + 1;
+  dg.maxFloor = Math.max(dg.maxFloor || 1, dg.floor);
+  dg.seed = ((Math.imul(dg.seed || 104729, 1664525) + 1013904223 + Date.now()) >>> 0) || 2654435761;
+
+  const zone = ZONES.find((z) => z.id === state.zoneId) || ZONES[0];
+  const bonusCoins = Math.round(randInt(15, 28) * (zone.coinMult || 1));
+  state.coins = (state.coins || 0) + bonusCoins;
+
+  // Populate the brand-new BSP floor with fresh wild Pokémon (preserve any uncaught Shiny/Legendary!)
+  const preservedWilds = (state.wildQueue || []).filter((w) => {
+    const sp = SPECIES_BY_ID.get(w.speciesId);
+    return w.shiny || sp?.rarity === 'legendary';
+  });
+  state.wildQueue = preservedWilds.slice(0, 2);
+  const targetWilds = Math.random() < 0.6 ? 2 : 1;
+  const spawnedWilds = [];
+  while (state.wildQueue.length < targetWilds) {
+    spawnedWilds.push(spawnWildEncounter(state));
+  }
+
+  // Populate the brand-new BSP floor with 1–2 fresh maze item pickups!
+  const preservedGold = (state.mapPickups || []).filter((p) => p.kind === 'gold_ball').slice(0, 1);
+  state.mapPickups = preservedGold;
+  const targetPickups = Math.random() < 0.62 ? 2 : 1;
+  const spawnedPickups = [];
+  while (state.mapPickups.length < targetPickups) {
+    spawnedPickups.push(spawnMapPickup(state));
+  }
+
+  const msg = `🪜 踏入 BSP 迷宫 B${dg.floor}F！刷新 ${state.wildQueue.length} 只野生宝可梦 · ${state.mapPickups.length} 个地图道具（探索奖励 +🪙${bonusCoins}）`;
+  const msgEn = `🪜 Entered BSP Dungeon B${dg.floor}F! ${state.wildQueue.length} wild Pokémon & ${state.mapPickups.length} floor treasures (+🪙${bonusCoins})`;
   pushLog(state, 'explore', msg, msgEn);
-  return { ok: true, floor, bonusCoins, spawnedPickup, message: msg, messageEn: msgEn };
+  return {
+    ok: true,
+    floor: dg.floor,
+    seed: dg.seed,
+    floorCredits: dg.floorCredits,
+    bonusCoins,
+    spawnedWilds,
+    spawnedPickups,
+    message: msg,
+    messageEn: msgEn,
+  };
 }
 
 // === MAIN TRIGGER: Fires on every Codex / Gemini user prompt ===
@@ -845,44 +910,49 @@ function processPromptTick(state, meta = {}) {
     }
   }
 
-  // 3. Wild Encounter (65% base, guaranteed if 2 prompts with empty grass)
+  // 3. Every Prompt unlocks +1 New BSP Dungeon Floor to explore (capped at 10 banked)!
+  const dg = ensureDungeonState(state);
+  dg.floorCredits = Math.min(10, (dg.floorCredits || 0) + 1);
+
+  // Also ensure the current floor has a wild encounter / item pickup if it was already cleared!
   let wild = null;
   state.stats.promptsSinceWild = (state.stats.promptsSinceWild || 0) + 1;
-  const shouldSpawn = Math.random() < 0.65 || (state.wildQueue.length === 0 && state.stats.promptsSinceWild >= 2);
+  const shouldSpawn = state.wildQueue.length === 0 || (state.wildQueue.length < 2 && Math.random() < 0.55);
   if (shouldSpawn) {
     wild = spawnWildEncounter(state);
     state.stats.promptsSinceWild = 0;
   }
 
-  // 4. Maze Collectible Spawn (52% chance per prompt, guaranteed after 2 prompts if map has 0 pickups!)
+  // 4. Maze Collectible Spawn (guaranteed if floor has 0 pickups, or 55% chance up to 3 on current floor)
   if (!Array.isArray(state.mapPickups)) state.mapPickups = [];
   state.stats.promptsSincePickup = (state.stats.promptsSincePickup || 0) + 1;
   let spawnedPickup = null;
-  const shouldSpawnPickup = Math.random() < 0.52 || (state.mapPickups.length === 0 && state.stats.promptsSincePickup >= 2);
+  const shouldSpawnPickup = state.mapPickups.length === 0 || (state.mapPickups.length < 3 && Math.random() < 0.55);
   if (shouldSpawnPickup) {
     spawnedPickup = spawnMapPickup(state);
     state.stats.promptsSincePickup = 0;
   }
 
-  // 4b. Lucky Direct Pocket Drop (18% chance)
+  // 4b. Lucky Direct Pocket Drop (15% chance)
   let drop = null;
-  if (Math.random() < 0.18) {
+  if (Math.random() < 0.15) {
     drop = rollItemDrop(state);
   }
 
   // Build concise summary line
   const parts = [];
   const srcLabel = source === 'codex' ? 'Codex' : source === 'gemini' || source === 'gemini-cli' ? 'Gemini' : '散步';
+  parts.push(`🪜 解锁新层 B${dg.floor + 1}F (余 ${dg.floorCredits} 层)`);
   if (wild) {
     const wsp = SPECIES_BY_ID.get(wild.speciesId);
     const isLeg = wsp?.rarity === 'legendary';
-    parts.push(wild.shiny ? '✨ 草丛闪耀着异色光芒！' : isLeg ? '🔮 草丛传来神秘波动！' : '🌿 草丛沙沙作响！');
+    parts.push(wild.shiny ? '✨ 异色草丛！' : isLeg ? '🔮 神秘草丛！' : '🌿 草丛沙沙作响');
   }
   if (spawnedPickup) {
     parts.push(
-      spawnedPickup.kind === 'gold_ball' ? '💛 地图刷出稀有金色道具球！'
-        : spawnedPickup.kind === 'hidden_sparkle' ? '✨ 地图角落闪现隐藏宝物！'
-          : '🔴 地图刷新了道具球！'
+      spawnedPickup.kind === 'gold_ball' ? '💛 金色道具球'
+        : spawnedPickup.kind === 'hidden_sparkle' ? '✨ 隐藏宝物'
+          : '🔴 道具球'
     );
   }
   parts.push(`+🪙${coinGain}`);
@@ -902,16 +972,17 @@ function processPromptTick(state, meta = {}) {
   const summaryText = `[${srcLabel} #${state.stats.totalPrompts}] ${parts.join(' · ')}`;
   const enParts = [];
   const srcEn = source === 'codex' ? 'Codex' : source === 'claude' ? 'Claude' : source === 'gemini' || source === 'gemini-cli' ? 'Gemini' : 'Walk';
+  enParts.push(`🪜 Unlocked Floor B${dg.floor + 1}F (${dg.floorCredits} left)`);
   if (wild) {
     const wsp = SPECIES_BY_ID.get(wild.speciesId);
     const isLeg = wsp?.rarity === 'legendary';
-    enParts.push(wild.shiny ? '✨ Sparkling tall grass!' : isLeg ? '🔮 Mystical rustling grass!' : '🌿 The tall grass rustled!');
+    enParts.push(wild.shiny ? '✨ Shiny grass!' : isLeg ? '🔮 Mystical grass!' : '🌿 Wild grass stirred');
   }
   if (spawnedPickup) {
     enParts.push(
-      spawnedPickup.kind === 'gold_ball' ? '💛 Rare Golden Item Ball appeared!'
-        : spawnedPickup.kind === 'hidden_sparkle' ? '✨ Hidden treasure glinting on map!'
-          : '🔴 An Item Ball appeared on the map!'
+      spawnedPickup.kind === 'gold_ball' ? '💛 Golden Ball'
+        : spawnedPickup.kind === 'hidden_sparkle' ? '✨ Hidden Glint'
+          : '🔴 Item Ball'
     );
   }
   enParts.push(`+🪙${coinGain}`);
@@ -1808,6 +1879,7 @@ function enrichStateForClient(state) {
   return {
     ...state,
     mapPickups: Array.isArray(state.mapPickups) ? state.mapPickups : [],
+    dungeon: ensureDungeonState(state),
     party: state.party.map(enrichPoke),
     box: state.box.map(enrichPoke),
     wildQueue: state.wildQueue.map((w) => {

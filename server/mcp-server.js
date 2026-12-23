@@ -90,7 +90,7 @@ function runAction(args = {}) {
       result = core.collectMapPickup(state, args.pickupId);
       break;
     case 'descend_dungeon':
-      result = core.descendDungeonFloor(state, Number(args.floor) || 2);
+      result = core.descendDungeonFloor(state);
       break;
     case 'battle_wild':
       result = core.battleWild(state, args.wildId, args.mode || 'weaken', args.moveId || null);

@@ -419,30 +419,39 @@ function rpc(method, params = {}) {
     }
     assert(maxLift > 12, `jump_joy clip must lift sprite clearly off the ground, got ${maxLift}`);
 
-    // 9. Test Classic Procedural Dungeon Generation Framework (BSP, Cellular Automata, Braided Maze, Drunkard's Walk) & Maze Pickups
+    // 9. Test Pure BSP Room Mystery Dungeon Generator + 1-Prompt-Per-New-Floor Progression & Maze Pickups
     const dungeonGen = require('./core/dungeon-gen.js');
-    for (const algo of ['bsp', 'cellular', 'maze', 'drunkard']) {
-      const dg = dungeonGen.generateDungeon({ algo, seed: 4242, cols: 32, rows: 18, zoneId: 'cerulean_cave' });
+    for (const seed of [104729, 4242, 99991]) {
+      const dg = dungeonGen.generateBspDungeon({ seed, cols: 32, rows: 18, zoneId: 'cerulean_cave', floor: 1 });
       assert.strictEqual(dg.grid.length, 18);
       assert.strictEqual(dg.grid[0].length, 32);
-      assert(dg.reachableGrass.length >= 18, `Dungeon ${algo} must have >= 18 reachable tall grass tiles, got ${dg.reachableGrass.length}`);
-      assert(dg.pickupSpots.length >= 4, `Dungeon ${algo} must provide >= 4 treasure pickup spots`);
+      assert(dg.rooms.length >= 4, `BSP dungeon must carve >= 4 rooms, got ${dg.rooms.length}`);
+      assert(dg.reachableGrass.length >= 10, `BSP dungeon must have >= 10 reachable tall grass tiles, got ${dg.reachableGrass.length}`);
+      assert(dg.pickupSpots.length >= 4, `BSP dungeon must provide >= 4 room treasure spots`);
       const isWalkDg = (x, y) => [0, 1, 2, 5].includes(dg.grid[y]?.[x]);
       const toStairs = overworld.findPathAStar(isWalkDg, 32, 18, dg.spawn.x, dg.spawn.y, dg.stairs.x, dg.stairs.y, false);
-      assert(toStairs.length > 0, `Dungeon ${algo} stairs must be strictly reachable via A* from spawn`);
+      assert(toStairs.length > 0, `BSP dungeon stairs must be strictly reachable via A* from spawn`);
     }
 
-    // Test probabilistic maze pickup spawning & collection + dungeon floor descent
+    // Test 1-prompt-unlocks-1-floor loop (credits gated, new floor populates wild Pokémon + item pickups!)
     const pkState = core.createInitialSave(4);
-    const spawned = core.spawnMapPickup(pkState, 'gold_ball');
-    assert.strictEqual(pkState.mapPickups.length, 1);
-    const colRes = core.collectMapPickup(pkState, spawned.id);
-    assert.strictEqual(colRes.ok, true, 'Collecting a spawned maze pickup must succeed');
-    assert.strictEqual(pkState.mapPickups.length, 0, 'Collected pickup must be removed from map');
-    const coinsBefore = pkState.coins;
-    const descRes = core.descendDungeonFloor(pkState, 2);
-    assert.strictEqual(descRes.ok, true);
-    assert(pkState.coins > coinsBefore, 'Descending dungeon floor must award exploration coins');
+    pkState.dungeon.floorCredits = 0;
+    const lockedRes = core.descendDungeonFloor(pkState);
+    assert.strictEqual(lockedRes.ok, false, 'Descending with 0 floor credits must be blocked until a prompt is sent');
+    assert.strictEqual(lockedRes.needPrompt, true);
+
+    core.processPromptTick(pkState, { source: 'gemini', chars: 36, hasCode: true });
+    assert.strictEqual(pkState.dungeon.floorCredits, 1, 'Each prompt must grant +1 floor exploration credit');
+
+    const descRes = core.descendDungeonFloor(pkState);
+    assert.strictEqual(descRes.ok, true, 'Descending with 1 floor credit must succeed');
+    assert.strictEqual(pkState.dungeon.floor, 2);
+    assert.strictEqual(pkState.dungeon.floorCredits, 0);
+    assert(pkState.wildQueue.length >= 1, 'New BSP floor must populate wild Pokémon');
+    assert(pkState.mapPickups.length >= 1, 'New BSP floor must populate maze item pickups');
+
+    const colRes = core.collectMapPickup(pkState, pkState.mapPickups[0].id);
+    assert.strictEqual(colRes.ok, true, 'Collecting a floor pickup must succeed');
 
     console.log('ALL POKE-RANCH PLUGIN & MCP APP TESTS PASSED!');
   } finally {

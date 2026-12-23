@@ -312,7 +312,7 @@
     },
   };
 
-  function renderDungeonTilemap(ctx, mapData, cw, ch, tSec, explored, px, py) {
+  function renderDungeonTilemap(ctx, mapData, cw, ch, tSec, explored, px, py, stairsUnlocked = true) {
     const pal = DUNGEON_PALETTES[mapData.zoneId] || DUNGEON_PALETTES.viridian_forest;
     const cols = mapData.cols;
     const rows = mapData.rows;
@@ -343,7 +343,6 @@
             ctx.fillStyle = 'rgba(255,255,255,0.04)';
             ctx.fillRect(rx + 2, ry + 2, ts - 4, ts - 4);
           }
-          // Subtle stone brick seams
           if ((x * 7 + y * 13) % 5 === 0) {
             ctx.fillStyle = 'rgba(0,0,0,0.16)';
             ctx.fillRect(rx + 3, ry + 4, ts * 0.4, 2);
@@ -351,7 +350,7 @@
           continue;
         }
 
-        // Floor / Path / Tall Grass / Stairs
+        // Floor / Stone Corridor / Tall Grass / Stairs
         if (t === 0) {
           ctx.fillStyle = pal.path;
           ctx.fillRect(rx, ry, rw, rh);
@@ -387,19 +386,50 @@
           ctx.fillRect(rx + ts * 0.70 + sway, ry + ts * 0.22, 2, 3);
         }
 
-        // Glowing Floor Exit Stairs (Mystery Dungeon B1F -> B2F!)
+        // Floor Exit Stairs (Golden glowing when unlocked by a prompt; iron-grated when locked!)
         if (t === 5) {
           const pulse = 0.65 + 0.35 * Math.sin(tSec * 5);
           ctx.fillStyle = '#0f172a';
           ctx.fillRect(rx + 1, ry + 1, ts - 2, ts - 2);
           for (let s = 0; s < 4; s++) {
-            ctx.fillStyle = s % 2 === 0 ? '#94a3b8' : '#cbd5e1';
+            ctx.fillStyle = stairsUnlocked ? (s % 2 === 0 ? '#cbd5e1' : '#f8fafc') : (s % 2 === 0 ? '#475569' : '#64748b');
             ctx.fillRect(rx + 2 + s * 1.5, ry + 2 + s * (ts * 0.21), ts - 4 - s * 3, Math.max(2, ts * 0.16));
           }
-          ctx.strokeStyle = `rgba(254, 240, 138, ${pulse.toFixed(2)})`;
+          if (stairsUnlocked) {
+            const sx = rx + ts * 0.5;
+            const sy = ry + ts * 0.5;
+            const halo = ctx.createRadialGradient(sx, sy, 2, sx, sy, ts * 1.15);
+            halo.addColorStop(0, `rgba(254, 240, 138, ${(0.34 * pulse).toFixed(2)})`);
+            halo.addColorStop(1, 'rgba(254, 240, 138, 0)');
+            ctx.fillStyle = halo;
+            ctx.beginPath();
+            ctx.arc(sx, sy, ts * 1.15, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.strokeStyle = stairsUnlocked ? `rgba(254, 240, 138, ${pulse.toFixed(2)})` : 'rgba(148, 163, 184, 0.5)';
           ctx.lineWidth = 2;
           ctx.strokeRect(rx + 1, ry + 1, ts - 2, ts - 2);
         }
+      }
+    }
+
+    // Wall-mounted flickering room torches / glowing crystals for rich BSP room ambiance!
+    if (Array.isArray(mapData.props)) {
+      for (const pr of mapData.props) {
+        const fx = (pr.x + 0.5) * ts;
+        const fy = (pr.y + 0.62) * ts;
+        const flick = 0.72 + 0.28 * Math.sin(tSec * 9 + pr.x * 3.1 + pr.y);
+        const g = ctx.createRadialGradient(fx, fy, 1, fx, fy, ts * 1.1);
+        g.addColorStop(0, `${pal.accent}55`);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(fx, fy, ts * 1.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = pal.accent;
+        ctx.globalAlpha = flick;
+        ctx.fillRect(Math.round(fx - 2), Math.round(fy - 3), 4, 5);
+        ctx.globalAlpha = 1;
       }
     }
 
@@ -731,15 +761,15 @@
     zoneId,
     wildQueue,
     mapPickups = [],
-    mode = 'route',
-    dungeonAlgo = 'auto',
     dungeonFloor = 1,
-    dungeonSeed = 101,
-    assetBase = '/assets',
+    dungeonSeed = 104729,
+    floorCredits = 0,
+    isZh = true,
     sfx,
     onEncounter,
     onCollectPickup,
     onDescendStairs,
+    onLockedStairs,
     onStepGrass,
   }) {
     if (!canvas) return () => {};
@@ -749,24 +779,20 @@
     const DG = (typeof global !== 'undefined' && global.RanchDungeonGen)
       || (typeof require === 'function' ? (() => { try { return require('./dungeon-gen.js'); } catch { return null; } })() : null);
 
-    const mapKey = mode === 'dungeon'
-      ? `dungeon:${zoneId}:${dungeonAlgo}:${dungeonFloor}:${dungeonSeed}`
-      : `route:${zoneId}`;
+    const mapKey = `bsp:${zoneId}:${dungeonFloor}:${dungeonSeed}`;
 
     let mapData;
-    if (mode === 'dungeon' && DG) {
+    if (DG) {
       if (ow.mapKey === mapKey && ow.dungeonData) {
         mapData = ow.dungeonData;
       } else {
-        const dg = DG.generateDungeon({ algo: dungeonAlgo, seed: dungeonSeed, cols: MAP_COLS, rows: MAP_ROWS, zoneId });
+        const dg = DG.generateBspDungeon({ seed: dungeonSeed, cols: MAP_COLS, rows: MAP_ROWS, zoneId, floor: dungeonFloor });
         mapData = { ...dg, theme: ZONE_THEMES[zoneId] || ZONE_THEMES.viridian_forest, mode: 'dungeon' };
         ow.dungeonData = mapData;
       }
     } else {
       mapData = generateZoneMap(zoneId);
     }
-
-    const bgAsset = mode === 'route' ? loadMapImage(zoneId, assetBase) : null;
 
     const isWalkable = (x, y) => {
       const t = mapData.grid[y]?.[x];
@@ -775,15 +801,15 @@
     const tileCost = (x, y, gx, gy) => {
       if (x === gx && y === gy) return 0.9;
       const t = mapData.grid[y]?.[x];
-      if (t === 0) return 0.85; // Prefer real dirt/stone trails, stairs & bridges!
-      if (t === 2) return 1.12; // Slightly prefer open trails over wading through tall grass
+      if (t === 0) return 0.85; // Prefer stone corridors between BSP rooms!
+      if (t === 2) return 1.12;
       return 1.0;
     };
 
     if (ow.mapKey !== mapKey || !isWalkable(ow.tx, ow.ty)) {
       ow.mapKey = mapKey;
       ow.zoneId = zoneId;
-      ow.mode = mode;
+      ow.mode = 'dungeon';
       ow.tx = mapData.spawn.x;
       ow.ty = mapData.spawn.y;
       ow.px = ow.tx;
@@ -797,7 +823,7 @@
       ow.explored = new Set();
       ow.busyEncounter = false;
       ow.alertSpot = null;
-      if (mode === 'dungeon') revealAround(ow.tx, ow.ty, mapData.cols, mapData.rows, 5);
+      revealAround(ow.tx, ow.ty, mapData.cols, mapData.rows, 5);
     }
     ow.busyEncounter = false;
     ow.alertSpot = null;
@@ -859,8 +885,14 @@
     }
 
     function checkStairsAt(tx, ty) {
-      if (mode === 'dungeon' && mapData.stairs && mapData.stairs.x === tx && mapData.stairs.y === ty) {
+      if (mapData.stairs && mapData.stairs.x === tx && mapData.stairs.y === ty) {
         ow.path = [];
+        if (floorCredits < 1) {
+          if (sfx?.back) sfx.back();
+          pushFloater(tx, ty, isZh ? '🔒 提问 +1 解锁下层!' : '🔒 Send 1 prompt to unlock!', '#fca5a5');
+          if (onLockedStairs) onLockedStairs();
+          return true;
+        }
         ow.busyEncounter = true;
         if (sfx?.victory) sfx.victory();
         spawnPickupBurst(tx, ty, '#38bdf8');
@@ -868,7 +900,7 @@
         setTimeout(() => {
           ow.busyEncounter = false;
           if (onDescendStairs) onDescendStairs(dungeonFloor + 1);
-        }, 380);
+        }, 360);
         return true;
       }
       return false;
@@ -1003,7 +1035,7 @@
           ow.px = ow.tx;
           ow.py = ow.ty;
           ow.moving = false;
-          if (mode === 'dungeon') revealAround(ow.tx, ow.ty, mapData.cols, mapData.rows, 5);
+          revealAround(ow.tx, ow.ty, mapData.cols, mapData.rows, 5);
           const hitSpecial = checkPickupAt(ow.tx, ow.ty) || checkStairsAt(ow.tx, ow.ty) || checkWildAt(ow.tx, ow.ty);
           if (!hitSpecial && ow.path.length > 0) {
             const nxt = ow.path.shift();
@@ -1041,29 +1073,8 @@
       const th = mapData.theme;
       const tSec = now * 0.001;
 
-      // 1. Render either 16-bit Pixel-Art Route Map OR Auto-Tiled Mystery Dungeon!
-      if (mode === 'dungeon') {
-        renderDungeonTilemap(ctx, mapData, cw, ch, tSec, ow.explored, ow.px, ow.py);
-      } else {
-        if (bgAsset && bgAsset.ready && bgAsset.img) {
-          ctx.imageSmoothingEnabled = false;
-          ctx.drawImage(bgAsset.img, 0, 0, cw, ch);
-        } else {
-          ctx.fillStyle = th.fallbackBg;
-          ctx.fillRect(0, 0, cw, ch);
-        }
-        // Subtle animated sunlight / water glints over lower-right pond
-        const pg = th.pondGlint || { x: 22.8, y: 13.4 };
-        ctx.save();
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
-        for (let i = 0; i < 3; i++) {
-          const wx = (pg.x + i * 1.4 + Math.sin(tSec * 2 + i) * 0.25) * ts;
-          const wy = (pg.y + (i % 2) * 0.9) * ts;
-          ctx.globalAlpha = 0.25 + Math.abs(Math.sin(tSec * 3 + i * 1.7)) * 0.5;
-          ctx.fillRect(wx, wy, 5, 2);
-        }
-        ctx.restore();
-      }
+      // 1. Render 16-bit Auto-Tiled BSP Room Mystery Dungeon!
+      renderDungeonTilemap(ctx, mapData, cw, ch, tSec, ow.explored, ow.px, ow.py, floorCredits > 0);
 
       // 3. Blocked-terrain bump feedback ping (no visible A* trail line on map!)
       if (ow.blockedPing) {
