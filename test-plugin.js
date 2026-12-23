@@ -167,6 +167,18 @@ function rpc(method, params = {}) {
     assert.strictEqual(buySc?.ok, true, 'buy_item poke_ball should succeed');
     assert(buySc?.message?.includes('购买') && buySc?.messageEn?.includes('Bought'), 'buy_item must return both Chinese and English messages');
 
+    // Verify ranch_action MCP schema declares pickupId and collect_pickup works end-to-end over MCP RPC!
+    const ranchActionTool = tools.result.tools.find((t) => t.name === 'ranch_action');
+    assert(ranchActionTool?.inputSchema?.properties?.pickupId, 'ranch_action MCP inputSchema MUST declare pickupId');
+    await rpc('tools/call', { name: 'ranch_action', arguments: { type: 'simulate_prompt' } });
+    const descRpc = await rpc('tools/call', { name: 'ranch_action', arguments: { type: 'descend_dungeon' } });
+    assert.strictEqual(descRpc.result?.structuredContent?.ok, true, 'descend_dungeon over MCP RPC must succeed');
+    const firstPickup = descRpc.result?.structuredContent?.state?.mapPickups?.[0];
+    assert(firstPickup?.id, 'descend_dungeon must spawn at least 1 floor pickup');
+    const collectRpc = await rpc('tools/call', { name: 'ranch_action', arguments: { type: 'collect_pickup', pickupId: firstPickup.id } });
+    assert.strictEqual(collectRpc.result?.structuredContent?.ok, true, 'collect_pickup over MCP RPC must succeed with pickupId');
+    assert(collectRpc.result?.structuredContent?.reward, 'collect_pickup must return reward object');
+
     const langEn = await rpc('tools/call', { name: 'ranch_action', arguments: { type: 'set_lang', lang: 'en' } });
     assert.strictEqual(langEn.result?.structuredContent?.state?.lang, 'en', 'set_lang en must persist');
     const openEn = await rpc('tools/call', { name: 'open_ranch', arguments: {} });

@@ -877,9 +877,18 @@
           spawnPickupBurst(tx, ty, pk.kind === 'gold_ball' ? '#fbbf24' : pk.kind === 'hidden_sparkle' ? '#38bdf8' : '#f87171');
           if (onCollectPickup) {
             Promise.resolve(onCollectPickup(pk)).then((res) => {
+              if (res && res.ok === false) {
+                // Roll back so the player can retry immediately instead of a dead stuck ball!
+                ow.collectingIds.delete(pk.id);
+                ow.pickupSpots.set(pk.id, pos);
+                return;
+              }
               const label = res?.popText || (pk.kind === 'gold_ball' ? '💛 稀有宝物!' : '🎁 道具入手!');
               pushFloater(tx, ty, label, pk.kind === 'gold_ball' ? '#fde047' : '#ffffff');
-            }).catch(() => {});
+            }).catch(() => {
+              ow.collectingIds.delete(pk.id);
+              ow.pickupSpots.set(pk.id, pos);
+            });
           }
           return true;
         }

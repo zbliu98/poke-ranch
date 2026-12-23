@@ -167,6 +167,7 @@
       triggerTicker(pickMsg(data));
     }
     render();
+    return data;
   }
 
   async function init() {
@@ -744,7 +745,7 @@
           onEncounter: (wild) => launchEncounterBattle(wild, true),
           onCollectPickup: async (pk) => {
             const res = await sendAction({ type: 'collect_pickup', pickupId: pk.id });
-            return { popText: res?.reward ? (isZh() ? res.reward.popZh : res.reward.popEn) : '' };
+            return { ok: Boolean(res?.ok), popText: res?.reward ? (isZh() ? res.reward.popZh : res.reward.popEn) : '' };
           },
           onDescendStairs: async () => {
             await sendAction({ type: 'descend_dungeon' });

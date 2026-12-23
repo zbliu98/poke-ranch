@@ -210,6 +210,7 @@ const TOOLS = [
       properties: {
         type: { type: 'string' },
         wildId: { type: 'string' },
+        pickupId: { type: 'string' },
         ballId: { type: 'string' },
         eggId: { type: 'string' },
         uid: { type: 'string' },

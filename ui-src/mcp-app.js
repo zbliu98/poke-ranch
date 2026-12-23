@@ -159,8 +159,10 @@ async function callAction(args, opts = {}) {
       triggerTicker(pickMsg(data));
     }
     render();
+    return data;
   } catch (err) {
     triggerTicker(`⚠️ ${err?.message || err}`);
+    return { ok: false, error: err?.message || String(err) };
   } finally {
     busy = false;
   }
@@ -660,7 +662,7 @@ function render() {
       onEncounter: (wild) => launchEncounterBattle(wild, true),
       onCollectPickup: async (pk) => {
         const res = await callAction({ type: 'collect_pickup', pickupId: pk.id });
-        return { popText: res?.reward ? (isZh() ? res.reward.popZh : res.reward.popEn) : '' };
+        return { ok: Boolean(res?.ok), popText: res?.reward ? (isZh() ? res.reward.popZh : res.reward.popEn) : '' };
       },
       onDescendStairs: async () => {
         await callAction({ type: 'descend_dungeon' });
@@ -811,9 +813,9 @@ appEl.addEventListener('click', (e) => {
 
 appEl.addEventListener('change', (e) => {
   const sel = e.target.closest('select[data-daycare-slot]');
-  if (sel) { callAction({ type: 'set_daycare', slot: Number(sel.dataset.daycareSlot), uid: sel.value || null }); return; }
+  if (sel) { callAction({ type: 'set_daycare', slot: Number(sel.dataset.daycareSlot), uid: sel.value || '' }); return; }
   const eq = e.target.closest('select[data-equip-mon]');
-  if (eq) callAction({ type: 'equip_item', uid: eq.dataset.equipMon, itemId: eq.value || null });
+  if (eq) callAction({ type: 'equip_item', uid: eq.dataset.equipMon, itemId: eq.value || '' });
 });
 
 app.ontoolresult = (result) => {
