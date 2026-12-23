@@ -1216,14 +1216,14 @@ body {
 }
 .tm-slot-btn[aria-pressed="true"] { border-color: var(--ink); background: var(--gold); }
 
-/* ===== Authentic Main-Series Pokémon Battle Screen (BW × XY × Sword/Shield × SV) ===== */
+/* ===== Authentic Main-Series Pokémon Battle Screen (NDS HeartGold × Platinum × BW) ===== */
 .anim-card.pkmn-card-shell {
-  max-width: 640px;
+  max-width: 656px;
   padding: 0;
-  border-radius: 16px;
-  border: 3px solid #121c24;
-  background: #142029;
-  box-shadow: 0 26px 70px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255,255,255,0.12) inset;
+  border-radius: 18px;
+  border: 4px solid #090e14;
+  background: #0d151e;
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.72), 0 0 0 2px #3b4d63;
   overflow: hidden;
   text-align: left;
 }
@@ -1232,42 +1232,58 @@ body {
 
 .pkmn-scene {
   position: relative;
-  height: 304px;
+  height: 344px;
   overflow: hidden;
-  background: #67c4f0;
-  border-bottom: 4px solid #101920;
+  background: #142230;
+  border-bottom: 5px solid #080d12;
+  user-select: none;
+}
+.pk-bg-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  image-rendering: pixelated;
+  display: block;
+  z-index: 1;
+  pointer-events: none;
 }
 .pk-bg-svg {
   position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 1; pointer-events: none;
 }
 
-/* Iconic Angled Parallelogram Pokémon HUD Plates */
+/* Iconic Nintendo DS Platinum / Black-White Angled Metallic HUD Plates */
 .pkmn-hud {
   position: absolute; z-index: 6;
-  width: 248px;
-  filter: drop-shadow(0 6px 10px rgba(8, 18, 26, 0.38));
+  width: 256px;
+  filter: drop-shadow(0 6px 10px rgba(6, 12, 18, 0.55));
 }
 .pkmn-hud.enemy-hud { top: 16px; left: 0; }
-.pkmn-hud.player-hud { bottom: 10px; right: 0; width: 274px; }
+.pkmn-hud.player-hud { bottom: 10px; right: 0; width: 278px; }
 
 .pk-hud-inner {
-  background: linear-gradient(180deg, rgba(255, 255, 252, 0.97) 0%, rgba(238, 241, 232, 0.96) 100%);
-  border: 2.5px solid #1a2832;
-  padding: 8px 16px 7px 14px;
+  background: linear-gradient(180deg, #ffffff 0%, #f1f5f0 68%, #e2e8e0 100%);
+  border: 2.5px solid #16222c;
+  padding: 7px 16px 7px 14px;
   position: relative;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.85);
 }
 .enemy-hud .pk-hud-inner {
   border-left: 0;
-  clip-path: polygon(0 0, 100% 0, 92% 100%, 0 100%);
-  padding-right: 24px;
-  border-bottom: 4px solid #2b4452;
+  clip-path: polygon(0 0, 100% 0, 93% 100%, 0 100%);
+  padding-right: 26px;
+  border-bottom: 4.5px solid #263846;
 }
 .player-hud .pk-hud-inner {
   border-right: 0;
-  clip-path: polygon(7% 0, 100% 0, 100% 100%, 0 100%);
+  clip-path: polygon(6% 0, 100% 0, 100% 100%, 0 100%);
   padding-left: 26px;
-  border-bottom: 4px solid #2b4452;
+  border-bottom: 4.5px solid #263846;
 }
+.pk-player-hp-row { justify-content: flex-end !important; margin-top: 3px !important; }
+.pk-hp-mini-num { font-size: 10.5px; font-weight: 850; color: #475569; }
 
 .pk-party-strip {
   display: flex; justify-content: flex-end; align-items: center; gap: 4px;
@@ -1336,41 +1352,32 @@ body {
   transition: width 0.6s ease-out;
 }
 
-/* Perspective Terrain Pedestals & Heroic Foreground Sprites */
+/* Perspective Aligned Battle Pads (Sitting directly on the 16-bit painted platforms!) */
 .pkmn-enemy-pad {
-  position: absolute; right: 44px; top: 52px; width: 176px; height: 124px;
-  display: grid; place-items: center; z-index: 3;
+  position: absolute; right: 94px; top: 96px; width: 168px; height: 124px;
+  display: flex; align-items: flex-end; justify-content: center; z-index: 3;
 }
 .pkmn-player-pad {
-  position: absolute; left: 26px; bottom: -2px; width: 224px; height: 170px;
-  display: grid; place-items: center; z-index: 4;
+  position: absolute; left: 82px; bottom: 14px; width: 210px; height: 166px;
+  display: flex; align-items: flex-end; justify-content: center; z-index: 4;
 }
-.terrain-oval {
+.pk-contact-shadow {
   position: absolute; left: 50%; transform: translateX(-50%);
   border-radius: 50%;
-  background: radial-gradient(ellipse at 50% 42%, rgba(255,255,255,0.42) 0%, rgba(74, 168, 86, 0.45) 48%, rgba(21, 64, 34, 0.56) 100%);
-  border: 3px solid rgba(255,255,255,0.45);
-  box-shadow: 0 7px 14px rgba(10, 26, 16, 0.32), inset 0 -5px 10px rgba(10, 34, 18, 0.35);
+  background: radial-gradient(ellipse at center, rgba(10, 18, 14, 0.52) 0%, rgba(10, 18, 14, 0.18) 60%, transparent 100%);
+  pointer-events: none;
 }
-.zone-cerulean_cave .terrain-oval {
-  background: radial-gradient(ellipse at 50% 42%, rgba(125,211,252,0.34) 0%, rgba(45,86,128,0.55) 55%, rgba(15,28,48,0.72) 100%);
-}
-.zone-victory_road .terrain-oval {
-  background: radial-gradient(ellipse at 50% 42%, rgba(254,215,170,0.38) 0%, rgba(154,96,58,0.58) 55%, rgba(74,40,22,0.72) 100%);
-}
-.zone-paldea_crater .terrain-oval {
-  background: radial-gradient(ellipse at 50% 42%, rgba(196,181,253,0.4) 0%, rgba(79,70,229,0.5) 55%, rgba(25,20,66,0.75) 100%);
-}
-.enemy-oval { width: 162px; height: 42px; bottom: 8px; }
-.player-oval { width: 214px; height: 54px; bottom: 6px; }
+.enemy-shadow { width: 102px; height: 22px; bottom: 8px; }
+.player-shadow { width: 142px; height: 28px; bottom: 4px; }
 
 .pk-sprite {
   position: relative; z-index: 3; object-fit: contain;
-  filter: drop-shadow(0 8px 6px rgba(0, 0, 0, 0.34));
+  image-rendering: pixelated;
+  filter: drop-shadow(0 6px 5px rgba(0, 0, 0, 0.36));
   transition: transform 0.24s, opacity 0.32s;
 }
-.enemy-sprite { max-width: 118px; max-height: 108px; margin-bottom: 12px; }
-.player-sprite { max-width: 154px; max-height: 146px; margin-bottom: 8px; }
+.enemy-sprite { max-width: 118px; max-height: 112px; margin-bottom: 14px; }
+.player-sprite { max-width: 158px; max-height: 152px; margin-bottom: 8px; }
 .player-sprite.fallback-flip { transform: scaleX(-1); }
 
 .pk-lunge-r { animation: pkLungeR 0.42s cubic-bezier(0.22, 1, 0.36, 1); }

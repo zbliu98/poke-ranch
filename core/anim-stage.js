@@ -387,6 +387,18 @@
     </div>`;
   }
 
+  const BATTLE_BG_FILES = {
+    viridian_forest: 'battle-viridian.jpg',
+    cerulean_cave: 'battle-cerulean.jpg',
+    victory_road: 'battle-victory.jpg',
+    paldea_crater: 'battle-paldea.jpg',
+  };
+
+  function renderBattleBackdropHtml(zoneId, assetBase = '/assets') {
+    const file = BATTLE_BG_FILES[zoneId] || BATTLE_BG_FILES.viridian_forest;
+    return `<img class="pk-bg-img" src="${assetBase}/${file}" alt="" />`;
+  }
+
   // Fast GBA/DS Battle Wipe (used right after Trainer walks onto a rustling tile on the 2D overworld map!)
   function playBattleWipe(wild, lead, opts) {
     const isZh = Boolean(opts?.isZh);
@@ -525,10 +537,10 @@
     return close;
   }
 
-  // 0. AUTHENTIC MAIN-SERIES POKÉMON BATTLE SCREEN (GBA Emerald × DS Platinum × Switch SV)
-  // Top Screen: Illustrated SVG Zone Scenery + Skewed Metallic HUDs + Back/Front Animated Sprites + 6-Ball Party Strip
-  // Bottom Console: Authentic Dialogue Box + Diagonal Glossy FIGHT / BAG / POKÉMON / RUN + Type-Emblem Move Cards!
-  function openTurnBattle(initialWild, initialLead, { catalog, isZh, defaultMode = 'ko', introReveal = false, getState, onTurn, onCatch, onBerry, onSwitch, onMedicine }) {
+  // 0. AUTHENTIC MAIN-SERIES POKÉMON BATTLE SCREEN (GBA Emerald × DS Platinum/HGSS × BW)
+  // Top Screen: Bespoke 16-Bit Pixel-Art Zone Battle Arena + Skewed Metallic DS HUDs + Back/Front Sprites + Canvas Particle VFX
+  // Bottom Touch Screen: Authentic DS Dialogue Box + Glossy 4-Color FIGHT/BAG/POKÉMON/RUN + Type-Emblem Move Cartridges!
+  function openTurnBattle(initialWild, initialLead, { catalog, isZh, defaultMode = 'ko', introReveal = false, assetBase = '/assets', getState, onTurn, onCatch, onBerry, onSwitch, onMedicine }) {
     let wild = initialWild;
     let lead = initialLead;
     let menu = 'root'; // 'root' | 'fight' | 'bag' | 'party' | 'anim' | 'ended'
@@ -556,7 +568,7 @@
     const { el, after, close } = mountStage(`
       <div class="pkmn-console">
         <div class="pkmn-scene zone-${zoneId}" id="pk-scene">
-          ${renderBattleBackdropSvg(zoneId)}
+          ${renderBattleBackdropHtml(zoneId, assetBase)}
 
           <div class="pkmn-hud enemy-hud pk-slide-l" id="pk-enemy-hud">
             <div class="pk-hud-inner">
@@ -569,7 +581,7 @@
                 <div class="pk-hp-track"><div class="pk-hp-fill ${hpBarColorClass(wildInitHp, wildMaxHp)}" id="pk-wild-hp" style="width:${Math.round((wildInitHp / wildMaxHp) * 100)}%"></div></div>
               </div>
               <div class="pk-hud-sub">
-                <span id="pk-wild-hp-num">${wildInitHp} / ${wildMaxHp}</span>
+                <span id="pk-wild-hp-num" class="pk-hp-mini-num">${wildInitHp} / ${wildMaxHp}</span>
                 <span id="pk-wild-status">${statusPillHtml(wild.status, isZh)}${wild.fedBerry ? ' 🍓' : ''}${wild.weakened ? (isZh ? ' 红血' : ' LOW') : ''}</span>
               </div>
             </div>
@@ -578,7 +590,7 @@
           <button class="pk-sfx-btn" id="pk-sfx-btn" title="${isZh ? '开关战斗音效' : 'Toggle Retro SFX'}">${sfxEnabled ? '🔊' : '🔇'}</button>
 
           <div class="pkmn-enemy-pad pk-enter-r">
-            <div class="terrain-oval enemy-oval"></div>
+            <div class="pk-contact-shadow enemy-shadow"></div>
             <img id="pk-wild-img" class="pk-sprite enemy-sprite ${wild.shiny ? 'shiny-glow' : ''}"
                  src="${spriteUrl(getWildSp(), wild.shiny, true)}"
                  onerror="this.onerror=null;this.src='${artUrl(getWildSp(), wild.shiny)}'" alt="" />
@@ -592,7 +604,7 @@
           <div id="pk-shiny-veil" class="pk-shiny-veil"></div>
 
           <div class="pkmn-player-pad pk-enter-l">
-            <div class="terrain-oval player-oval"></div>
+            <div class="pk-contact-shadow player-shadow"></div>
             <img id="pk-lead-img" class="pk-sprite player-sprite ${lead.shiny ? 'shiny-glow' : ''}"
                  src="${backSpriteUrl(getLeadSp(), lead.shiny)}"
                  onerror="this.onerror=null;this.classList.add('fallback-flip');this.src='${spriteUrl(getLeadSp(), lead.shiny, true)}'" alt="" />
@@ -610,9 +622,8 @@
                 <span class="pk-hp-tag">HP</span>
                 <div class="pk-hp-track"><div class="pk-hp-fill ${hpBarColorClass(leadInitHp, leadMaxHp)}" id="pk-lead-hp" style="width:${Math.round((leadInitHp / leadMaxHp) * 100)}%"></div></div>
               </div>
-              <div class="pk-hud-sub">
+              <div class="pk-hud-sub pk-player-hp-row">
                 <span class="pk-hp-digits" id="pk-lead-hp-num">${leadInitHp} / ${leadMaxHp}</span>
-                <span class="pk-spe-mini" id="pk-spe-cmp">SPD ${wild.leadSpe || 20} vs ${wild.wildSpe || 20}</span>
               </div>
               <div class="pk-exp-row">
                 <span class="pk-exp-tag">EXP</span>
@@ -708,7 +719,7 @@
       const curHp = lead.hp ?? wild.leadHp ?? wild.leadMaxHp ?? 50;
       const curMax = lead.maxHp ?? wild.leadMaxHp ?? 50;
       setHpUi('lead', curHp, curMax);
-      speCmpEl.textContent = `SPD ${wild.leadSpe || 20} vs ${wild.wildSpe || 20}`;
+      if (speCmpEl) speCmpEl.textContent = `SPD ${wild.leadSpe || 20} vs ${wild.wildSpe || 20}`;
       const newExpPct = lead.level >= 100 ? 100 : Math.min(100, Math.round(((lead.exp || 0) / Math.max(1, lead.expNext || 100)) * 100));
       expBarEl.style.width = `${newExpPct}%`;
       refreshPartyStrip();

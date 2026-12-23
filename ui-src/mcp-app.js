@@ -528,6 +528,7 @@ function launchEncounterBattle(wild, fromWalk = false) {
     catalog,
     isZh: isZh(),
     defaultMode: 'ko',
+    assetBase: 'https://raw.githubusercontent.com/zbliu98/poke-ranch/main/assets',
     getState: () => state,
     onTurn: (moveId, mode) => callAction({ type: 'battle_wild', wildId: wild.id, mode, moveId }, { inBattle: true }),
     onCatch: (wId, ballId) => callAction({ type: 'throw_ball', wildId: wId, ballId, inBattle: true }, { inBattle: true }),

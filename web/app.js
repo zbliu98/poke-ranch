@@ -152,7 +152,7 @@
       const ob = urlParams.get('openBattle');
       if (ob && state.wildQueue?.[0] && state.party?.[0] && animStage) {
         animStage.openTurnBattle(state.wildQueue[0], state.party[0], {
-          catalog, isZh: isZh(), defaultMode: 'ko', getState: () => state,
+          catalog, isZh: isZh(), defaultMode: 'ko', assetBase: '/assets', getState: () => state,
         });
         if (ob === 'fight') {
           const fBtn = document.querySelector('[data-pk-menu="fight"]');
@@ -569,6 +569,7 @@
       catalog,
       isZh: isZh(),
       defaultMode: 'ko',
+      assetBase: '/assets',
       getState: () => state,
       onTurn: (moveId, mode) => sendAction({ type: 'battle_wild', wildId: wild.id, mode, moveId }, { inBattle: true }),
       onCatch: (wId, ballId) => sendAction({ type: 'throw_ball', wildId: wId, ballId, inBattle: true }, { inBattle: true }),
