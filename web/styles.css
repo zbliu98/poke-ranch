@@ -1251,7 +1251,7 @@ body {
   pointer-events: none;
 }
 .pk-bg-svg {
-  position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 1; pointer-events: none;
+  position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 0; pointer-events: none;
 }
 
 /* Iconic Nintendo DS Platinum / Black-White Angled Metallic HUD Plates */

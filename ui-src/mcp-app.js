@@ -24,6 +24,8 @@ const TYPES = {
 
 const appEl = document.getElementById('ranch-app');
 const app = new App({ name: 'poke-ranch', version: '1.0.0' }, {});
+const ASSET_BASE = 'https://raw.githubusercontent.com/zbliu98/poke-ranch/main/assets';
+if (animStage?.preloadBattleBgs) animStage.preloadBattleBgs(ASSET_BASE);
 
 let state = null;
 let catalog = null;
@@ -603,6 +605,7 @@ appEl.addEventListener('click', (e) => {
       catalog,
       isZh: isZh(),
       defaultMode: d.mode || 'ko',
+      assetBase: ASSET_BASE,
       getState: () => state,
       onTurn: (moveId, mode) => callAction({ type: 'battle_wild', wildId: wild.id, mode, moveId }, { inBattle: true }),
       onCatch: (wId, ballId) => callAction({ type: 'throw_ball', wildId: wId, ballId, inBattle: true }, { inBattle: true }),

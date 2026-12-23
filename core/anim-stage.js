@@ -396,7 +396,17 @@
 
   function renderBattleBackdropHtml(zoneId, assetBase = '/assets') {
     const file = BATTLE_BG_FILES[zoneId] || BATTLE_BG_FILES.viridian_forest;
-    return `<img class="pk-bg-img" src="${assetBase}/${file}" alt="" />`;
+    const base = assetBase || '/assets';
+    return `${renderBattleBackdropSvg(zoneId)}<img class="pk-bg-img" src="${base}/${file}" alt="" onerror="this.style.display='none'" />`;
+  }
+
+  function preloadBattleBgs(assetBase = '/assets') {
+    if (typeof Image === 'undefined') return;
+    const base = assetBase || '/assets';
+    Object.values(BATTLE_BG_FILES).forEach((file) => {
+      const img = new Image();
+      img.src = `${base}/${file}`;
+    });
   }
 
   // Fast GBA/DS Battle Wipe (used right after Trainer walks onto a rustling tile on the 2D overworld map!)
@@ -1735,7 +1745,7 @@
     return close;
   }
 
-  const api = { Sfx, playBattleWipe, playTallGrassEncounter, openTurnBattle, playBattle, playCatch, playBerry, playEvolve, playHatch };
+  const api = { Sfx, preloadBattleBgs, playBattleWipe, playTallGrassEncounter, openTurnBattle, playBattle, playCatch, playBerry, playEvolve, playHatch };
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;
   }

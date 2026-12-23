@@ -5,6 +5,8 @@
   const animStage = window.RanchAnim;
   const overworld = window.RanchOverworld;
   const appEl = document.getElementById('ranch-app');
+  const ASSET_BASE = '/assets';
+  if (animStage?.preloadBattleBgs) animStage.preloadBattleBgs(ASSET_BASE);
 
   const TYPES_EN = {
     normal: 'Normal', fire: 'Fire', water: 'Water', electric: 'Electric', grass: 'Grass', ice: 'Ice',
@@ -657,6 +659,7 @@
           catalog,
           isZh: isZh(),
           defaultMode: d.mode || 'ko',
+          assetBase: ASSET_BASE,
           getState: () => state,
           onTurn: (moveId, mode) => sendAction({ type: 'battle_wild', wildId: wild.id, mode, moveId }, { inBattle: true }),
           onCatch: (wId, ballId) => sendAction({ type: 'throw_ball', wildId: wId, ballId, inBattle: true }, { inBattle: true }),
