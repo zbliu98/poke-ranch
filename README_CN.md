@@ -118,16 +118,6 @@ PokéRanch 永久免费、100% 本地开源。如果这个小插件让你在等 
         <b>💙 支付宝</b>
       </td>
     </tr>
-    <tr>
-      <td align="center">
-        <img src="./docs/demo-battle-root.png" width="420" alt="原版风格宝可梦战斗界面" /><br/>
-        <sub><b>⚔️ 原版掌机战斗界面</b>（背面动图 · 战斗/背包/宝可梦/逃跑）</sub>
-      </td>
-      <td align="center">
-        <img src="./docs/demo-battle-fight.png" width="420" alt="四选一招式与PP克制面板" /><br/>
-        <sub><b>🔥 回合制四招指令</b>（真实速度先手 · 先制技 · PP · 实时克制提示）</sub>
-      </td>
-    </tr>
   </table>
 </div>
 
