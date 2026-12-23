@@ -418,7 +418,55 @@
     return [t.id, t];
   }));
 
-  function getDefaultMoves(speciesId) {
+  // Authentic Lv.1 Base Moves per species (used with LEVEL_UP_LEARNSETS to generate level-accurate movesets!)
+  const BASE_MOVES = {
+    1: ['tackle', 'vine_whip'], 2: ['tackle', 'vine_whip'], 3: ['tackle', 'vine_whip'],
+    4: ['tackle', 'ember'], 5: ['tackle', 'ember'], 6: ['tackle', 'ember'],
+    7: ['tackle', 'water_gun'], 8: ['tackle', 'water_gun'], 9: ['tackle', 'water_gun'],
+    172: ['thunder_shock'], 25: ['thunder_shock', 'quick_attack'], 26: ['thunder_shock', 'quick_attack', 'thunderbolt'],
+    37: ['ember', 'quick_attack'], 38: ['ember', 'quick_attack', 'flamethrower', 'will_o_wisp'],
+    92: ['shadow_sneak', 'sludge_bomb'], 93: ['shadow_sneak', 'hex'], 94: ['shadow_sneak', 'hex'],
+    123: ['quick_attack', 'wing_attack'], 212: ['quick_attack', 'bullet_punch'],
+    129: ['splash'], 130: ['bite', 'water_gun'],
+    132: ['tackle'],
+    133: ['tackle', 'quick_attack'],
+    134: ['tackle', 'water_gun'], 135: ['tackle', 'thunder_shock'], 136: ['tackle', 'ember'],
+    196: ['tackle', 'confusion'], 197: ['tackle', 'bite'], 700: ['tackle', 'draining_kiss'],
+    446: ['tackle', 'bite'], 143: ['tackle', 'bite'],
+    147: ['tackle', 'dragon_breath'], 148: ['tackle', 'dragon_breath'], 149: ['tackle', 'dragon_breath'],
+    183: ['tackle', 'water_gun'], 184: ['tackle', 'water_gun'],
+    246: ['tackle', 'rock_throw'], 247: ['tackle', 'rock_throw'], 248: ['tackle', 'rock_throw'],
+    255: ['tackle', 'ember'], 256: ['tackle', 'ember'], 257: ['tackle', 'ember'],
+    258: ['tackle', 'water_gun'], 259: ['tackle', 'water_gun'], 260: ['tackle', 'water_gun'],
+    280: ['confusion'], 281: ['confusion'], 282: ['confusion', 'draining_kiss'],
+    374: ['tackle'], 375: ['tackle', 'zen_headbutt'], 376: ['tackle', 'zen_headbutt'],
+    443: ['tackle', 'dragon_breath'], 444: ['tackle', 'dragon_breath'], 445: ['tackle', 'dragon_breath'],
+    447: ['quick_attack', 'brick_break'], 448: ['quick_attack', 'brick_break', 'bullet_punch'],
+    636: ['ember', 'tackle'], 637: ['ember', 'bug_buzz'],
+    656: ['tackle', 'water_gun'], 657: ['tackle', 'water_gun'], 658: ['tackle', 'water_gun'],
+    778: ['shadow_sneak', 'slash'],
+    885: ['quick_attack', 'bite'], 886: ['quick_attack', 'bite', 'dragon_breath'], 887: ['quick_attack', 'dragon_darts'],
+    145: ['thunder_shock', 'wing_attack'], 150: ['confusion', 'swift'], 384: ['dragon_breath', 'wing_attack'],
+  };
+
+  function getMovesAtLevel(speciesId, level = 5) {
+    const id = Number(speciesId);
+    const lv = Math.max(1, Number(level) || 5);
+    const base = BASE_MOVES[id] || ['tackle'];
+    const pool = [...base];
+    const entries = LEVEL_UP_LEARNSETS[id] || [];
+    for (const [reqLv, mid] of entries) {
+      if (reqLv <= lv && MOVES[mid] && !pool.includes(mid)) {
+        pool.push(mid);
+      }
+    }
+    return pool.slice(-4);
+  }
+
+  function getDefaultMoves(speciesId, level = null) {
+    if (level !== null && level !== undefined) {
+      return getMovesAtLevel(speciesId, level);
+    }
     const list = DEFAULT_MOVES[speciesId] || ['tackle'];
     return list.slice(0, 4);
   }
@@ -453,7 +501,9 @@
     TM_LIST,
     TM_BY_ID,
     DEFAULT_MOVES,
+    BASE_MOVES,
     LEVEL_UP_LEARNSETS,
+    getMovesAtLevel,
     getDefaultMoves,
     getLevelUpMoves,
     canLearnTm,

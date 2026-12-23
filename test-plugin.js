@@ -310,7 +310,7 @@ function rpc(method, params = {}) {
 
     const goodTeach = core.teachTm(simState, simState.party[0].uid, 'tm_false_swipe', 0);
     assert.strictEqual(goodTeach.ok, true, 'Squirtle must be able to learn TM54 False Swipe');
-    assert.strictEqual(simState.party[0].moves[0], 'false_swipe');
+    assert(simState.party[0].moves.includes('false_swipe'), 'Squirtle moves must include False Swipe');
 
     // Over-leveled Squirtle using False Swipe in KO mode MUST cap wild HP at 1 HP (never KO) and boost catch rate!
     simState.party[0].level = 30;
@@ -328,7 +328,7 @@ function rpc(method, params = {}) {
     // Finishing KO removes wild Pokémon & grants massive KO EXP!
     // (Clear any paralysis inflicted by Pikachu's real @pkmn/sim Static ability during False Swipe contact so test is deterministic)
     simState.party[0].status = null;
-    const koRes = core.battleWild(simState, 'w_fs', 'ko', 'surf');
+    const koRes = core.battleWild(simState, 'w_fs', 'ko', 'water_gun');
     assert.strictEqual(koRes.ok, true);
     assert.strictEqual(koRes.outcome, 'ko');
     assert.strictEqual(simState.wildQueue.length, 0, 'KO must remove defeated wild Pokémon');
@@ -538,8 +538,10 @@ function rpc(method, params = {}) {
     assert.strictEqual(simBattleState.bag.leftovers, 1);
 
     // 11. Test Official Level-Up Move Learning Choice + Coin-Buyable Single-Use TM
+    const movesData = require('./core/moves-data.js');
     const learnState = core.createInitialSave(1); // Bulbasaur
     learnState.party[0].level = 17;
+    learnState.party[0].moves = movesData.getMovesAtLevel(1, 17); // 4 moves: tackle, vine_whip, razor_leaf, sleep_powder
     learnState.bag.rare_candy = 1;
     const candyUp = core.useRareCandy(learnState, learnState.party[0].uid);
     assert.strictEqual(candyUp.ok, true);

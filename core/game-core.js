@@ -5,7 +5,7 @@ const os = require('os');
 const crypto = require('crypto');
 const { NATURES, SPECIES_BY_ID, ZONES, BAG_ITEMS, STARTER_IDS } = require('./species-data.js');
 const { getTypeEffectiveness } = require('./type-chart.js');
-const { MOVES, TM_LIST, TM_BY_ID, getDefaultMoves, getLevelUpMoves, canLearnTm, getMove } = require('./moves-data.js');
+const { MOVES, TM_LIST, TM_BY_ID, getMovesAtLevel, getDefaultMoves, getLevelUpMoves, canLearnTm, getMove } = require('./moves-data.js');
 let _pkmnBattle = null;
 function getPkmnBattle() {
   if (_pkmnBattle === null) {
@@ -106,7 +106,7 @@ function createPokemonInstance(speciesId, opts = {}) {
     nature: opts.nature || rollNature(),
     ivs,
     shiny: Boolean(opts.shiny),
-    moves: Array.isArray(opts.moves) && opts.moves.length ? opts.moves.slice(0, 4) : getDefaultMoves(sp.id),
+    moves: Array.isArray(opts.moves) && opts.moves.length ? opts.moves.slice(0, 4) : getMovesAtLevel(sp.id, opts.level ?? 5),
     metSource: opts.metSource || 'starter',
     metAt: new Date().toISOString(),
   };
@@ -199,7 +199,7 @@ function todayKey() {
 function ensurePokemonMoves(poke) {
   if (!poke) return [];
   if (!Array.isArray(poke.moves) || poke.moves.length === 0) {
-    poke.moves = getDefaultMoves(poke.speciesId);
+    poke.moves = getMovesAtLevel(poke.speciesId, poke.level || 5);
   }
   return poke.moves;
 }
@@ -1150,7 +1150,7 @@ function calcBattleStats(mon) {
 function ensureWildBattleState(wild) {
   if (!wild) return null;
   if (!Array.isArray(wild.moves) || wild.moves.length === 0) {
-    wild.moves = getDefaultMoves(wild.speciesId);
+    wild.moves = getMovesAtLevel(wild.speciesId, wild.level || 5);
   }
   const stats = calcBattleStats(wild);
   if (!wild.maxHp || wild.maxHp !== stats.maxHp) {
@@ -1193,7 +1193,7 @@ function rollMoveStatus(move, targetSp, currentStatus) {
 }
 
 function pickWildMove(wild, wildStats, lead, leadStats) {
-  const moves = (wild.moves && wild.moves.length ? wild.moves : getDefaultMoves(wild.speciesId)).map(getMove);
+  const moves = (wild.moves && wild.moves.length ? wild.moves : getMovesAtLevel(wild.speciesId, wild.level || 5)).map(getMove);
   let best = moves[0];
   let bestScore = -1;
   for (const mv of moves) {
@@ -1339,7 +1339,7 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
         leadMoveId: playerMove.id,
         wild,
         wildSp,
-        wildMoves: wild.moves && wild.moves.length ? wild.moves : getDefaultMoves(wild.speciesId),
+        wildMoves: wild.moves && wild.moves.length ? wild.moves : getMovesAtLevel(wild.speciesId, wild.level || 5),
         wildMoveId: wildMove.id,
         holdBack,
         activeBattle: { ...wild.activeBattle, turn: prevTurn },
@@ -1767,10 +1767,11 @@ function evolvePokemon(state, targetUid, targetSpeciesId) {
   poke.speciesId = newSp.id;
   // Upgrade movepool on evolution: keep learned TM moves, refresh starter moves (e.g., Magikarp Splash -> Gyarados Waterfall!)
   const oldMoves = ensurePokemonMoves(poke);
-  const newDefaults = getDefaultMoves(newSp.id);
+  const newDefaults = getMovesAtLevel(newSp.id, poke.level || 5);
   const tmMoveIds = new Set(TM_LIST.map((t) => t.moveId));
   const keptTms = oldMoves.filter((m) => tmMoveIds.has(m) && !newDefaults.includes(m));
   poke.moves = [...keptTms, ...newDefaults].slice(0, 4);
+  ensurePokemonHp(poke);
   state.stats.totalEvolved += 1;
   markPokedex(state, newSp.id, { seen: true, caught: true, shiny: poke.shiny });
 
