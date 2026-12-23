@@ -179,7 +179,7 @@ function renderPasture() {
       <span class="pas-emote"></span>
       <span class="pas-shadow"></span>
       <img src="${p.shiny ? sp.gifShiny : sp.gif}" onerror="this.onerror=null;this.src='${p.shiny ? sp.artShiny : sp.art}'" alt="${esc(spName(sp))}" />
-      <span class="mini-lv">${p.shiny ? '✨' : ''}${esc(spName(sp))} Lv.${p.level}</span>
+      <span class="mini-lv">${p.shiny ? '<span style="color:#fde047">★</span> ' : ''}${esc(spName(sp))} Lv.${p.level}</span>
     </div>`;
   }).join('');
   const eggs = state.eggs.map((e) => `<div class="pasture-egg ${e.ready ? 'ready' : ''}" data-jump="daycare">
@@ -193,7 +193,6 @@ function renderPasture() {
       <button class="refresh-pill" data-act="refresh">${L('refresh')}</button>
     </div>
     <canvas class="pas-fx-canvas" id="pas-fx-canvas"></canvas>
-    <div class="pas-beacon" id="pas-beacon">✨</div>
     <div class="pas-roam-layer">${mons}</div>
     ${eggs ? `<div class="pas-nest">${eggs}</div>` : ''}
   </div>`;

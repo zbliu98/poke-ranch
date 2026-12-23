@@ -1416,8 +1416,8 @@
           other.path = [];
           enterState(ag, 'zoomies', 3.4, { partnerUid: other.uid, clip: 'zoomies' });
           enterState(other, 'chase_play', 3.4, { partnerUid: ag.uid, clip: 'zoomies' });
-          setEmote(ag, '😆', 2.4);
-          setEmote(other, '🎵', 2.4);
+          setEmote(ag, 'happy', 2.4);
+          setEmote(other, 'note', 2.4);
           return true;
         }
       }
@@ -1429,7 +1429,7 @@
       ag.path = [];
       other.path = [];
       const chatDur = 3.0 + Math.random() * 1.4;
-      const emo = ['💕', '🎵', '😄', '✨'][Math.floor(Math.random() * 4)];
+      const emo = ['heart', 'note', 'happy', 'sparkle'][Math.floor(Math.random() * 4)];
       enterState(ag, 'chat_social', chatDur, { partnerUid: other.uid, speakerIdx: 0, clipMeta: { speakerIdx: 0 } });
       enterState(other, 'chat_social', chatDur, { partnerUid: ag.uid, speakerIdx: 1, clipMeta: { speakerIdx: 1 } });
       setEmote(ag, emo, chatDur);
@@ -1453,10 +1453,10 @@
 
       const r = Math.random();
       if (r < (isSnorlax ? 0.34 : 0.15)) {
-        // Cozy nap with floating Zzz!
+        // Cozy nap with floating pixel Zzz!
         ag.path = [];
         enterState(ag, 'sleep', 4.2 + Math.random() * 2.8, { blendDur: 0.34 });
-        setEmote(ag, '💤', 1.4);
+        setEmote(ag, 'sleep', 1.4);
       } else if (r < (isWater ? 0.44 : 0.27)) {
         // Stroll to the pond bank and splash / watch ripples!
         const shore = randomWalkableCell(ag.uid, true);
@@ -1467,26 +1467,26 @@
             onArrive: () => {
               ag.flip = true; // Face right toward the lily pond!
               enterState(ag, 'pond_gaze', 2.8 + Math.random() * 1.4, { blendDur: 0.25 });
-              setEmote(ag, isWater ? '💧🎵' : '💧', 2.4);
+              setEmote(ag, isWater ? 'note' : 'water', 2.4);
             },
           });
         } else {
           ag.flip = true;
           enterState(ag, 'pond_gaze', 2.6);
-          setEmote(ag, '💧', 2.2);
+          setEmote(ag, 'water', 2.2);
         }
       } else if (r < 0.43) {
         // Low-nose grass sniffing & berry foraging!
         ag.path = [];
         enterState(ag, 'sniff_forage', 2.3 + Math.random() * 1.1, { blendDur: 0.22 });
-        setEmote(ag, '🌿', 1.4);
+        setEmote(ag, 'leaf', 1.4);
       } else if (r < 0.56) {
         // Celebratory joyful jump or 360° somersault flip!
         ag.path = [];
         const doSpin = Math.random() < 0.45;
         const dur = doSpin ? 1.05 : 0.88;
         enterState(ag, 'jump_joy', dur, { blendDur: 0.12, clipMeta: { spin: doSpin, duration: dur, forceRestart: true } });
-        setEmote(ag, doSpin ? '⭐' : '✨', 1.2);
+        setEmote(ag, 'sparkle', 1.2);
         if (pas.fx) {
           const pt = agentPx(ag);
           pas.fx.burstDust(pt.x, pt.y + 8, 3);
@@ -1498,7 +1498,7 @@
         if (path.length >= 2) {
           ag.pendingDest = path;
           ag.path = [];
-          setEmote(ag, '❗', 0.45);
+          setEmote(ag, 'alert', 0.45);
           enterState(ag, 'crouch_alert', 0.28, {
             blendDur: 0.1,
             onArrive: () => {
@@ -1511,7 +1511,7 @@
                   enterState(ag, 'idle', 1.2 + Math.random() * 1.2);
                 },
               });
-              setEmote(ag, '💨', 1.4);
+              setEmote(ag, 'dash', 1.4);
             },
           });
         } else {
@@ -1546,7 +1546,7 @@
           if (ag.state === 'sleep') {
             // Wake up startled!
             enterState(ag, 'startle', 0.65, { blendDur: 0.08, clipMeta: { forceRestart: true } });
-            setEmote(ag, '❗', 1.1);
+            setEmote(ag, 'alert', 1.1);
             if (SA && ag.anim) SA.squashImpulse(ag.anim, 0.28);
             if (pas.fx) pas.fx.burstDust(pt.x, pt.y + 8, 4);
           } else {
@@ -1556,7 +1556,7 @@
               blendDur: 0.08,
               clipMeta: { spin, duration: 0.98, forceRestart: true },
             });
-            setEmote(ag, ['💖', '💕', '😄', '✨'][Math.floor(Math.random() * 4)], 1.6);
+            setEmote(ag, ['heart', 'happy', 'sparkle', 'note'][Math.floor(Math.random() * 4)], 1.6);
             if (SA && ag.anim) SA.squashImpulse(ag.anim, 0.26);
             if (pas.fx) pas.fx.burstHearts(pt.x, pt.y, 5);
           }
@@ -1574,14 +1574,6 @@
       if (!isPastureWalkable(gx, gy)) return;
 
       const { leftPct, topPct } = gridToStagePct(gx, gy);
-      const beaconEl = stageEl.querySelector('#pas-beacon');
-      if (beaconEl) {
-        beaconEl.style.left = `${leftPct}%`;
-        beaconEl.style.top = `${topPct}%`;
-        beaconEl.classList.remove('active');
-        void beaconEl.offsetWidth;
-        beaconEl.classList.add('active');
-      }
       if (pas.fx) {
         pas.fx.spawnRing((leftPct / 100) * rect.width, (topPct / 100) * rect.height, '#fef08a');
       }
@@ -1608,7 +1600,7 @@
         const path = findPathAStar(isPastureWalkable, PAS_COLS, PAS_ROWS, Math.round(ag.x), Math.round(ag.y), dest.x, dest.y, true);
         ag.pendingDest = path;
         ag.path = [];
-        setEmote(ag, '❗', 0.45);
+        setEmote(ag, 'alert', 0.45);
         enterState(ag, 'crouch_alert', 0.18 + idx * 0.04, {
           blendDur: 0.08,
           onArrive: () => {
@@ -1618,10 +1610,10 @@
               blendDur: 0.12,
               onArrive: () => {
                 enterState(ag, 'jump_joy', 0.85, { blendDur: 0.1, clipMeta: { spin: false, duration: 0.85, forceRestart: true } });
-                setEmote(ag, '🎵', 1.3);
+                setEmote(ag, 'note', 1.3);
               },
             });
-            setEmote(ag, '🎵', 1.2);
+            setEmote(ag, 'note', 1.2);
           },
         });
         idx += 1;
@@ -1637,7 +1629,7 @@
       if (SA && ag.anim) SA.squashImpulse(ag.anim, 0.13);
       if (pas.fx) {
         const pt = agentPx(ag);
-        pas.fx.spawn('glyph', pt.x + (Math.random() - 0.5) * 16, pt.y - 24, { vx: 0, vy: -22, dur: 0.6, size: 11, text: '✨' });
+        pas.fx.spawn('pixel', pt.x + (Math.random() - 0.5) * 16, pt.y - 24, { vx: 0, vy: -22, dur: 0.6, size: 7, kind: 'star' });
       }
     };
     stageEl.addEventListener('pointerover', onPointerOver);
@@ -1735,11 +1727,10 @@
               pas.fx.burstWater(pt.x + 14, pt.y + 4, 3);
               ag.fxCooldown = 0.62;
             } else if (ag.state === 'sniff_forage' && ag.stateTimer < 0.75) {
-              const find = ['🍓', '🌸', '🍀'][Math.floor(Math.random() * 3)];
-              pas.fx.spawn('glyph', pt.x + (ag.flip ? 14 : -14), pt.y - 10, { vx: 0, vy: -26, dur: 0.9, size: 13, text: find });
+              pas.fx.spawn('pixel', pt.x + (ag.flip ? 14 : -14), pt.y - 10, { vx: 0, vy: -24, dur: 0.9, size: 8, kind: Math.random() < 0.6 ? 'berry' : 'star' });
               ag.fxCooldown = 2.0;
             } else if (ag.state === 'idle' && ag.pokemon?.shiny) {
-              pas.fx.spawn('glyph', pt.x + (Math.random() - 0.5) * 28, pt.y - 14 - Math.random() * 16, { vx: 0, vy: -14, dur: 0.75, size: 10, text: '✨' });
+              pas.fx.spawn('pixel', pt.x + (Math.random() - 0.5) * 28, pt.y - 14 - Math.random() * 16, { vx: 0, vy: -14, dur: 0.75, size: 6.5, kind: 'star' });
               ag.fxCooldown = 1.6 + Math.random() * 1.2;
             }
           }
@@ -1786,8 +1777,12 @@
           }
           const emo = el.querySelector('.pas-emote');
           if (emo) {
-            emo.textContent = ag.emoteTimer > 0 ? ag.emote : '';
-            emo.style.opacity = ag.emoteTimer > 0 ? '1' : '0';
+            const activeKind = ag.emoteTimer > 0 ? ag.emote : '';
+            if (emo.dataset.kind !== activeKind) {
+              emo.dataset.kind = activeKind;
+              emo.innerHTML = activeKind && SA?.renderEmoteHtml ? SA.renderEmoteHtml(activeKind) : '';
+            }
+            emo.style.opacity = activeKind ? '1' : '0';
           }
         }
       }

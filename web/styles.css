@@ -2230,14 +2230,23 @@ body {
 }
 .pas-emote {
   position: absolute;
-  top: -16px;
+  top: -23px;
   left: 50%;
   transform: translateX(-50%);
-  font-size: 15px;
+  width: 24px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.2s ease;
-  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.25));
+  transition: opacity 0.16s ease;
+  filter: drop-shadow(0 2px 1px rgba(10, 20, 16, 0.35));
+  z-index: 4;
+}
+.px-bubble-svg {
+  display: block;
+  image-rendering: pixelated;
 }
 .pas-nest {
   position: absolute;

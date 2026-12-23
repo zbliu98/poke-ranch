@@ -280,7 +280,140 @@
     return out;
   }
 
-  // === 5. Lightweight 60fps Canvas Particle Layer for Pasture Living World FX ===
+  // === 4b. Authentic 16-Bit Pixel-Art Speech Bubbles (Pokémon HGSS / GBA Style — Zero System Emojis!) ===
+  const BUBBLE_SHELL = (inner) => `<svg viewBox="0 0 22 20" width="24" height="22" shape-rendering="crispEdges" class="px-bubble-svg">
+    <rect x="2" y="1" width="18" height="14" fill="#18202c"/>
+    <rect x="1" y="2" width="20" height="12" fill="#18202c"/>
+    <rect x="3" y="2" width="16" height="12" fill="#ffffff"/>
+    <rect x="2" y="3" width="18" height="10" fill="#ffffff"/>
+    <rect x="3" y="13" width="16" height="1" fill="#dbeafe"/>
+    <rect x="9" y="15" width="4" height="2" fill="#18202c"/>
+    <rect x="10" y="15" width="2" height="2" fill="#ffffff"/>
+    <rect x="10" y="17" width="2" height="2" fill="#18202c"/>
+    ${inner}
+  </svg>`;
+
+  const PIXEL_EMOTE_SVGS = {
+    heart: BUBBLE_SHELL(`
+      <rect x="7" y="4" width="3" height="2" fill="#ef4444"/><rect x="12" y="4" width="3" height="2" fill="#ef4444"/>
+      <rect x="6" y="5" width="10" height="3" fill="#ef4444"/><rect x="7" y="8" width="8" height="2" fill="#dc2626"/>
+      <rect x="9" y="10" width="4" height="1" fill="#dc2626"/><rect x="10" y="11" width="2" height="1" fill="#b91c1c"/>
+      <rect x="7" y="5" width="2" height="1" fill="#fecaca"/>
+    `),
+    note: BUBBLE_SHELL(`
+      <rect x="9" y="4" width="7" height="2" fill="#2563eb"/>
+      <rect x="9" y="5" width="2" height="5" fill="#2563eb"/><rect x="14" y="5" width="2" height="4" fill="#2563eb"/>
+      <rect x="7" y="9" width="3" height="3" fill="#1d4ed8"/><rect x="12" y="8" width="3" height="3" fill="#1d4ed8"/>
+      <rect x="8" y="9" width="1" height="1" fill="#93c5fd"/><rect x="13" y="8" width="1" height="1" fill="#93c5fd"/>
+    `),
+    sleep: BUBBLE_SHELL(`
+      <rect x="6" y="5" width="5" height="1" fill="#0284c7"/><rect x="9" y="6" width="2" height="1" fill="#0284c7"/>
+      <rect x="8" y="7" width="2" height="1" fill="#0284c7"/><rect x="7" y="8" width="2" height="1" fill="#0284c7"/>
+      <rect x="6" y="9" width="5" height="1" fill="#0284c7"/>
+      <rect x="12" y="7" width="4" height="1" fill="#38bdf8"/><rect x="14" y="8" width="2" height="1" fill="#38bdf8"/>
+      <rect x="13" y="9" width="2" height="1" fill="#38bdf8"/><rect x="12" y="10" width="4" height="1" fill="#38bdf8"/>
+    `),
+    alert: BUBBLE_SHELL(`
+      <rect x="10" y="4" width="2" height="5" fill="#dc2626"/>
+      <rect x="10" y="10" width="2" height="2" fill="#dc2626"/>
+      <rect x="10" y="4" width="1" height="2" fill="#fca5a5"/>
+    `),
+    happy: BUBBLE_SHELL(`
+      <rect x="6" y="7" width="2" height="1" fill="#18202c"/><rect x="7" y="6" width="2" height="1" fill="#18202c"/><rect x="8" y="7" width="2" height="1" fill="#18202c"/>
+      <rect x="12" y="7" width="2" height="1" fill="#18202c"/><rect x="13" y="6" width="2" height="1" fill="#18202c"/><rect x="14" y="7" width="2" height="1" fill="#18202c"/>
+      <rect x="6" y="9" width="2" height="1" fill="#fb7185"/><rect x="14" y="9" width="2" height="1" fill="#fb7185"/>
+      <rect x="9" y="9" width="4" height="1" fill="#f59e0b"/><rect x="10" y="10" width="2" height="1" fill="#f59e0b"/>
+    `),
+    water: BUBBLE_SHELL(`
+      <rect x="10" y="4" width="2" height="2" fill="#0ea5e9"/>
+      <rect x="9" y="6" width="4" height="2" fill="#38bdf8"/>
+      <rect x="8" y="8" width="6" height="3" fill="#0284c7"/>
+      <rect x="9" y="11" width="4" height="1" fill="#0369a1"/>
+      <rect x="9" y="7" width="1" height="2" fill="#e0f2fe"/>
+    `),
+    sparkle: BUBBLE_SHELL(`
+      <rect x="10" y="4" width="2" height="8" fill="#f59e0b"/>
+      <rect x="7" y="7" width="8" height="2" fill="#f59e0b"/>
+      <rect x="9" y="6" width="4" height="4" fill="#fde047"/>
+      <rect x="10" y="7" width="2" height="2" fill="#ffffff"/>
+    `),
+    leaf: BUBBLE_SHELL(`
+      <rect x="11" y="4" width="4" height="2" fill="#22c55e"/><rect x="9" y="5" width="5" height="3" fill="#16a34a"/>
+      <rect x="8" y="7" width="4" height="3" fill="#15803d"/><rect x="7" y="10" width="2" height="2" fill="#166534"/>
+      <rect x="11" y="5" width="2" height="1" fill="#86efac"/>
+    `),
+    dash: BUBBLE_SHELL(`
+      <rect x="7" y="5" width="8" height="1" fill="#64748b"/>
+      <rect x="5" y="8" width="11" height="2" fill="#0ea5e9"/>
+      <rect x="8" y="11" width="7" height="1" fill="#64748b"/>
+    `),
+  };
+
+  function renderEmoteHtml(kind) {
+    if (!kind) return '';
+    return PIXEL_EMOTE_SVGS[kind] || PIXEL_EMOTE_SVGS.sparkle;
+  }
+
+  // === 5. Lightweight 60fps Pixel-Art Canvas Particle Layer (Zero System Emojis!) ===
+  function drawPixelHeart(ctx, x, y, s) {
+    const px = Math.round(x);
+    const py = Math.round(y);
+    const p = Math.max(1.5, s * 0.22);
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(px - 2 * p, py - 2 * p, 2 * p, 2 * p);
+    ctx.fillRect(px + p, py - 2 * p, 2 * p, 2 * p);
+    ctx.fillRect(px - 3 * p, py - p, 7 * p, 2 * p);
+    ctx.fillRect(px - 2 * p, py + p, 5 * p, p);
+    ctx.fillRect(px - p, py + 2 * p, 3 * p, p);
+    ctx.fillRect(px, py + 3 * p, p, p);
+    ctx.fillStyle = '#fecaca';
+    ctx.fillRect(px - 2 * p, py - p, p, p);
+  }
+
+  function drawPixelStar(ctx, x, y, s, color = '#fde047') {
+    const px = Math.round(x);
+    const py = Math.round(y);
+    const p = Math.max(1.5, s * 0.22);
+    ctx.fillStyle = '#d97706';
+    ctx.fillRect(px - p * 0.5, py - 3 * p, p, 6 * p);
+    ctx.fillRect(px - 3 * p, py - p * 0.5, 6 * p, p);
+    ctx.fillStyle = color;
+    ctx.fillRect(px - p, py - p, 2 * p, 2 * p);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(px - p * 0.5, py - p * 0.5, p, p);
+  }
+
+  function drawPixelBerry(ctx, x, y, s) {
+    const px = Math.round(x);
+    const py = Math.round(y);
+    const p = Math.max(1.5, s * 0.24);
+    ctx.fillStyle = '#16a34a';
+    ctx.fillRect(px - p, py - 3 * p, 3 * p, p);
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(px - 2 * p, py - 2 * p, 5 * p, 3 * p);
+    ctx.fillRect(px - p, py + p, 3 * p, 2 * p);
+    ctx.fillStyle = '#fecaca';
+    ctx.fillRect(px - p, py - p, p, p);
+  }
+
+  function drawPixelZ(ctx, x, y, s) {
+    const px = Math.round(x);
+    const py = Math.round(y);
+    const p = Math.max(1.6, s * 0.2);
+    // Dark outline
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(px - 2.5 * p - 1, py - 2.5 * p - 1, 5 * p + 2, p + 2);
+    ctx.fillRect(px - 2.5 * p - 1, py + 1.5 * p - 1, 5 * p + 2, p + 2);
+    ctx.fillRect(px - 1.5 * p - 1, py - 1.5 * p - 1, 3 * p + 2, 3 * p + 2);
+    // Crisp cyan Z bars
+    ctx.fillStyle = '#7dd3fc';
+    ctx.fillRect(px - 2.5 * p, py - 2.5 * p, 5 * p, p);
+    ctx.fillRect(px + 0.5 * p, py - 1.5 * p, p, p);
+    ctx.fillRect(px - 0.5 * p, py - 0.5 * p, p, p);
+    ctx.fillRect(px - 1.5 * p, py + 0.5 * p, p, p);
+    ctx.fillRect(px - 2.5 * p, py + 1.5 * p, 5 * p, p);
+  }
+
   function createPastureFx() {
     const list = [];
 
@@ -296,7 +429,7 @@
         maxLife: opts.dur || 0.9,
         size: opts.size || 6,
         color: opts.color || '#ffffff',
-        text: opts.text || '',
+        kind: opts.kind || 'star',
         phase: Math.random() * Math.PI * 2,
       });
     }
@@ -307,43 +440,42 @@
           vx: (Math.random() - 0.5) * 28,
           vy: -10 - Math.random() * 16,
           dur: 0.45 + Math.random() * 0.2,
-          size: 3.5 + Math.random() * 3,
-          color: 'rgba(255, 252, 232, 0.78)',
+          size: 3.2 + Math.random() * 2.5,
+          color: 'rgba(255, 252, 232, 0.8)',
         });
       }
     }
 
     function burstHearts(x, y, count = 4) {
       for (let i = 0; i < count; i++) {
-        spawn('glyph', x + (Math.random() - 0.5) * 24, y - 16 - Math.random() * 10, {
+        spawn('pixel', x + (Math.random() - 0.5) * 24, y - 16 - Math.random() * 10, {
           vx: (Math.random() - 0.5) * 26,
-          vy: -32 - Math.random() * 18,
-          dur: 0.95 + Math.random() * 0.3,
-          size: 11 + Math.random() * 4,
-          text: i % 2 === 0 ? '💖' : '✨',
+          vy: -30 - Math.random() * 16,
+          dur: 0.9 + Math.random() * 0.25,
+          size: 8 + Math.random() * 3,
+          kind: i % 2 === 0 ? 'heart' : 'star',
         });
       }
     }
 
     function burstWater(x, y, count = 4) {
       for (let i = 0; i < count; i++) {
-        spawn('drop', x + (Math.random() - 0.5) * 16, y - 4, {
-          vx: 14 + Math.random() * 24,
-          vy: -34 - Math.random() * 22,
-          dur: 0.55 + Math.random() * 0.2,
-          size: 2.8 + Math.random() * 1.8,
-          color: i % 2 ? '#7dd3fc' : '#e0f2fe',
+        spawn('drop', x + (Math.random() - 0.5) * 14, y - 4, {
+          vx: 14 + Math.random() * 22,
+          vy: -32 - Math.random() * 20,
+          dur: 0.52 + Math.random() * 0.2,
+          size: 2.5 + Math.random() * 1.5,
+          color: i % 2 ? '#38bdf8' : '#e0f2fe',
         });
       }
     }
 
     function spawnZzz(x, y) {
-      spawn('zzz', x + 12, y - 24, {
+      spawn('zzz', x + 12, y - 22, {
         vx: 8,
-        vy: -18,
-        dur: 1.55,
-        size: 12,
-        text: 'Z',
+        vy: -16,
+        dur: 1.5,
+        size: 9,
       });
     }
 
@@ -365,15 +497,15 @@
         ctx.save();
         ctx.globalAlpha = Math.max(0, Math.min(1, p.life * 1.35));
         if (p.type === 'dust') {
+          const r = Math.round(p.size * (1.2 - p.life * 0.35));
           ctx.fillStyle = p.color;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, p.size * (1.25 - p.life * 0.4), 0, Math.PI * 2);
-          ctx.fill();
+          ctx.fillRect(Math.round(p.x - r), Math.round(p.y - r), r * 2, r * 2);
         } else if (p.type === 'drop') {
+          const r = Math.max(2, Math.round(p.size));
+          ctx.fillStyle = '#0369a1';
+          ctx.fillRect(Math.round(p.x - r), Math.round(p.y - r), r * 2, r * 2);
           ctx.fillStyle = p.color;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.fillRect(Math.round(p.x - r + 1), Math.round(p.y - r + 1), Math.max(1, r * 2 - 2), Math.max(1, r * 2 - 2));
         } else if (p.type === 'ring') {
           const r = p.size + (1 - p.life) * 34;
           ctx.strokeStyle = p.color;
@@ -382,19 +514,12 @@
           ctx.ellipse(p.x, p.y, r, r * 0.45, 0, 0, Math.PI * 2);
           ctx.stroke();
         } else if (p.type === 'zzz') {
-          const sc = 0.75 + (1 - p.life) * 0.65;
-          ctx.font = `900 ${Math.round(p.size * sc)}px system-ui, sans-serif`;
-          ctx.textAlign = 'center';
-          ctx.strokeStyle = '#1e293b';
-          ctx.lineWidth = 2.6;
-          ctx.strokeText(p.text, p.x, p.y);
-          ctx.fillStyle = '#bae6fd';
-          ctx.fillText(p.text, p.x, p.y);
-        } else if (p.type === 'glyph') {
-          ctx.font = `${Math.round(p.size)}px system-ui, sans-serif`;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(p.text, p.x, p.y);
+          const sc = 0.72 + (1 - p.life) * 0.6;
+          drawPixelZ(ctx, p.x, p.y, p.size * sc);
+        } else if (p.type === 'pixel') {
+          if (p.kind === 'heart') drawPixelHeart(ctx, p.x, p.y, p.size);
+          else if (p.kind === 'berry') drawPixelBerry(ctx, p.x, p.y, p.size);
+          else drawPixelStar(ctx, p.x, p.y, p.size, p.color || '#fde047');
         }
         ctx.restore();
       }
@@ -405,6 +530,8 @@
 
   const api = {
     CLIPS,
+    PIXEL_EMOTE_SVGS,
+    renderEmoteHtml,
     classifyArchetype,
     createAnimator,
     transitionClip,
