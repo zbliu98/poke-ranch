@@ -3295,3 +3295,72 @@ body {
   .ds-nursery-center { flex-direction: row; padding: 2px 0; }
   .ds-egg-grid, .ds-mart-grid, .ds-gear-bar { grid-template-columns: 1fr; }
 }
+
+/* === Authentic Nintendo DS Pokédex === */
+.ds-dex-shell {
+  margin-top: 10px; border-radius: 16px; border: 2.5px solid #09131d; overflow: hidden;
+  background: linear-gradient(180deg, #1b2838 0%, #111b27 100%);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.34); color: #f8fafc;
+}
+.ds-dex-header {
+  padding: 10px 13px;
+  background: linear-gradient(180deg, #c62828 0%, #8e1b1b 100%);
+  border-bottom: 2.5px solid #09131d;
+}
+.ds-dex-brand { display: flex; align-items: center; gap: 10px; }
+.ds-dex-lens {
+  width: 24px; height: 24px; border-radius: 50%; flex-shrink: 0;
+  background: radial-gradient(circle at 32% 30%, #e0f2fe, #38bdf8 48%, #0284c7 100%);
+  border: 2.5px solid #f8fafc; box-shadow: 0 0 10px rgba(56, 189, 248, 0.7), inset 0 0 0 1px #0f172a;
+}
+.ds-dex-title { font-size: 14px; font-weight: 700; color: #ffffff; letter-spacing: 0.03em; }
+.ds-dex-sub { font-size: 11.5px; color: #fecaca; margin-top: 1px; }
+.ds-dex-filters {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px;
+  padding: 9px 11px 4px;
+}
+.ds-dex-fbtn {
+  min-height: 30px !important; padding: 3px 6px !important; border-radius: 8px;
+  border: 1.8px solid #0a1420 !important;
+  background: linear-gradient(180deg, #25364a 0%, #1a2736 100%) !important;
+  color: #cbd5e1 !important; font-size: 11.5px; font-weight: 700;
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+}
+.ds-dex-fbtn small { font-size: 10px; opacity: 0.78; }
+.ds-dex-fbtn[aria-pressed="true"] {
+  background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%) !important;
+  color: #ffffff !important; border-color: #fecaca !important;
+}
+.ds-dex-grid {
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px;
+  padding: 9px 11px 12px;
+}
+.ds-dex-cell {
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  padding: 6px 5px 7px; border-radius: 10px; border: 1.8px solid #1e3144;
+  background: rgba(15, 27, 40, 0.85); text-align: center;
+}
+.ds-dex-cell.is-caught {
+  border-color: #34d399;
+  background: linear-gradient(180deg, rgba(16, 75, 62, 0.55) 0%, rgba(14, 34, 42, 0.92) 100%);
+}
+.ds-dex-cell.is-seen {
+  border-color: #38bdf8;
+  background: linear-gradient(180deg, rgba(24, 60, 96, 0.52) 0%, rgba(15, 29, 44, 0.92) 100%);
+}
+.ds-dex-cell.is-seen img { filter: saturate(0.62) brightness(0.95); opacity: 0.9; }
+.ds-dex-cell.is-unseen img { filter: brightness(0) opacity(0.24); }
+.ds-dex-cell img { width: 52px; height: 52px; object-fit: contain; }
+.ds-dex-top {
+  width: 100%; display: flex; justify-content: space-between; align-items: center;
+  font-size: 9.5px; color: #94a3b8; font-weight: 700;
+}
+.ds-dex-name { font-size: 11px; font-weight: 700; color: #f8fafc; line-height: 1.25; }
+.ds-dex-cell.is-unseen .ds-dex-name { color: #64748b; }
+.ds-dex-badge { font-size: 9px; font-weight: 700; padding: 0 4px; border-radius: 4px; line-height: 1.4; }
+.ds-dex-badge.seen { background: rgba(56, 189, 248, 0.25); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.5); }
+.ds-dex-badge.shiny { color: #fde047; font-size: 11px; padding: 0; }
+@media (max-width: 560px) {
+  .ds-dex-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ds-dex-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

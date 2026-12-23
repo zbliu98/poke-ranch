@@ -214,6 +214,7 @@ const server = http.createServer(async (req, res) => {
         case 'throw_ball': result = core.throwBall(state, body.wildId, body.ballId, Boolean(body.inBattle)); break;
         case 'feed_berry': result = core.feedBerry(state, body.wildId); break;
         case 'flee_wild': result = core.fleeWild(state, body.wildId); break;
+        case 'mark_seen': result = core.markSpeciesSeen(state, body.speciesId); break;
         case 'collect_pickup': result = core.collectMapPickup(state, body.pickupId); break;
         case 'descend_dungeon': result = core.descendDungeonFloor(state); break;
         case 'battle_wild': result = core.battleWild(state, body.wildId, body.mode || 'weaken', body.moveId || null); break;

@@ -1264,6 +1264,7 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
   const leadMoves = ensurePokemonMoves(lead);
   const leadSp = SPECIES_BY_ID.get(lead.speciesId);
   const wildSp = SPECIES_BY_ID.get(wild.speciesId);
+  markPokedex(state, wild.speciesId, { seen: true });
   const leadStats = calcBattleStats(lead);
   ensurePokemonHp(lead);
   if (lead.hp <= 0) {
@@ -1715,7 +1716,20 @@ function feedBerry(state, wildId) {
 
 function fleeWild(state, wildId) {
   const idx = state.wildQueue.findIndex((w) => w.id === wildId);
-  if (idx >= 0) state.wildQueue.splice(idx, 1);
+  if (idx >= 0) {
+    markPokedex(state, state.wildQueue[idx].speciesId, { seen: true });
+    state.wildQueue.splice(idx, 1);
+  }
+  return { ok: true };
+}
+
+function markSpeciesSeen(state, speciesId) {
+  const id = Number(speciesId);
+  if (!SPECIES_BY_ID.has(id)) return { ok: false };
+  const entry = state.pokedex[id];
+  if (!entry || !entry.seen) {
+    markPokedex(state, id, { seen: true });
+  }
   return { ok: true };
 }
 
@@ -2149,6 +2163,7 @@ function enrichStateForClient(state) {
     partyNeedsHeal: state.party.some((p) => ensurePokemonHp(p) < p.maxHp || Boolean(p.status)),
     hasFlameBody: state.party.some((p) => SPECIES_BY_ID.get(p.speciesId)?.ability?.flameBody),
     pokedexCount: Object.values(state.pokedex).filter((x) => x.caught > 0).length,
+    pokedexSeenCount: Object.values(state.pokedex).filter((x) => x.seen > 0 || x.caught > 0).length,
     totalSpecies: SPECIES_BY_ID.size,
   };
 }
@@ -2168,6 +2183,7 @@ module.exports = {
   throwBall,
   feedBerry,
   fleeWild,
+  markSpeciesSeen,
   battleWild,
   healParty,
   useMedicine,

@@ -19,6 +19,7 @@
   let sseConnected = false;
   let activeTab = 'wild';
   let shopPocket = 'supply'; // 'supply' | 'held' | 'tm'
+  let dexFilter = 'all'; // 'all' | 'caught' | 'seen' | 'unseen'
   let selectedMonUid = null;
   let lastToast = '';
   let flashTicker = false;
@@ -794,13 +795,56 @@
   }
 
   function renderDexTab() {
-    return `<div class="section-card"><div class="sec-title"><span>${L('dexTitle', { c: state.pokedexCount, t: state.totalSpecies })}</span><span style="font-size:12px;color:#92400e">${L('shinyCount')} ${state.stats.shinyCount}</span></div><div class="dex-grid">${catalog.species.map((sp) => {
+    const seenTotal = state.pokedexSeenCount ?? Object.values(state.pokedex || {}).filter((x) => x.seen > 0 || x.caught > 0).length;
+    const seenOnlyTotal = Math.max(0, seenTotal - state.pokedexCount);
+    const list = catalog.species.filter((sp) => {
       const entry = state.pokedex[sp.id];
-      const caught = entry && entry.caught > 0;
-      const seen = entry && entry.seen > 0;
-      const hasShiny = entry && entry.shiny > 0;
-      return `<div class="dex-cell ${caught ? 'caught' : ''} ${!seen ? 'unseen' : ''}"><img src="${hasShiny ? sp.artShiny : sp.art}" alt="${esc(spName(sp))}" /><div style="font-weight:750">${seen ? esc(spName(sp)) : '???'}</div><div style="font-size:10px;color:#5a7073">#${sp.id} ${hasShiny ? '✨' : caught ? '●' : ''}</div></div>`;
-    }).join('')}</div></div>`;
+      const caught = Boolean(entry && entry.caught > 0);
+      const seen = Boolean(caught || (entry && entry.seen > 0));
+      if (dexFilter === 'caught') return caught;
+      if (dexFilter === 'seen') return seen && !caught;
+      if (dexFilter === 'unseen') return !seen;
+      return true;
+    });
+
+    const cells = list.map((sp) => {
+      const entry = state.pokedex[sp.id];
+      const caught = Boolean(entry && entry.caught > 0);
+      const seen = Boolean(caught || (entry && entry.seen > 0));
+      const hasShiny = Boolean(entry && entry.shiny > 0);
+      const cls = caught ? 'is-caught' : seen ? 'is-seen' : 'is-unseen';
+      const statusBadge = caught
+        ? (hasShiny
+          ? `<span class="ds-dex-badge shiny">★</span>`
+          : `<svg class="ds-dex-ball" viewBox="0 0 20 20" width="12" height="12"><circle cx="10" cy="10" r="8.2" fill="#f8fafc" stroke="#0f172a" stroke-width="2"/><path d="M1.8 10a8.2 8.2 0 0 1 16.4 0z" fill="#ef4444"/><line x1="1.8" y1="10" x2="18.2" y2="10" stroke="#0f172a" stroke-width="2"/><circle cx="10" cy="10" r="2.6" fill="#fff" stroke="#0f172a" stroke-width="1.6"/></svg>`)
+        : seen
+          ? `<span class="ds-dex-badge seen">${isZh() ? '已遇' : 'SEEN'}</span>`
+          : '';
+      return `<div class="ds-dex-cell ${cls}" title="${seen ? `${esc(spName(sp))} #${sp.id}${caught ? (isZh() ? ' · 已收服' : ' · Caught') : (isZh() ? ' · 已遇见未收服' : ' · Seen only')}` : `#${sp.id} ???`}">
+        <div class="ds-dex-top"><span class="ds-dex-num">#${String(sp.id).padStart(3, '0')}</span>${statusBadge}</div>
+        <img src="${hasShiny ? sp.artShiny : sp.art}" alt="${seen ? esc(spName(sp)) : '???'}" />
+        <div class="ds-dex-name">${seen ? esc(spName(sp)) : '???'}</div>
+      </div>`;
+    }).join('');
+
+    return `<div class="ds-dex-shell">
+      <div class="ds-dex-header">
+        <div class="ds-dex-brand">
+          <span class="ds-dex-lens"></span>
+          <div>
+            <div class="ds-dex-title">${isZh() ? '宝可梦图鉴 · POKÉDEX' : 'POKÉDEX'}</div>
+            <div class="ds-dex-sub">${isZh() ? `已收服 ${state.pokedexCount}/${state.totalSpecies} · 已遇见 ${seenTotal}/${state.totalSpecies} · 闪光 ${state.stats.shinyCount}` : `Caught ${state.pokedexCount}/${state.totalSpecies} · Seen ${seenTotal}/${state.totalSpecies} · Shiny ${state.stats.shinyCount}`}</div>
+          </div>
+        </div>
+      </div>
+      <div class="ds-dex-filters">
+        <button class="ds-dex-fbtn" data-dex-filter="all" aria-pressed="${dexFilter === 'all'}">${isZh() ? '全部' : 'All'} <small>${state.totalSpecies}</small></button>
+        <button class="ds-dex-fbtn" data-dex-filter="caught" aria-pressed="${dexFilter === 'caught'}">${isZh() ? '已收服' : 'Caught'} <small>${state.pokedexCount}</small></button>
+        <button class="ds-dex-fbtn" data-dex-filter="seen" aria-pressed="${dexFilter === 'seen'}">${isZh() ? '已遇见未抓' : 'Seen Only'} <small>${seenOnlyTotal}</small></button>
+        <button class="ds-dex-fbtn" data-dex-filter="unseen" aria-pressed="${dexFilter === 'unseen'}">${isZh() ? '未发现' : 'Unseen'} <small>${Math.max(0, state.totalSpecies - seenTotal)}</small></button>
+      </div>
+      ${list.length ? `<div class="ds-dex-grid">${cells}</div>` : `<div class="ds-pc-empty">${isZh() ? '当前分类下暂无宝可梦记录' : 'No Pokémon in this filter yet'}</div>`}
+    </div>`;
   }
 
   function renderModal() {
@@ -996,6 +1040,9 @@
   function launchEncounterBattle(wild, fromWalk = false) {
     const lead = state?.party?.[0];
     if (!wild) return;
+    if (!state?.pokedex?.[wild.speciesId]?.seen) {
+      apiPost('/api/action', { type: 'mark_seen', speciesId: wild.speciesId }).then((r) => { if (r?.state) state = r.state; }).catch(() => {});
+    }
     if (!lead || (lead.hp ?? lead.maxHp ?? 1) <= 0) {
       triggerTicker(L('leadFaintedWarn'));
       return;
@@ -1039,6 +1086,7 @@
     const d = btn.dataset;
     if (d.tab) { activeTab = d.tab; render(); return; }
     if (d.shopPocket) { shopPocket = d.shopPocket; animStage?.Sfx?.blip?.(); render(); return; }
+    if (d.dexFilter) { dexFilter = d.dexFilter; animStage?.Sfx?.blip?.(); render(); return; }
     if (d.selectMon) { selectedMonUid = d.selectMon; animStage?.Sfx?.blip?.(); render(); return; }
     if (d.act === 'open-sponsor') { modal = { kind: 'sponsor' }; render(); return; }
     if (d.act === 'heal-party') {

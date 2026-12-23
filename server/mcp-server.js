@@ -86,6 +86,9 @@ function runAction(args = {}) {
     case 'flee_wild':
       result = core.fleeWild(state, args.wildId);
       break;
+    case 'mark_seen':
+      result = core.markSpeciesSeen(state, args.speciesId);
+      break;
     case 'collect_pickup':
       result = core.collectMapPickup(state, args.pickupId);
       break;
