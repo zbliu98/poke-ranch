@@ -154,7 +154,20 @@ const server = http.createServer(async (req, res) => {
   const pathname = new URL(req.url, `http://${HOST}:${PORT}`).pathname;
 
   if (req.method === 'GET' && pathname === '/api/health') {
-    return sendJson(res, 200, { ok: true, port: PORT, codexWatching: fs.existsSync(CODEX_SESSIONS_DIR), clients: sseClients.size });
+    return sendJson(res, 200, { ok: true, port: PORT, codexWatching: fs.existsSync(CODEX_SESSIONS_DIR), clients: sseClients.size, bootId: SERVER_BOOT_ID });
+  }
+
+  // Lightweight non-blocking poll endpoint (0 persistent sockets — immune to HTTP/1.1 6-connection limit!)
+  if (req.method === 'GET' && pathname === '/api/poll') {
+    const reqUrl = new URL(req.url, `http://${HOST}:${PORT}`);
+    const since = reqUrl.searchParams.get('since') || '';
+    const sig = getSaveSig();
+    if (since && since === sig) {
+      return sendJson(res, 200, { ok: true, changed: false, sig, bootId: SERVER_BOOT_ID });
+    }
+    reloadState();
+    const enriched = core.enrichStateForClient(state);
+    return sendJson(res, 200, { ok: true, changed: true, sig: lastSaveSig, bootId: SERVER_BOOT_ID, state: enriched });
   }
 
   if (req.method === 'GET' && pathname === '/api/state') {
@@ -167,6 +180,13 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'GET' && pathname === '/api/events') {
+    // Cap legacy SSE clients at 2 so stale browser tabs can NEVER exhaust Chrome's 6-socket HTTP/1.1 pool!
+    while (sseClients.size >= 2) {
+      const oldest = sseClients.values().next().value;
+      if (!oldest) break;
+      sseClients.delete(oldest);
+      try { oldest.end(); } catch {}
+    }
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
     res.write(`event: connected\ndata: ${JSON.stringify({ ok: true, at: Date.now(), bootId: SERVER_BOOT_ID })}\n\n`);
     sseClients.add(res);

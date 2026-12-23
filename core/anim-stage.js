@@ -1086,7 +1086,16 @@
         } else {
           setNarration(isZh ? `派出下一只宝可梦…` : `Sending out next Pokémon…`);
         }
-        const res = await onSwitch(swBtn.dataset.pkSwitch);
+        let res = null;
+        try {
+          res = await onSwitch(swBtn.dataset.pkSwitch);
+        } catch {
+          leadImg.classList.remove('anim-absorb', 'anim-faint');
+          animating = false;
+          menu = wasFainted ? 'party' : 'root';
+          renderBottom();
+          return;
+        }
         after(wasFainted ? 220 : 420, () => {
           const nextLead = res?.state?.party?.[0];
           const nextWild = res?.state?.wildQueue?.find((w) => w.id === wild.id);
@@ -1200,7 +1209,16 @@
         Sfx.ballThrow();
         ballSlot.innerHTML = `<div id="pk-live-ball" class="css-pokeball ball-${ballId} pk-ball-throw"><div class="pb-top"></div><div class="pb-band"></div><div class="pb-btn"></div></div>`;
 
-        const res = await onCatch(wild.id, ballId);
+        let res = null;
+        try {
+          res = await onCatch(wild.id, ballId);
+        } catch {
+          ballSlot.innerHTML = '';
+          animating = false;
+          menu = 'root';
+          renderBottom();
+          return;
+        }
         const ca = res?.anim;
         if (!res?.ok || !ca) {
           ballSlot.innerHTML = '';

@@ -61,9 +61,31 @@
     return labels.map(([k, z]) => `${z}:${ivs[k] === 31 ? '★31' : ivs[k]}`).join('  ');
   }
 
-  async function apiGet(url) { return (await fetch(url)).json(); }
+  async function apiGet(url) {
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const tid = ctrl ? setTimeout(() => ctrl.abort(), 8000) : null;
+    try {
+      const res = await fetch(url, ctrl ? { signal: ctrl.signal, cache: 'no-store' } : { cache: 'no-store' });
+      return await res.json();
+    } finally {
+      if (tid) clearTimeout(tid);
+    }
+  }
   async function apiPost(url, body) {
-    return (await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const tid = ctrl ? setTimeout(() => ctrl.abort(), 8000) : null;
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        cache: 'no-store',
+        ...(ctrl ? { signal: ctrl.signal } : {}),
+      });
+      return await res.json();
+    } finally {
+      if (tid) clearTimeout(tid);
+    }
   }
 
   function triggerTicker(msg) {
@@ -79,7 +101,10 @@
 
   async function sendAction(payload, opts = {}) {
     const data = await apiPost('/api/action', payload);
-    if (data.state) state = data.state;
+    if (data.state) {
+      state = data.state;
+      if (syncChannel) try { syncChannel.postMessage({ state }); } catch {}
+    }
     if (!data.ok && (data.error || data.errorEn)) { triggerTicker(`⚠️ ${pickErr(data)}`); return data; }
 
     if (opts.inBattle) {
@@ -170,40 +195,61 @@
   }
 
   let serverBootId = null;
+  let lastPollSig = '';
+  let pollTimer = null;
+  const syncChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('pokeranch_sync') : null;
+  if (syncChannel) {
+    syncChannel.onmessage = (ev) => {
+      if (ev?.data?.state) { state = ev.data.state; render(); }
+    };
+  }
+
+  // Zero-persistent-socket live sync (immune to Chrome's 6-connection HTTP/1.1 pool exhaustion!)
   function connectSSE() {
-    const es = new EventSource('/api/events');
-    es.addEventListener('connected', (ev) => {
+    sseConnected = true;
+    const runPoll = async () => {
       try {
-        const info = JSON.parse(ev.data);
-        if (info?.bootId) {
-          if (serverBootId && serverBootId !== info.bootId) {
+        const res = await apiGet(`/api/poll?since=${encodeURIComponent(lastPollSig)}`);
+        if (!res?.ok) throw new Error('poll failed');
+        if (res.bootId) {
+          if (serverBootId && serverBootId !== res.bootId) {
             const nextUrl = new URL(window.location.href);
-            nextUrl.searchParams.set('_v', info.bootId);
+            nextUrl.searchParams.set('_v', res.bootId);
             window.location.replace(nextUrl.toString());
             return;
           }
-          serverBootId = info.bootId;
+          serverBootId = res.bootId;
           if (window.location.search.includes('_v=')) {
             const clean = new URL(window.location.href);
             clean.searchParams.delete('_v');
             window.history.replaceState({}, '', clean.pathname + clean.search);
           }
         }
-      } catch {}
-      sseConnected = true;
-      render();
+        sseConnected = true;
+        if (res.sig) lastPollSig = res.sig;
+        if (res.changed && res.state) {
+          const prevPrompts = state?.stats?.totalPrompts ?? 0;
+          state = res.state;
+          if (state.stats?.totalPrompts > prevPrompts && state.logs?.[0]) {
+            triggerTicker(logText(state.logs[0]));
+          } else {
+            render();
+          }
+        }
+      } catch {
+        sseConnected = false;
+      } finally {
+        const delay = document.hidden ? 4500 : 1400;
+        pollTimer = setTimeout(runPoll, delay);
+      }
+    };
+    runPoll();
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && pollTimer) {
+        clearTimeout(pollTimer);
+        runPoll();
+      }
     });
-    es.addEventListener('prompt_tick', (ev) => {
-      try {
-        const data = JSON.parse(ev.data);
-        state = data.state;
-        triggerTicker(isZh() ? data.summary.summaryText : (data.summary.summaryTextEn || data.summary.summaryText));
-      } catch {}
-    });
-    es.addEventListener('state_update', (ev) => {
-      try { state = JSON.parse(ev.data).state; render(); } catch {}
-    });
-    es.onerror = () => { sseConnected = false; render(); };
   }
 
   function renderPasture() {
