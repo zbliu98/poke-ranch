@@ -107,6 +107,9 @@ function runAction(args = {}) {
     case 'heal_party':
       result = core.healParty(state);
       break;
+    case 'use_medicine':
+      result = core.useMedicine(state, args.uid, args.itemId, args.wildId || null);
+      break;
     case 'set_daycare':
       result = core.setDaycareSlot(state, Number(args.slot), args.uid || null);
       break;

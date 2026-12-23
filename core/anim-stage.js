@@ -313,7 +313,7 @@
   // 0. AUTHENTIC MAIN-SERIES POKÉMON BATTLE SCREEN (GBA Emerald × DS Platinum × Switch SV)
   // Top Screen: Illustrated SVG Zone Scenery + Skewed Metallic HUDs + Back/Front Animated Sprites + 6-Ball Party Strip
   // Bottom Console: Authentic Dialogue Box + Diagonal Glossy FIGHT / BAG / POKÉMON / RUN + Type-Emblem Move Cards!
-  function openTurnBattle(initialWild, initialLead, { catalog, isZh, defaultMode = 'ko', getState, onTurn, onCatch, onBerry, onSwitch }) {
+  function openTurnBattle(initialWild, initialLead, { catalog, isZh, defaultMode = 'ko', getState, onTurn, onCatch, onBerry, onSwitch, onMedicine }) {
     let wild = initialWild;
     let lead = initialLead;
     let menu = 'root'; // 'root' | 'fight' | 'bag' | 'party' | 'anim' | 'ended'
@@ -469,17 +469,19 @@
       refreshPartyStrip();
     }
 
-    function handleLeadDown(outcome, expGain = 0) {
+    function handleLeadDown(outcome, expGain = 0, lostCoins = 0) {
       Sfx.faint();
       leadImg.classList.add('anim-faint');
       refreshPartyStrip();
       if (outcome === 'whiteout') {
         ended = true;
         mustSwitch = false;
+        const lossZh = lostCoins > 0 ? `（慌乱中遗失了 <b>🪙${lostCoins} 金币</b>）` : '';
+        const lossEn = lostCoins > 0 ? ` (Dropped <b>🪙${lostCoins} Coins</b> in panic)` : '';
         setNarration(
           isZh
-            ? `😵 <b>${esc(getLeadName())}</b> 倒下了！同行队伍全部耗尽体力，眼前一黑… 匆忙跑回 🏥 <b>宝可梦中心</b>恢复了全队体力！`
-            : `😵 <b>${esc(getLeadName())}</b> fainted! You're out of usable Pokémon… Scurried back to the 🏥 <b>Pokémon Center</b>!`,
+            ? `😵 <b>${esc(getLeadName())}</b> 倒下了！同行队伍全部耗尽体力，眼前一黑… 匆忙跑回 🏥 <b>宝可梦中心</b>恢复了全队体力！${lossZh}`
+            : `😵 <b>${esc(getLeadName())}</b> fainted! Out of usable Pokémon… Scurried back to the 🏥 <b>Pokémon Center</b>!${lossEn}`,
           true,
           isZh ? '返回宝可梦中心 ▶' : 'Pokémon Center ▶'
         );
@@ -487,8 +489,8 @@
         const expNote = expGain ? ` (+${expGain} EXP)` : '';
         setNarration(
           isZh
-            ? `😵 <b>${esc(getLeadName())}</b> 倒下了（HP 0，需去 🏥 精灵中心恢复）${expNote}！请选择下一只健康的宝可梦出战！`
-            : `😵 <b>${esc(getLeadName())}</b> fainted (0 HP — heal at 🏥 Poké Center)${expNote}! Send out your next healthy Pokémon!`
+            ? `😵 <b>${esc(getLeadName())}</b> 倒下了（HP 0，需用 💎活力碎片 或 🏥精灵中心恢复）${expNote}！请选择下一只健康的宝可梦出战！`
+            : `😵 <b>${esc(getLeadName())}</b> fainted (0 HP — use 💎 Revive or 🏥 Poké Center)${expNote}! Send out your next healthy Pokémon!`
         );
         after(1050, () => {
           animating = false;
@@ -598,13 +600,33 @@
         const berryBtn = !wild.fedBerry && (bag.razz_berry || 0) > 0
           ? `<button class="pk-bag-btn berry" data-pk-berry="1"><span>🍓 <b>${isZh ? '蔓莓果' : 'Razz Berry'}</b> ×${bag.razz_berry}</span><span class="pk-chance-tag">+28%</span></button>`
           : '';
+        const leadHp = lead.hp ?? lead.maxHp ?? 1;
+        const leadMax = lead.maxHp || 1;
+        const leadNeedsMed = leadHp > 0 && (leadHp < leadMax || Boolean(lead.status));
+        const faintedMate = (st?.party || []).find((p) => (p.hp ?? p.maxHp ?? 1) <= 0);
+        const medBtns = [];
+        if ((bag.potion || 0) > 0 && leadNeedsMed && catalog.items.potion) {
+          const it = catalog.items.potion;
+          medBtns.push(`<button class="pk-bag-btn med" data-pk-med="potion" data-pk-target="${lead.uid}"><span>${it.icon} <b>${esc(isZh ? it.zh : it.en)}</b> ×${bag.potion}</span><span class="pk-chance-tag">+50% HP</span></button>`);
+        }
+        if ((bag.full_restore || 0) > 0 && leadNeedsMed && catalog.items.full_restore) {
+          const it = catalog.items.full_restore;
+          medBtns.push(`<button class="pk-bag-btn med" data-pk-med="full_restore" data-pk-target="${lead.uid}"><span>${it.icon} <b>${esc(isZh ? it.zh : it.en)}</b> ×${bag.full_restore}</span><span class="pk-chance-tag">MAX HP</span></button>`);
+        }
+        if ((bag.revive || 0) > 0 && faintedMate && catalog.items.revive) {
+          const it = catalog.items.revive;
+          const mSp = faintedMate.species;
+          const mName = isZh ? mSp.zh : mSp.en;
+          medBtns.push(`<button class="pk-bag-btn med" data-pk-med="revive" data-pk-target="${faintedMate.uid}"><span>${it.icon} <b>${esc(isZh ? it.zh : it.en)}</b> ×${bag.revive}</span><span class="pk-chance-tag">${esc(mName)}</span></button>`);
+        }
         bottomEl.innerHTML = `<div class="pk-sub-panel">
           <div class="pk-sub-head">
-            <span>🎒 ${isZh ? '战斗背包（投球直接捕捉！）' : 'Battle Bag (Throw Poké Balls!)'}</span>
+            <span>🎒 ${isZh ? '战斗背包（精灵球 / 伤药 / 复活）' : 'Battle Bag (Balls & Medicine)'}</span>
             <button class="pk-back-btn sm" data-pk-menu="root">← ${isZh ? '返回' : 'BACK'}</button>
           </div>
           <div class="pk-bag-grid">
             ${berryBtn}
+            ${medBtns.join('')}
             ${balls || `<div class="pk-sub-empty">${isZh ? '背包里没有精灵球了，去友好商店补货吧！' : 'Out of Poké Balls! Restock at Poké Mart.'}</div>`}
           </div>
         </div>`;
@@ -817,6 +839,59 @@
         return;
       }
 
+      // IN-BATTLE MEDICINE (Consumes turn -> Wild counterattacks!)
+      const medBtn = e.target.closest('[data-pk-med]');
+      if (medBtn && !ended && typeof onMedicine === 'function') {
+        const itemId = medBtn.dataset.pkMed;
+        const targetUid = medBtn.dataset.pkTarget;
+        const medIt = catalog.items[itemId];
+        animating = true;
+        menu = 'anim';
+        Sfx.heal();
+        setNarration(isZh ? `使用了 <b>${medIt.icon}${esc(medIt.zh)}</b>！` : `Used <b>${medIt.icon}${esc(medIt.en)}</b>!`);
+        const res = await onMedicine(targetUid, itemId, wild.id);
+        if (!res?.ok) {
+          animating = false;
+          menu = 'bag';
+          renderBottom();
+          return;
+        }
+        if (targetUid === lead.uid) {
+          setHpUi('lead', res.hpAfterHeal, res.maxHp);
+          if (itemId === 'full_restore') {
+            const leadStEl = el.querySelector('#pk-lead-status');
+            if (leadStEl) leadStEl.innerHTML = '';
+          }
+        }
+        refreshPartyStrip();
+        setNarration(isZh ? esc(res.message) : esc(res.messageEn || res.message));
+        after(820, () => {
+          if (res.counterAction) {
+            playSingleAction(res.counterAction, () => {
+              const nextLead = res.state?.party?.[0];
+              if (nextLead) lead = nextLead;
+              const leadStEl = el.querySelector('#pk-lead-status');
+              if (leadStEl) leadStEl.innerHTML = statusPillHtml(res.leadStatus, isZh);
+              refreshPartyStrip();
+              if (res.leadOutcome === 'whiteout' || res.leadOutcome === 'fainted') {
+                handleLeadDown(res.leadOutcome, 0, res.lostCoins || 0);
+              } else {
+                animating = false;
+                menu = 'root';
+                renderBottom();
+              }
+            });
+          } else {
+            const nextLead = res.state?.party?.[0];
+            if (nextLead) lead = nextLead;
+            animating = false;
+            menu = 'root';
+            renderBottom();
+          }
+        });
+        return;
+      }
+
       // IN-BATTLE POKÉ BALL THROW (DIRECTLY ON THE LIVE BATTLEFIELD!)
       const ballBtn = e.target.closest('[data-pk-ball]');
       if (ballBtn && !ended && typeof onCatch === 'function') {
@@ -902,7 +977,7 @@
                     if (leadStEl) leadStEl.innerHTML = statusPillHtml(ca.leadStatus, isZh);
                     refreshPartyStrip();
                     if (ca.leadOutcome === 'whiteout' || ca.leadOutcome === 'fainted') {
-                      handleLeadDown(ca.leadOutcome, 0);
+                      handleLeadDown(ca.leadOutcome, 0, ca.lostCoins || 0);
                     } else {
                       animating = false;
                       menu = 'root';
@@ -981,7 +1056,7 @@
               isZh ? '胜利结算 ▶' : 'Victory ▶'
             );
           } else if (ta.outcome === 'fainted' || ta.outcome === 'whiteout') {
-            handleLeadDown(ta.outcome, ta.expGain);
+            handleLeadDown(ta.outcome, ta.expGain, ta.lostCoins || 0);
           } else {
             animating = false;
             rareKoArmed = false;

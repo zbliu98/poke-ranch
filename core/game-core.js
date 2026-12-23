@@ -133,6 +133,9 @@ function createInitialSave(starterId = 4) {
       ultra_ball: 2,
       master_ball: 0,
       razz_berry: 5,
+      potion: 2,
+      full_restore: 0,
+      revive: 1,
       rare_candy: 2,
       destiny_knot: 0,
       everstone: 0,
@@ -158,6 +161,7 @@ function createInitialSave(starterId = 4) {
       totalEvolved: 0,
       shinyCount: starter.shiny ? 1 : 0,
       promptsSinceWild: 0,
+      lastCenterHealPrompt: -99,
       lastPromptAt: null,
       lastSource: null,
     },
@@ -204,7 +208,87 @@ function ensurePokemonHp(poke) {
   return poke.hp;
 }
 
-function healParty(state) {
+const POKE_CENTER_COOLDOWN = 3;
+
+function getPokeCenterStatus(state) {
+  let faintedCount = 0;
+  let injuredCount = 0;
+  for (const p of state.party || []) {
+    const hp = ensurePokemonHp(p);
+    if (hp <= 0) faintedCount += 1;
+    else if (hp < p.maxHp || p.status) injuredCount += 1;
+  }
+  const needsHeal = faintedCount > 0 || injuredCount > 0;
+  const totalPrompts = state.stats?.totalPrompts || 0;
+  const lastHeal = state.stats?.lastCenterHealPrompt ?? -99;
+  const promptsSince = Math.max(0, totalPrompts - lastHeal);
+  const cooldownLeft = Math.max(0, POKE_CENTER_COOLDOWN - promptsSince);
+  const freeReady = cooldownLeft === 0;
+  const urgentCost = needsHeal ? Math.max(40, Math.min(240, faintedCount * 60 + injuredCount * 25)) : 0;
+  return {
+    cooldownLeft,
+    cooldownMax: POKE_CENTER_COOLDOWN,
+    freeReady,
+    urgentCost,
+    canAffordUrgent: (state.coins || 0) >= urgentCost,
+    needsHeal,
+    faintedCount,
+    injuredCount,
+  };
+}
+
+function applyWhiteout(state) {
+  const lostCoins = state.coins > 0 ? Math.min(state.coins, Math.max(1, Math.floor(state.coins * 0.15))) : 0;
+  state.coins = Math.max(0, (state.coins || 0) - lostCoins);
+  if (!state.stats) state.stats = {};
+  state.stats.lastCenterHealPrompt = state.stats.totalPrompts || 0;
+  for (const p of state.party || []) {
+    const st = calcBattleStats(p);
+    p.maxHp = st.maxHp;
+    p.hp = st.maxHp;
+    p.status = null;
+  }
+  for (const w of state.wildQueue || []) {
+    if (w.activeBattle) w.activeBattle = null;
+  }
+  return lostCoins;
+}
+
+function healParty(state, opts = {}) {
+  const forceFree = Boolean(opts && opts.forceFree);
+  const status = getPokeCenterStatus(state);
+  if (!status.needsHeal) {
+    return {
+      ok: true,
+      healed: 0,
+      cost: 0,
+      wasUrgent: false,
+      cooldownLeft: status.cooldownLeft,
+      message: '🏥 同行队伍已经全部满血健康了！',
+      messageEn: '🏥 Your party is already at full health!',
+    };
+  }
+
+  let cost = 0;
+  let wasUrgent = false;
+  if (!forceFree && !status.freeReady) {
+    if ((state.coins || 0) < status.urgentCost) {
+      return {
+        ok: false,
+        cooldownLeft: status.cooldownLeft,
+        urgentCost: status.urgentCost,
+        error: `⏳ 精灵中心免费回血冷却中（再提问 ${status.cooldownLeft} 次免费），急诊恢复需 🪙${status.urgentCost} 金币！可先用伤药/活力碎片、切换队友或继续提问充能。`,
+        errorEn: `⏳ Free Poké Center on cooldown (${status.cooldownLeft} prompts left) and Urgent Heal costs 🪙${status.urgentCost} Coins! Use Potions/Revives, switch teammates, or send prompts.`,
+      };
+    }
+    state.coins -= status.urgentCost;
+    cost = status.urgentCost;
+    wasUrgent = true;
+  } else {
+    if (!state.stats) state.stats = {};
+    state.stats.lastCenterHealPrompt = state.stats.totalPrompts || 0;
+  }
+
   let healed = 0;
   for (const p of state.party) {
     const stats = calcBattleStats(p);
@@ -213,18 +297,142 @@ function healParty(state) {
     p.hp = stats.maxHp;
     p.status = null;
   }
-  // Reset any stale activeBattle lead HP references so battle starts clean
   for (const w of state.wildQueue || []) {
     if (w.activeBattle) w.activeBattle = null;
   }
-  const msg = healed > 0
-    ? '🏥 乔伊小姐为你恢复了同行队伍全部体力与异常状态！叮-叮-叮-叮咚♪'
-    : '🏥 同行队伍已经全部满血健康了！';
-  const msgEn = healed > 0
-    ? '🏥 Nurse Joy restored your party to full HP & cured all statuses! ♪'
-    : '🏥 Your party is already at full health!';
-  if (healed > 0) pushLog(state, 'system', msg, msgEn);
-  return { ok: true, healed, message: msg, messageEn: msgEn };
+
+  const nextStatus = getPokeCenterStatus(state);
+  const msg = wasUrgent
+    ? `🏥 急诊恢复完成（花费 🪙${cost} 金币），同行队伍已满血复活！距下次免费回血还差 ${nextStatus.cooldownLeft} 次提问`
+    : `🏥 乔伊小姐为你免费恢复了同行队伍全部体力！叮-叮-叮-叮咚♪（下次免费需再提问 ${POKE_CENTER_COOLDOWN} 次）`;
+  const msgEn = wasUrgent
+    ? `🏥 Urgent Heal complete (-🪙${cost} Coins)! Party fully restored (${nextStatus.cooldownLeft} prompts until free heal).`
+    : `🏥 Nurse Joy restored your party for free! ♪ (Next free heal in ${POKE_CENTER_COOLDOWN} prompts)`;
+  pushLog(state, 'system', msg, msgEn);
+  return { ok: true, healed, cost, wasUrgent, cooldownLeft: nextStatus.cooldownLeft, message: msg, messageEn: msgEn };
+}
+
+function runWildCounterattack(state, wild) {
+  const lead = state.party[0];
+  if (!wild || !lead || ensurePokemonHp(lead) <= 0) {
+    return { counterAction: null, leadOutcome: 'ongoing', leadStatus: lead?.status || null, lostCoins: 0 };
+  }
+  const leadSp = SPECIES_BY_ID.get(lead.speciesId);
+  const leadStats = calcBattleStats(lead);
+  const wildStats = ensureWildBattleState(wild);
+  const wildMove = pickWildMove(wild, wildStats, lead, leadStats);
+  const res = calcTurnDamage(wild, wildStats, lead, leadStats, wildMove);
+  const hpBefore = lead.hp;
+  const hpAfter = Math.max(0, hpBefore - res.damage);
+  lead.hp = hpAfter;
+  const inflictedStatus = hpAfter > 0 && res.eff > 0 ? rollMoveStatus(wildMove, leadSp, lead.status) : null;
+  if (inflictedStatus) lead.status = inflictedStatus;
+  const counterAction = {
+    side: 'wild',
+    move: wildMove,
+    damage: hpBefore - hpAfter,
+    eff: res.eff,
+    stab: res.stab,
+    crit: res.crit,
+    inflictedStatus,
+    hpBefore,
+    hpAfter,
+    maxHp: lead.maxHp,
+    heldAt1: false,
+    priority: wildMove.priority || 0,
+  };
+  let leadOutcome = 'ongoing';
+  let lostCoins = 0;
+  if (lead.hp <= 0) {
+    lead.hp = 0;
+    lead.status = null;
+    wild.activeBattle = null;
+    const hasHealthy = state.party.some((p) => ensurePokemonHp(p) > 0);
+    if (!hasHealthy) {
+      leadOutcome = 'whiteout';
+      lostCoins = applyWhiteout(state);
+    } else {
+      leadOutcome = 'fainted';
+    }
+  }
+  return { counterAction, leadOutcome, leadStatus: lead?.status || null, lostCoins };
+}
+
+function useMedicine(state, targetUid, itemId, inBattleWildId = null) {
+  const item = BAG_ITEMS[itemId];
+  if (!item || item.cat !== 'med') return { ok: false, error: '无效的回复道具', errorEn: 'Invalid medicine item' };
+  if ((state.bag[itemId] || 0) <= 0) {
+    return { ok: false, error: `${item.zh}数量不足，请去友好商店购买`, errorEn: `Out of ${item.en}s — buy more in the Mart` };
+  }
+  const found = findOwned(state, targetUid);
+  if (!found) return { ok: false, error: '未找到该宝可梦', errorEn: 'Pokémon not found' };
+  const poke = found.poke;
+  const sp = SPECIES_BY_ID.get(poke.speciesId);
+  const hpBefore = ensurePokemonHp(poke);
+  const pNameZh = poke.nickname || sp.zh;
+  const pNameEn = poke.nickname || sp.en;
+
+  if (item.revive) {
+    if (hpBefore > 0) {
+      return { ok: false, error: `${pNameZh} 尚未濒死，无需使用活力碎片`, errorEn: `${pNameEn} hasn't fainted — Revive isn't needed` };
+    }
+    state.bag[itemId] -= 1;
+    poke.hp = Math.max(1, Math.round(poke.maxHp * 0.5));
+    poke.status = null;
+  } else {
+    if (hpBefore <= 0) {
+      return { ok: false, error: `${pNameZh} 已经濒死，请先使用 💎活力碎片 或前往精灵中心！`, errorEn: `${pNameEn} has fainted — use a 💎 Revive or visit Poké Center!` };
+    }
+    if (hpBefore >= poke.maxHp && !poke.status) {
+      return { ok: false, error: `${pNameZh} 已经是满血健康状态了`, errorEn: `${pNameEn} is already at full health` };
+    }
+    state.bag[itemId] -= 1;
+    if (item.fullHeal) {
+      poke.hp = poke.maxHp;
+      poke.status = null;
+    } else {
+      const gain = Math.max(item.healHp || 50, Math.round(poke.maxHp * (item.healPct || 0.5)));
+      poke.hp = Math.min(poke.maxHp, hpBefore + gain);
+    }
+  }
+
+  const healedAmount = poke.hp - hpBefore;
+  let counterAction = null;
+  let leadOutcome = 'ongoing';
+  let leadStatus = state.party[0]?.status || null;
+  let lostCoins = 0;
+
+  if (inBattleWildId) {
+    const wild = state.wildQueue.find((w) => w.id === inBattleWildId);
+    if (wild) {
+      const cRes = runWildCounterattack(state, wild);
+      counterAction = cRes.counterAction;
+      leadOutcome = cRes.leadOutcome;
+      leadStatus = cRes.leadStatus;
+      lostCoins = cRes.lostCoins;
+    }
+  }
+
+  const msg = item.revive
+    ? `💎 对 ${pNameZh} 使用了${item.zh}，恢复活力（HP ${poke.hp}/${poke.maxHp}）！`
+    : `${item.icon} 对 ${pNameZh} 使用了${item.zh}，回复 +${healedAmount} HP（${poke.hp}/${poke.maxHp}）！`;
+  const msgEn = item.revive
+    ? `💎 Used ${item.en} on ${pNameEn} (revived with ${poke.hp}/${poke.maxHp} HP)!`
+    : `${item.icon} Used ${item.en} on ${pNameEn} (+${healedAmount} HP → ${poke.hp}/${poke.maxHp})!`;
+  pushLog(state, 'item', msg, msgEn);
+  return {
+    ok: true,
+    pokemon: poke,
+    healedAmount,
+    hpAfterHeal: hpBefore + healedAmount,
+    maxHp: poke.maxHp,
+    counterAction,
+    leadOutcome,
+    leadStatus,
+    lostCoins,
+    message: msg,
+    messageEn: msgEn,
+  };
 }
 
 function loadSave(customPath = SAVE_PATH) {
@@ -427,10 +635,12 @@ function spawnWildEncounter(state) {
 
 function rollItemDrop(state) {
   const table = [
-    { id: 'poke_ball', qty: 2, w: 34 },
-    { id: 'razz_berry', qty: 1, w: 22 },
-    { id: 'great_ball', qty: 1, w: 18 },
-    { id: 'ultra_ball', qty: 1, w: 10 },
+    { id: 'poke_ball', qty: 2, w: 30 },
+    { id: 'razz_berry', qty: 1, w: 18 },
+    { id: 'potion', qty: 1, w: 14 },
+    { id: 'great_ball', qty: 1, w: 16 },
+    { id: 'ultra_ball', qty: 1, w: 9 },
+    { id: 'revive', qty: 1, w: 5 },
     { id: 'rare_candy', qty: 1, w: 8 },
     { id: 'thunder_stone', qty: 1, w: 2 },
     { id: 'water_stone', qty: 1, w: 2 },
@@ -982,6 +1192,7 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
   let outcome = 'ongoing'; // 'ko' | 'fainted' | 'whiteout' | 'ongoing'
   let expGain = 0;
   let coinBonus = 0;
+  let lostCoins = 0;
   let levelUps = [];
   let evoAlerts = [];
   let msg = '';
@@ -1024,16 +1235,13 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
       }
     }
     if (!hasHealthyTeammate) {
-      // Classic Pokémon Whiteout! Rush back to Pokémon Center to heal entire party!
+      // Classic Pokémon Whiteout! Lose 15% Coins & rush to Pokémon Center!
       outcome = 'whiteout';
-      for (const p of state.party) {
-        const st = calcBattleStats(p);
-        p.maxHp = st.maxHp;
-        p.hp = st.maxHp;
-        p.status = null;
-      }
-      msg = `😵 眼前一黑！同行队伍全部倒下，匆忙跑回 🏥 宝可梦中心恢复了体力！（野生 ${wildSp.zh} 仍在草丛中）`;
-      msgEn = `😵 You whited out! Rushed to the 🏥 Pokémon Center to heal your party! (Wild ${wildSp.en} is still in the grass)`;
+      lostCoins = applyWhiteout(state);
+      const lossZh = lostCoins > 0 ? `慌乱中遗失了 🪙${lostCoins} 金币，` : '';
+      const lossEn = lostCoins > 0 ? `Dropped 🪙${lostCoins} Coins in panic and ` : '';
+      msg = `😵 眼前一黑！同行队伍全部倒下，${lossZh}匆忙跑回 🏥 宝可梦中心恢复了体力！（野生 ${wildSp.zh} 仍在草丛中）`;
+      msgEn = `😵 You whited out! ${lossEn}scurried back to the 🏥 Pokémon Center to heal! (Wild ${wildSp.en} is still in the grass)`;
     } else {
       outcome = 'fainted';
       msg = `😵 第${turnNum}回合：${leadZh} 倒下了（HP 0，需去 🏥 精灵中心恢复）！请选择下一只健康宝可梦出战！`;
@@ -1067,6 +1275,7 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
     hasHealthyTeammate: state.party.some((p) => ensurePokemonHp(p) > 0),
     expGain,
     coinBonus,
+    lostCoins,
     levelUps,
     evoAlerts,
     turnAnim: {
@@ -1101,6 +1310,7 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
       outcome,
       expGain,
       coinBonus,
+      lostCoins,
       levelUps,
     },
     message: msg,
@@ -1193,52 +1403,10 @@ function throwBall(state, wildId, ballId, inBattle = false) {
 
   // AUTHENTIC POKÉMON RULE: Throwing a Poké Ball in battle consumes your turn!
   // When the wild Pokémon breaks free, it counterattacks your active Lead Pokémon!
-  let counterAction = null;
-  let leadOutcome = 'ongoing';
-  const lead = state.party[0];
-  if (inBattle && lead && ensurePokemonHp(lead) > 0) {
-    const leadSp = SPECIES_BY_ID.get(lead.speciesId);
-    const leadStats = calcBattleStats(lead);
-    const wildStats = ensureWildBattleState(wild);
-    const wildMove = pickWildMove(wild, wildStats, lead, leadStats);
-    const res = calcTurnDamage(wild, wildStats, lead, leadStats, wildMove);
-    const hpBefore = lead.hp;
-    const hpAfter = Math.max(0, hpBefore - res.damage);
-    lead.hp = hpAfter;
-    const inflictedStatus = hpAfter > 0 && res.eff > 0 ? rollMoveStatus(wildMove, leadSp, lead.status) : null;
-    if (inflictedStatus) lead.status = inflictedStatus;
-    counterAction = {
-      side: 'wild',
-      move: wildMove,
-      damage: hpBefore - hpAfter,
-      eff: res.eff,
-      stab: res.stab,
-      crit: res.crit,
-      inflictedStatus,
-      hpBefore,
-      hpAfter,
-      maxHp: lead.maxHp,
-      heldAt1: false,
-      priority: wildMove.priority || 0,
-    };
-    if (lead.hp <= 0) {
-      lead.hp = 0;
-      lead.status = null;
-      wild.activeBattle = null;
-      const hasHealthy = state.party.some((p) => ensurePokemonHp(p) > 0);
-      if (!hasHealthy) {
-        leadOutcome = 'whiteout';
-        for (const p of state.party) {
-          const st = calcBattleStats(p);
-          p.maxHp = st.maxHp;
-          p.hp = st.maxHp;
-          p.status = null;
-        }
-      } else {
-        leadOutcome = 'fainted';
-      }
-    }
-  }
+  const cRes = inBattle
+    ? runWildCounterattack(state, wild)
+    : { counterAction: null, leadOutcome: 'ongoing', leadStatus: state.party[0]?.status || null, lostCoins: 0 };
+  const { counterAction, leadOutcome, leadStatus, lostCoins } = cRes;
 
   const pct = Math.round(chance * 100);
   const msg = counterAction
@@ -1248,9 +1416,8 @@ function throwBall(state, wildId, ballId, inBattle = false) {
     ? `😅 ${sp.en} broke free and countered with ${counterAction.move.en} (-${counterAction.damage} HP)!`
     : `😅 ${sp.en} broke free from the ${ball.en}! Try again (${pct}% catch rate)`;
   return {
-    ok: true, caught: false, fled: false, chance, counterAction, leadOutcome,
-    leadStatus: lead?.status || null,
-    anim: { wildId: sp.id, wildShiny: Boolean(wild.shiny), wildZh: sp.zh, wildEn: sp.en, wildLevel: wild.level, ballId, shakes, caught: false, fled: false, chance, counterAction, leadOutcome, leadStatus: lead?.status || null },
+    ok: true, caught: false, fled: false, chance, counterAction, leadOutcome, leadStatus, lostCoins,
+    anim: { wildId: sp.id, wildShiny: Boolean(wild.shiny), wildZh: sp.zh, wildEn: sp.en, wildLevel: wild.level, ballId, shakes, caught: false, fled: false, chance, counterAction, leadOutcome, leadStatus, lostCoins },
     message: msg, messageEn: msgEn,
   };
 }
@@ -1607,6 +1774,7 @@ function enrichStateForClient(state) {
       };
     }),
     daycareStatus: canBreedPair(pA, pB),
+    pokeCenter: getPokeCenterStatus(state),
     partyNeedsHeal: state.party.some((p) => ensurePokemonHp(p) < p.maxHp || Boolean(p.status)),
     hasFlameBody: state.party.some((p) => SPECIES_BY_ID.get(p.speciesId)?.ability?.flameBody),
     pokedexCount: Object.values(state.pokedex).filter((x) => x.caught > 0).length,
@@ -1628,6 +1796,8 @@ module.exports = {
   fleeWild,
   battleWild,
   healParty,
+  useMedicine,
+  getPokeCenterStatus,
   ensurePokemonHp,
   calcBattleStats,
   evaluateBattleMatchup,

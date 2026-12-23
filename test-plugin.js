@@ -232,16 +232,50 @@ function rpc(method, params = {}) {
     assert.strictEqual(blockedRes.ok, false, 'Fainted 0-HP Lead must NOT be allowed to battle again!');
     assert(blockedRes.error.includes('濒死') && blockedRes.errorEn.includes('fainted'));
 
-    // Pokémon Center Heal restores full HP!
+    // Pokémon Center Cooldown + Urgent Paid Heal + Medicine Items + Whiteout 15% Coin Penalty!
+    simState.stats.lastCenterHealPrompt = -99; // First heal is free
     const healRes = core.healParty(simState);
     assert.strictEqual(healRes.ok, true);
+    assert.strictEqual(healRes.cost, 0, 'First Pokémon Center heal must be free');
     assert.strictEqual(simState.party[0].hp, simState.party[0].maxHp, 'Pokémon Center must restore full HP');
+    assert.strictEqual(healRes.cooldownLeft, 3, 'Free heal must start 3-prompt cooldown');
 
-    // When last standing Pokémon faints -> classic Pokémon Whiteout heals party at Pokémon Center!
+    // Injure Lead again while on cooldown: with 0 coins -> blocked; with enough coins -> Urgent Paid Heal!
+    simState.party[0].hp = 0;
+    simState.coins = 10;
+    const cdBlocked = core.healParty(simState);
+    assert.strictEqual(cdBlocked.ok, false, 'Pokémon Center on cooldown with insufficient coins must be blocked');
+    assert(cdBlocked.error.includes('冷却') && cdBlocked.errorEn.includes('cooldown'));
+
+    // Revive item revives fainted Pokémon to 50% HP!
+    simState.bag.revive = 1;
+    const revRes = core.useMedicine(simState, simState.party[0].uid, 'revive');
+    assert.strictEqual(revRes.ok, true, 'Revive must revive fainted Pokémon');
+    assert(simState.party[0].hp > 0 && simState.party[0].hp < simState.party[0].maxHp, 'Revive restores 50% HP');
+
+    // Super Potion heals injured Pokémon!
+    simState.bag.potion = 1;
+    const hpBeforePot = simState.party[0].hp;
+    const potRes = core.useMedicine(simState, simState.party[0].uid, 'potion');
+    assert.strictEqual(potRes.ok, true, 'Super Potion must heal injured Pokémon');
+    assert(simState.party[0].hp > hpBeforePot, 'Super Potion must raise HP');
+
+    // Paid Urgent Heal while on cooldown deducts coins and heals!
+    simState.party[0].hp = 1;
+    simState.coins = 200;
+    const urgentRes = core.healParty(simState);
+    assert.strictEqual(urgentRes.ok, true, 'Urgent Heal must succeed when player has enough coins');
+    assert.strictEqual(urgentRes.wasUrgent, true);
+    assert(urgentRes.cost >= 40 && simState.coins === 200 - urgentRes.cost, 'Urgent Heal must deduct exact coin fee');
+
+    // When last standing Pokémon faints -> classic Pokémon Whiteout deducts 15% Coins & heals at Pokémon Center!
     simState.party = [core.createPokemonInstance(7, { level: 5, nature: 'serious' })];
+    simState.coins = 1000;
     const whiteoutRes = core.battleWild(simState, 'w_mew', 'ko', 'water_gun');
     assert.strictEqual(whiteoutRes.ok, true);
     assert.strictEqual(whiteoutRes.outcome, 'whiteout', 'Last party member fainting must trigger whiteout');
+    assert.strictEqual(whiteoutRes.lostCoins, 150, 'Whiteout must deduct 15% of held coins (150 from 1000)');
+    assert.strictEqual(simState.coins, 850, 'Coins after whiteout must equal 850');
     assert.strictEqual(simState.party[0].hp, simState.party[0].maxHp, 'Whiteout rushes to Pokémon Center and restores party HP');
 
     // 4d. Candy -> TM Exchange + Authentic Compatibility + False Swipe holds at 1 HP & raises catch rate!

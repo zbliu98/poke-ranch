@@ -239,6 +239,19 @@
     </div>`;
   }
 
+  function renderHealBtn(extraClass = 'act-btn') {
+    if (!state.partyNeedsHeal) return '';
+    const pc = state.pokeCenter || { freeReady: true, cooldownLeft: 0, urgentCost: 40, canAffordUrgent: true };
+    if (pc.freeReady) {
+      return `<button class="${extraClass} heal-btn" data-act="heal-party">${L('healFreeBtn')}</button>`;
+    }
+    const cls = pc.canAffordUrgent ? 'heal-btn urgent' : 'heal-btn locked';
+    const label = pc.canAffordUrgent
+      ? L('healUrgentBtn', { cost: pc.urgentCost, n: pc.cooldownLeft })
+      : L('healCooldownBtn', { cost: pc.urgentCost, n: pc.cooldownLeft });
+    return `<button class="${extraClass} ${cls}" data-act="heal-party">${label}</button>`;
+  }
+
   function renderWildTab() {
     let html = `<div class="section-card">
       <div class="sec-title">
@@ -266,7 +279,7 @@
           const leadNm = isZh() ? bp.leadZh : (bp.leadEn || bp.leadZh);
           const hint = [bp.leadTypeMult >= 2 ? L('battleEff', { m: bp.leadTypeMult }) : '', bp.favored ? L('battleFavored') : bp.close ? L('battleClose') : L('battleRisky')].filter(Boolean).join('·');
           if (leadFainted) {
-            battleBtn = `<button class="act-btn heal-btn" data-act="heal-party">${L('healBtn')}</button>`;
+            battleBtn = renderHealBtn('act-btn');
           } else {
             if (!w.weakened) {
               battleBtn = `<button class="act-btn ${bp.favored ? 'gold' : 'ghost'}" data-battle="${w.id}" data-mode="weaken">${L('battleBtn', { lead: esc(leadNm) })} (${hint})</button>`;
@@ -330,6 +343,9 @@
       <div class="mon-moves-row">${(p.moveDetails || []).map((m) => `<span class="mon-move-chip" style="--mv-c:${m.color}">${m.icon}${esc(isZh() ? m.zh : m.en)}</span>`).join('')}</div>
       ${nextEvoHint ? `<div style="font-size:11px;color:#5a6f72">${L('evoCond')} ${esc(nextEvoHint)}</div>` : ''}
       <div class="mon-actions">
+        ${fainted && (state.bag.revive || 0) > 0 ? `<button class="act-btn gold" data-med="${p.uid}" data-item="revive">${L('useReviveBtn')}(${state.bag.revive})</button>` : ''}
+        ${!fainted && (curHp < maxHp || p.status) && (state.bag.potion || 0) > 0 ? `<button class="act-btn" data-med="${p.uid}" data-item="potion">${L('usePotionBtn')}(${state.bag.potion})</button>` : ''}
+        ${!fainted && (curHp < maxHp || p.status) && (state.bag.full_restore || 0) > 0 ? `<button class="act-btn gold" data-med="${p.uid}" data-item="full_restore">${L('useFullRestoreBtn')}(${state.bag.full_restore})</button>` : ''}
         ${readyEvos.map((e) => `<button class="act-btn gold" data-evolve="${p.uid}" data-to="${e.to}">${L('evoBtn')}${esc(isZh() ? e.toZh : (e.toEn || e.toZh))}</button>`).join('')}
         ${(state.bag.rare_candy || 0) > 0 && p.level < 100 ? `<button class="act-btn" data-candy="${p.uid}">${L('candyBtn')}</button>` : ''}
         <button class="act-btn ghost" data-open-tm="${p.uid}">${L('tmBtn')}</button>
@@ -342,7 +358,7 @@
   }
 
   function renderPartyTab() {
-    return `<div class="section-card"><div class="sec-title"><span>${L('partyTitle')} (${state.party.length}/6)</span><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${state.partyNeedsHeal ? `<button class="act-btn heal-btn" data-act="heal-party">${L('healBtn')}</button>` : ''}<span style="font-size:11.5px;color:#476164">${L('partyHint')} ${state.bag.rare_candy || 0}</span></div></div><div class="mon-grid">${state.party.map((p, i) => renderMonCard(p, true, i === 0)).join('')}</div></div>
+    return `<div class="section-card"><div class="sec-title"><span>${L('partyTitle')} (${state.party.length}/6)</span><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${renderHealBtn('act-btn')}<span style="font-size:11.5px;color:#476164">${L('partyHint')} ${state.bag.rare_candy || 0}</span></div></div><div class="mon-grid">${state.party.map((p, i) => renderMonCard(p, true, i === 0)).join('')}</div></div>
     <div class="section-card"><div class="sec-title"><span>${L('boxTitle')} (${state.box.length})</span></div>${state.box.length ? `<div class="mon-grid">${state.box.map((p) => renderMonCard(p, false, false)).join('')}</div>` : `<div class="empty-box">${L('boxEmpty')}</div>`}</div>`;
   }
 
@@ -490,7 +506,7 @@
           <span class="hud-pill">📖 ${L('dex')} <b>${state.pokedexCount}/${state.totalSpecies}</b></span>
         </div>
         <div style="display:flex;gap:6px;align-items:center">
-          ${state.partyNeedsHeal ? `<button class="test-btn heal-btn" data-act="heal-party">${L('healBtn')}</button>` : ''}
+          ${renderHealBtn('test-btn')}
           <button class="test-btn" data-act="simulate-prompt">${L('simBtn')}</button>
         </div>
       </div>
@@ -517,7 +533,16 @@
     const d = btn.dataset;
     if (d.tab) { activeTab = d.tab; render(); return; }
     if (d.act === 'open-sponsor') { modal = { kind: 'sponsor' }; render(); return; }
-    if (d.act === 'heal-party') { animStage?.Sfx?.heal?.(); return sendAction({ type: 'heal_party' }); }
+    if (d.act === 'heal-party') {
+      const res = await sendAction({ type: 'heal_party' });
+      if (res?.ok && res.healed > 0) animStage?.Sfx?.heal?.();
+      return res;
+    }
+    if (d.med) {
+      const res = await sendAction({ type: 'use_medicine', uid: d.med, itemId: d.item });
+      if (res?.ok) animStage?.Sfx?.heal?.();
+      return res;
+    }
     if (d.act === 'toggle-lang') return sendAction({ type: 'set_lang', lang: isZh() ? 'en' : 'zh' });
     if (d.act === 'simulate-prompt') {
       const res = await apiPost('/api/prompt', { source: 'manual', chars: 48, hasCode: true });
@@ -545,6 +570,7 @@
           onCatch: (wId, ballId) => sendAction({ type: 'throw_ball', wildId: wId, ballId, inBattle: true }, { inBattle: true }),
           onBerry: (wId) => sendAction({ type: 'feed_berry', wildId: wId }, { inBattle: true }),
           onSwitch: (uid) => sendAction({ type: 'set_lead', uid }, { inBattle: true }),
+          onMedicine: (uid, itemId, wId) => sendAction({ type: 'use_medicine', uid, itemId, wildId: wId }, { inBattle: true }),
         });
         return;
       }

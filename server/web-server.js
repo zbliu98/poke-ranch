@@ -188,6 +188,7 @@ const server = http.createServer(async (req, res) => {
         case 'move_container': result = core.movePokemonContainer(state, body.uid, body.to); break;
         case 'set_lead': result = core.setLeadPokemon(state, body.uid); break;
         case 'heal_party': result = core.healParty(state); break;
+        case 'use_medicine': result = core.useMedicine(state, body.uid, body.itemId, body.wildId || null); break;
         case 'set_daycare': result = core.setDaycareSlot(state, Number(body.slot), body.uid || null); break;
         case 'toggle_daycare_item':
           if (body.item === 'destiny_knot') state.daycare.useDestinyKnot = !state.daycare.useDestinyKnot;
