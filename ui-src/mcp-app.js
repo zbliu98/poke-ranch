@@ -182,21 +182,7 @@ function renderPasture() {
     <span class="mini-lv">${e.ready ? L('hatchReadyTag') : `${e.steps}/${e.needSteps}`}</span>
   </div>`).join('');
 
-  return `<div class="pasture pasture-roam-stage" id="pasture-stage" style="position:relative;overflow:hidden">
-    <svg style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0" viewBox="0 0 700 190" preserveAspectRatio="none">
-      <defs>
-        <linearGradient id="mSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#60c2f7"/><stop offset="65%" stop-color="#c9f0ff"/><stop offset="100%" stop-color="#e8fae4"/></linearGradient>
-        <linearGradient id="mGrs" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#87d86b"/><stop offset="100%" stop-color="#4da34a"/></linearGradient>
-        <radialGradient id="mPond" cx="50%" cy="45%" r="55%"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="70%" stop-color="#0ea5e9"/><stop offset="100%" stop-color="#0369a1"/></radialGradient>
-      </defs>
-      <rect width="700" height="86" fill="url(#mSky)"/>
-      <g fill="#fff" opacity=".84"><ellipse cx="120" cy="26" rx="44" ry="11"/><ellipse cx="530" cy="24" rx="52" ry="12"/></g>
-      <path d="M0 84 Q120 48 260 74 T540 66 T700 78 L700 94 L0 94 Z" fill="#67be6e" opacity=".78"/>
-      <rect y="82" width="700" height="108" fill="url(#mGrs)"/>
-      <g stroke="#b47b47" stroke-width="3" opacity=".82"><line x1="0" y1="84" x2="700" y2="84"/><line x1="0" y1="92" x2="700" y2="92"/></g>
-      <ellipse cx="628" cy="144" rx="54" ry="24" fill="#d9c698" opacity=".8"/>
-      <ellipse cx="628" cy="144" rx="46" ry="19" fill="url(#mPond)"/>
-    </svg>
+  return `<div class="pasture pasture-roam-stage" id="pasture-stage" style="background-image:url('https://raw.githubusercontent.com/zbliu98/poke-ranch/main/assets/bg-pasture.jpg')">
     <div class="pasture-head" style="position:relative;z-index:20">
       <span class="zone-tag">${zone.icon} ${esc(zoneName(zone))} (Lv.${zone.minLv}–${zone.maxLv} · EXP ×${zone.expMult || 1})</span>
       <button class="refresh-pill" data-act="refresh">${L('refresh')}</button>
@@ -524,7 +510,7 @@ function render() {
     overworld.mountWalkableGrass(owCanvas, {
       zoneId: state.zoneId,
       wildQueue: state.wildQueue,
-      isZh: isZh(),
+      assetBase: 'https://raw.githubusercontent.com/zbliu98/poke-ranch/main/assets',
       sfx: animStage?.Sfx,
       onEncounter: (wild) => launchEncounterBattle(wild, true),
     });

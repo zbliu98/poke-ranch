@@ -18,15 +18,15 @@
 body {
   margin: 0;
   min-height: 100vh;
-  background: radial-gradient(circle at 50% 0%, #eff4e6 0%, var(--canvas) 75%);
-  padding: clamp(8px, 2vw, 22px) 8px 34px;
+  background: radial-gradient(circle at 50% 0%, #24364a 0%, #101822 72%);
+  padding: clamp(10px, 2vw, 22px) 8px 36px;
   color: var(--ink);
   font: 14px/1.45 -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   font-variant-numeric: tabular-nums;
 }
 
 #ranch-app {
-  max-width: 720px;
+  max-width: 740px;
   margin: 0 auto;
 }
 
@@ -47,12 +47,18 @@ body {
   cursor: not-allowed;
 }
 
+/* Authentic Handheld Pokédex / Nintendo DS Console Housing */
 .shell {
   padding: 0 0 18px;
-  border-radius: 22px;
-  background: linear-gradient(180deg, #f6f7ef 0%, #ecefe2 100%);
-  border: 2.5px solid #16232c;
-  box-shadow: 0 18px 46px rgba(16, 30, 38, 0.18), inset 0 2px 0 rgba(255, 255, 255, 0.7);
+  border-radius: 24px;
+  background:
+    repeating-linear-gradient(90deg, rgba(255,255,255,0.015) 0 2px, transparent 2px 6px),
+    linear-gradient(180deg, #2a3748 0%, #1d2735 55%, #151d28 100%);
+  border: 3px solid #0a0f16;
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.55),
+    inset 0 2px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.45);
   overflow: hidden;
 }
 .shell > :not(.top-bar) {
@@ -60,7 +66,7 @@ body {
   margin-right: clamp(12px, 2.6vw, 18px);
 }
 
-/* Iconic Pokédex / Nintendo Switch Console Header */
+/* Iconic Pokédex Crimson Console Lid Header */
 .top-bar {
   display: flex;
   align-items: center;
@@ -70,11 +76,11 @@ body {
   margin: 0 0 12px;
   padding: 12px clamp(14px, 2.8vw, 20px);
   background:
-    repeating-linear-gradient(-45deg, rgba(255,255,255,0.04) 0 8px, transparent 8px 16px),
-    linear-gradient(135deg, #dc2626 0%, #b91c1c 65%, #991b1b 100%);
-  border-bottom: 3.5px solid #16232c;
+    repeating-linear-gradient(-45deg, rgba(255,255,255,0.045) 0 8px, transparent 8px 16px),
+    linear-gradient(180deg, #e52d27 0%, #c61d1d 60%, #991b1b 100%);
+  border-bottom: 4px solid #0a0f16;
   color: #fffdf7;
-  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.28);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.34), 0 4px 12px rgba(0,0,0,0.35);
 }
 
 .brand {
@@ -148,19 +154,21 @@ body {
   justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
-  background: #e9eee0;
-  border: 1px solid #d1dac6;
+  background: linear-gradient(180deg, #101924 0%, #0b121b 100%);
+  border: 2px solid #060a0f;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.08), 0 2px 0 rgba(255,255,255,0.06);
   border-radius: 12px;
-  padding: 7px 11px;
-  margin-bottom: 10px;
+  padding: 7px 12px;
+  margin-bottom: 11px;
   font-size: 12.5px;
-  font-weight: 650;
+  font-weight: 750;
+  color: #e2e8f0;
 }
 
 .hud-group {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   flex-wrap: wrap;
 }
 
@@ -169,32 +177,39 @@ body {
   align-items: center;
   gap: 4px;
 }
+.hud-pill b { color: #fde047; }
 
 .test-btn {
   min-height: 28px;
   padding: 2px 10px;
   border-radius: 8px;
-  border: 1.5px solid var(--ink);
-  background: var(--gold);
+  border: 2px solid #0a0f16;
+  background: linear-gradient(180deg, #fde047 0%, #eab308 100%);
+  color: #16232c;
   font-size: 12px;
-  box-shadow: 0 2px 0 var(--ink);
+  font-weight: 850;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.45), 0 2px 0 #0a0f16;
 }
 
 .test-btn:active {
   transform: translateY(1px);
-  box-shadow: 0 1px 0 var(--ink);
+  box-shadow: 0 1px 0 #0a0f16;
 }
 
-/* Living Pasture Stage */
+/* Top Nintendo DS Game LCD Screen: 16-Bit Pixel-Art Living Pasture */
 .pasture {
   position: relative;
-  border-radius: 17px;
-  border: 2px solid var(--ink);
+  border-radius: 14px;
+  border: 4px solid #090e14;
+  box-shadow: 0 0 0 2px #3b4d63, 0 10px 24px rgba(0, 0, 0, 0.45);
   overflow: hidden;
-  background: linear-gradient(180deg, #9be0ee 0%, #e7f4d2 56%, #95c87b 56%, #7eb366 100%);
-  min-height: 150px;
+  background-color: #6bb95d;
+  background-size: cover;
+  background-position: center 44%;
+  image-rendering: pixelated;
+  min-height: 224px;
   padding: 10px 12px 12px;
-  margin-bottom: 10px;
+  margin-bottom: 11px;
 }
 
 .pasture-head {
@@ -300,24 +315,35 @@ body {
   50% { transform: rotate(9deg) scale(1.06); }
 }
 
-/* Live Ticker */
+/* Classic GBA/DS Pokémon Double-Bordered Game Message Box */
 .ticker {
-  background: var(--paper);
-  border: 1.5px solid var(--ink);
-  border-radius: 12px;
-  padding: 8px 11px;
-  margin-bottom: 10px;
+  position: relative;
+  background: linear-gradient(180deg, #fffef8 0%, #f1f5f9 100%);
+  border: 3px solid #1e3a5f;
+  outline: 2px solid #090e14;
+  box-shadow: inset 0 0 0 2px #93c5fd, 0 4px 12px rgba(0, 0, 0, 0.32);
+  border-radius: 11px;
+  padding: 8px 28px 8px 13px;
+  margin-bottom: 11px;
   font-size: 12.5px;
-  font-weight: 650;
-  color: #163b36;
+  font-weight: 800;
+  color: #16232c;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
+.ticker::after {
+  content: '▼';
+  position: absolute;
+  right: 11px;
+  color: #dc2626;
+  font-size: 10px;
+  animation: pkBlink 0.9s steps(2, start) infinite;
+}
 
 .ticker.flash {
-  background: #fff5c4;
+  background: linear-gradient(180deg, #fef9c3 0%, #fde68a 100%);
   transition: background 0.6s ease;
 }
 
@@ -360,49 +386,62 @@ body {
   object-fit: contain;
 }
 
-/* Nav Tabs */
+/* Nintendo DS Bottom Touch-Screen Game Menu Tabs */
 .tabs {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  gap: 4px;
-  background: #e1e6d9;
-  padding: 4px;
-  border-radius: 13px;
+  gap: 6px;
+  background: #0e1621;
+  border: 2px solid #060a0f;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.45);
+  padding: 5px;
+  border-radius: 14px;
   margin-bottom: 12px;
 }
 
 .tabs button {
-  min-height: 36px;
-  border-radius: 9px;
+  min-height: 38px;
+  border-radius: 10px;
   font-size: 12.5px;
-  color: #465d56;
+  font-weight: 850;
+  color: #94a3b8;
+  background: linear-gradient(180deg, #1f2b3a 0%, #16202d 100%);
+  border: 1.5px solid #2d3e52;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.08), 0 2px 0 #090e14;
   position: relative;
+  transition: transform 0.1s, filter 0.1s;
 }
+.tabs button:hover { color: #f8fafc; filter: brightness(1.12); }
 
 .tabs button[aria-pressed="true"] {
-  background: var(--ink);
-  color: #fffdf4;
+  background: linear-gradient(180deg, #22c55e 0%, #15803d 100%);
+  border-color: #86efac;
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.4);
+  box-shadow: inset 0 2px 0 rgba(255,255,255,0.35), 0 0 12px rgba(34, 197, 94, 0.35);
 }
 
 .badge-count {
   display: inline-block;
   margin-left: 3px;
-  background: #dc2626;
+  background: #ef4444;
   color: #fff;
   font-size: 10px;
-  font-weight: 800;
+  font-weight: 900;
   border-radius: 999px;
   padding: 0 5px;
   line-height: 16px;
+  border: 1px solid #fff;
 }
 
-/* Cards & Grids */
+/* Game Menu Panels (Recessed DS Touch Panels) */
 .section-card {
-  background: var(--paper);
-  border: 2px solid var(--ink);
+  background: linear-gradient(180deg, #f7f8f0 0%, #eef1e6 100%);
+  border: 3px solid #0a0f16;
+  box-shadow: 0 0 0 1.5px #38495e, 0 8px 20px rgba(0, 0, 0, 0.32);
   border-radius: 16px;
   padding: 12px;
-  margin-bottom: 11px;
+  margin-bottom: 12px;
 }
 
 .sec-title {
@@ -1985,14 +2024,14 @@ body {
   z-index: 8;
 }
 
-/* ===== Walkable 2D Procedural GBA Tall-Grass Map ===== */
+/* ===== Walkable 2D 16-Bit Pixel-Art Overworld Map Bezel ===== */
 .ow-map-wrap {
   position: relative;
-  border: 2.5px solid var(--ink);
-  border-radius: 14px;
+  border: 4px solid #090e14;
+  border-radius: 12px;
   overflow: hidden;
-  background: #2f853c;
-  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.16), 0 4px 12px rgba(15, 35, 24, 0.18);
+  background: #1b3822;
+  box-shadow: 0 0 0 2px #3b4d63, 0 8px 20px rgba(0, 0, 0, 0.28);
 }
 .ow-canvas {
   display: block;
@@ -2005,28 +2044,31 @@ body {
   position: absolute; left: 10px; right: 10px; top: 8px;
   display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
   padding: 5px 10px; border-radius: 10px;
-  background: rgba(15, 28, 36, 0.82); color: #fffef5;
-  border: 1.5px solid rgba(255, 255, 255, 0.35);
-  font-size: 11.5px; font-weight: 750;
+  background: rgba(11, 18, 28, 0.84); color: #fffef5;
+  border: 1.5px solid rgba(255, 255, 255, 0.32);
+  font-size: 11.5px; font-weight: 800;
 }
 .ow-controls-bar {
-  display: flex; align-items: center; gap: 12px; margin-top: 9px;
-  padding: 8px 10px; border-radius: 12px;
-  background: #f5f6eb; border: 1.5px solid #d4dccb;
+  display: flex; align-items: center; gap: 12px; margin-top: 10px;
+  padding: 9px 12px; border-radius: 12px;
+  background: linear-gradient(180deg, #212e3d 0%, #17212d 100%);
+  border: 2px solid #090e14;
+  color: #e2e8f0;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.1);
 }
 .ow-dpad {
   display: grid;
-  grid-template-columns: repeat(3, 26px);
-  grid-template-rows: repeat(3, 24px);
+  grid-template-columns: repeat(3, 27px);
+  grid-template-rows: repeat(3, 25px);
   gap: 2px;
   flex-shrink: 0;
 }
 .dpad-btn {
-  padding: 0; border-radius: 6px; border: 1.5px solid var(--ink);
-  background: linear-gradient(180deg, #334155 0%, #1e293b 100%);
+  padding: 0; border-radius: 6px; border: 1.5px solid #060a0f;
+  background: linear-gradient(180deg, #475569 0%, #1e293b 100%);
   color: #f8fafc; font-size: 10px; font-weight: 900;
   display: grid; place-items: center; cursor: pointer;
-  box-shadow: 0 2px 0 #0f172a;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.22), 0 2px 0 #060a0f;
 }
 .dpad-btn:active { transform: translateY(1px); box-shadow: none; }
 .dpad-btn.up    { grid-column: 2; grid-row: 1; }
@@ -2034,32 +2076,33 @@ body {
 .dpad-btn.down  { grid-column: 2; grid-row: 3; }
 .dpad-btn.right { grid-column: 3; grid-row: 2; }
 .ow-controls-right { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-.ow-hint-line { font-size: 11.5px; color: #365055; line-height: 1.4; }
+.ow-hint-line { font-size: 11.5px; color: #cbd5e1; line-height: 1.4; }
+.ow-hint-line b { color: #fde047; }
 .ow-spot-pills { display: flex; gap: 6px; flex-wrap: wrap; }
 .ow-spot-chip {
   display: inline-flex; align-items: center; border-radius: 99px;
-  border: 1.5px solid #166534; background: #dcfce7; overflow: hidden;
-  box-shadow: 0 2px 0 rgba(22, 101, 52, 0.25);
+  border: 1.5px solid #4ade80; background: #14532d; overflow: hidden;
+  box-shadow: 0 2px 0 #052e16;
 }
-.ow-spot-chip.shiny { border-color: #d97706; background: #fef3c7; }
-.ow-spot-chip.legendary { border-color: #6d28d9; background: #ede9fe; }
+.ow-spot-chip.shiny { border-color: #fde047; background: #78350f; }
+.ow-spot-chip.legendary { border-color: #c4b5fd; background: #4c1d95; }
 .ow-spot-go {
-  border: 0; background: transparent; padding: 3px 8px;
-  font-size: 11px; font-weight: 850; color: #14532d; cursor: pointer;
+  border: 0; background: transparent; padding: 3px 9px;
+  font-size: 11px; font-weight: 850; color: #ecfdf5; cursor: pointer;
 }
-.ow-spot-chip.shiny .ow-spot-go { color: #92400e; }
-.ow-spot-chip.legendary .ow-spot-go { color: #5b21b6; }
-.ow-spot-go:hover { background: rgba(255, 255, 255, 0.55); }
+.ow-spot-chip.shiny .ow-spot-go { color: #fef08a; }
+.ow-spot-chip.legendary .ow-spot-go { color: #ede9fe; }
+.ow-spot-go:hover { background: rgba(255, 255, 255, 0.14); }
 .ow-spot-x {
-  border: 0; border-left: 1px solid rgba(0, 0, 0, 0.14);
+  border: 0; border-left: 1px solid rgba(255, 255, 255, 0.2);
   background: transparent; padding: 3px 6px;
-  font-size: 10px; font-weight: 900; color: #64748b; cursor: pointer;
+  font-size: 10px; font-weight: 900; color: #94a3b8; cursor: pointer;
 }
-.ow-spot-x:hover { background: #fee2e2; color: #b91c1c; }
+.ow-spot-x:hover { background: #dc2626; color: #fff; }
 
-/* ===== Autonomous A* Living Pasture ===== */
+/* ===== Autonomous A* Living Pasture (Zero Flip-Squash & Clean Labels!) ===== */
 .pasture-roam-stage {
-  min-height: 176px;
+  min-height: 224px;
   cursor: pointer;
   user-select: none;
 }
@@ -2071,7 +2114,7 @@ body {
 }
 .pas-mon {
   position: absolute;
-  transform: translate(-50%, -65%);
+  transform: translate(-50%, -68%);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2080,21 +2123,23 @@ body {
   will-change: left, top;
 }
 .pas-mon img {
-  width: 52px;
-  height: 52px;
+  width: 50px;
+  height: 50px;
   object-fit: contain;
-  filter: drop-shadow(0 5px 3px rgba(15, 35, 24, 0.32));
-  transition: transform 0.08s linear;
+  filter: drop-shadow(0 5px 3px rgba(10, 26, 16, 0.45));
+  transition: none !important;
 }
 .pas-mon .mini-lv {
   margin-top: -2px;
-  padding: 0 5px;
+  padding: 1px 6px;
   border-radius: 99px;
-  background: rgba(255, 253, 244, 0.88);
-  border: 1px solid rgba(24, 47, 57, 0.25);
-  font-size: 9.5px;
+  background: rgba(11, 18, 26, 0.8);
+  color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  font-size: 9px;
   font-weight: 850;
   white-space: nowrap;
+  letter-spacing: 0.2px;
 }
 .pas-emote {
   position: absolute;

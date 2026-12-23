@@ -1,9 +1,9 @@
-// FastNoise2-Inspired Procedural 2D GBA Overworld Map + Recast-Inspired 2D A* Navigation
+// 16-Bit GBA/DS Pixel-Art Overworld Map Engine + Recast-Inspired 2D A* Navigation
 // Powers:
-//   1) Walkable 2D Tall-Grass Map (WASD / Arrow keys / Click-to-A*-walk into rustling grass!)
-//   2) Autonomous Living Pasture (Party Pokémon roam with A* obstacle avoidance, social emotes & click-to-call!)
+//   1) Walkable 2D Tall-Grass Route Maps rendered over bespoke 16-bit pixel-art environments
+//   2) Autonomous Living Pasture with A* obstacle avoidance, pairwise separation & click-to-call!
 (function (global) {
-  // === 1. Deterministic 2D Value/Simplex-Style Procedural Noise (FastNoise2-inspired) ===
+  // === 1. Deterministic 2D Value Noise (used for subtle procedural fallbacks & grass sway) ===
   function hash2D(ix, iy, seed) {
     let n = (ix * 374761393 + iy * 668265263 + seed * 1442695041) | 0;
     n = (n ^ (n >>> 13)) * 1274126177;
@@ -31,7 +31,6 @@
   }
 
   // === 2. Recast-Inspired 2D Grid A* Pathfinding ===
-  // Walkable tiles: anything not in blocked set
   function findPathAStar(isWalkable, cols, rows, sx, sy, gx, gy, allowDiag = false) {
     if (sx === gx && sy === gy) return [];
     if (gx < 0 || gy < 0 || gx >= cols || gy >= rows || !isWalkable(gx, gy)) return [];
@@ -86,103 +85,75 @@
     return [];
   }
 
-  // === 3. Zone Themes & Procedural GBA Tile Map Generator ===
-  // Tile IDs: 0=path, 1=ground, 2=tall_grass, 3=obstacle(tree/rock/crystal), 4=water/lava, 5=flowers
+  // === 3. Bespoke 16-Bit Pixel-Art Zone Map Layouts (aligned to our 4 generated 16:9 maps!) ===
+  // Tile IDs: 0=trail, 1=open ground, 2=tall_grass clearing, 3=tree/cliff wall, 4=pond/pool
   const ZONE_THEMES = {
     viridian_forest: {
-      seed: 101,
-      ground: '#8ad86a', groundAlt: '#7ecc5f', path: '#ebd49b', pathEdge: '#d4b878',
-      grassBg: '#3da64a', grassDark: '#166534', grassMid: '#22c55e', grassLight: '#86efac',
-      obsBase: '#14532d', obsMid: '#15803d', obsTop: '#4ade80', obsTrunk: '#78350f',
-      water: '#38bdf8', waterDeep: '#0284c7', flower: ['#fde047', '#f472b6', '#ffffff'],
-      obsKind: 'tree',
+      file: 'map-viridian.jpg',
+      grassDark: '#166534', grassMid: '#22c55e', grassLight: '#86efac',
+      fallbackBg: '#5ca953',
     },
     cerulean_cave: {
-      seed: 202,
-      ground: '#335473', groundAlt: '#2c4a66', path: '#5c7c99', pathEdge: '#476580',
-      grassBg: '#1c637d', grassDark: '#0c4a6e', grassMid: '#0ea5e9', grassLight: '#7dd3fc',
-      obsBase: '#1e293b', obsMid: '#38bdf8', obsTop: '#bae6fd', obsTrunk: '#0f172a',
-      water: '#0369a1', waterDeep: '#0c4a6e', flower: ['#67e8f9', '#a5f3fc', '#e0f2fe'],
-      obsKind: 'crystal',
+      file: 'map-cerulean.jpg',
+      grassDark: '#0c4a6e', grassMid: '#06b6d4', grassLight: '#a5f3fc',
+      fallbackBg: '#2c4a66',
     },
     victory_road: {
-      seed: 303,
-      ground: '#c88d5b', groundAlt: '#ba7e4d', path: '#e8c499', pathEdge: '#c99f71',
-      grassBg: '#9a5b25', grassDark: '#78350f', grassMid: '#d97706', grassLight: '#fde68a',
-      obsBase: '#451a03', obsMid: '#78350f', obsTop: '#b45309', obsTrunk: '#292524',
-      water: '#ea580c', waterDeep: '#9a3412', flower: ['#fde047', '#fb923c', '#fef3c7'],
-      obsKind: 'rock',
+      file: 'map-victory.jpg',
+      grassDark: '#78350f', grassMid: '#d97706', grassLight: '#fde68a',
+      fallbackBg: '#b87b4c',
     },
     paldea_crater: {
-      seed: 404,
-      ground: '#3b3486', groundAlt: '#322b75', path: '#6862b8', pathEdge: '#504a99',
-      grassBg: '#4338ca', grassDark: '#1e1b4b', grassMid: '#818cf8', grassLight: '#e0e7ff',
-      obsBase: '#1e1b4b', obsMid: '#a855f7', obsTop: '#f0abfc', obsTrunk: '#312e81',
-      water: '#4f46e5', waterDeep: '#312e81', flower: ['#f0abfc', '#93c5fd', '#fef08a'],
-      obsKind: 'crystal',
+      file: 'map-paldea.jpg',
+      grassDark: '#1e1b4b', grassMid: '#34d399', grassLight: '#a7f3d0',
+      fallbackBg: '#2c296b',
     },
   };
 
   const MAP_COLS = 16;
   const MAP_ROWS = 9;
   const mapCache = new Map();
+  const imgCache = new Map();
+
+  function loadMapImage(zoneId, assetBase) {
+    const theme = ZONE_THEMES[zoneId] || ZONE_THEMES.viridian_forest;
+    const url = `${assetBase || '/assets'}/${theme.file}`;
+    if (imgCache.has(url)) return imgCache.get(url);
+    const entry = { img: null, ready: false };
+    if (typeof Image !== 'undefined') {
+      const img = new Image();
+      img.onload = () => { entry.ready = true; };
+      img.src = url;
+      entry.img = img;
+    }
+    imgCache.set(url, entry);
+    return entry;
+  }
+
+  // Aligned 16x9 walkable collision & tall-grass mask matching all 4 16-bit pixel-art route maps:
+  //   - Outer trees/cliffs blocked
+  //   - Bottom-center trail entrance (cols 7..8, rows 5..8)
+  //   - Left / Center / Right upper tall-grass clearings (cols 2..4, 6..9, 11..13, rows 2..3)
+  //   - Lower-right mossy pond / volcanic spring / crystal pool blocked (cols 10..14, rows 6..8)
+  const ROUTE_LAYOUT = [
+    '3333333333333333',
+    '3333333333333333',
+    '3322232222322233',
+    '3322212222122233',
+    '3310000000000133',
+    '3311000000001133',
+    '3311110001444433',
+    '3331110001444433',
+    '3333330003333333',
+  ];
 
   function generateZoneMap(zoneId) {
     if (mapCache.has(zoneId)) return mapCache.get(zoneId);
     const theme = ZONE_THEMES[zoneId] || ZONE_THEMES.viridian_forest;
-    const seed = theme.seed;
-    const grid = Array.from({ length: MAP_ROWS }, () => Array(MAP_COLS).fill(1));
-
-    for (let y = 0; y < MAP_ROWS; y++) {
-      for (let x = 0; x < MAP_COLS; x++) {
-        // Outer scenic border with bottom-center route entrance
-        if (y === 0 || x === 0 || x === MAP_COLS - 1) {
-          grid[y][x] = 3;
-          continue;
-        }
-        if (y === MAP_ROWS - 1 && (x < 6 || x > 9)) {
-          grid[y][x] = 3;
-          continue;
-        }
-        const n1 = fbm2D(x, y, seed);
-        const n2 = fbm2D(x + 23, y + 11, seed + 51);
-        if (n1 < 0.25 && x > 10 && y > 4) {
-          grid[y][x] = 4; // Scenic pond / lava pool
-        } else if (n1 > 0.74 && y < 7 && x !== 7 && x !== 8) {
-          grid[y][x] = 3; // Tree / rock / crystal cluster
-        } else if (n2 > 0.44 && y >= 1 && y <= 6) {
-          grid[y][x] = 2; // Tall Grass cluster!
-        } else if (n2 < 0.28) {
-          grid[y][x] = 5; // Wildflowers
-        }
-      }
-    }
-
-    // Carve a welcoming GBA route path from bottom-center spawn up into the meadow
-    for (let y = 6; y < MAP_ROWS; y++) {
-      grid[y][7] = 0;
-      grid[y][8] = 0;
-    }
-    for (let x = 3; x <= 12; x++) {
-      if (grid[6][x] === 3 || grid[6][x] === 4) grid[6][x] = 0;
-      else if (x >= 5 && x <= 10) grid[6][x] = 0;
-    }
-
-    // Ensure rich tall grass patches exist in upper-left, center, and upper-right
-    const guaranteedGrass = [
-      [2, 2], [3, 2], [4, 2], [2, 3], [3, 3], [4, 3],
-      [6, 2], [7, 2], [8, 2], [9, 2], [7, 3], [8, 3],
-      [11, 2], [12, 2], [13, 2], [11, 3], [12, 3], [13, 3],
-      [3, 4], [4, 4], [11, 4], [12, 4],
-    ];
-    for (const [gx, gy] of guaranteedGrass) {
-      grid[gy][gx] = 2;
-    }
-
-    // Verify BFS reachability from spawn (7, 7) and collect all reachable tall grass tiles
+    const grid = ROUTE_LAYOUT.map((row) => row.split('').map(Number));
     const spawn = { x: 7, y: 7 };
-    grid[spawn.y][spawn.x] = 0;
     const isWalkable = (x, y) => grid[y]?.[x] !== 3 && grid[y]?.[x] !== 4;
+
     const visited = new Set([`${spawn.x},${spawn.y}`]);
     const q = [spawn];
     const reachableGrass = [];
@@ -205,52 +176,96 @@
     return out;
   }
 
-  // Draw crisp GBA pixel-art Red-Cap Trainer on Canvas
-  function drawPixelTrainer(ctx, cx, cy, tileSize, facing, stridePhase) {
-    const s = tileSize / 16;
-    const ox = cx - tileSize * 0.5;
-    const oy = cy - tileSize * 0.62 + (stridePhase ? -1.5 * s : 0);
+  // Crisp outlined GBA FireRed / DS HeartGold style pixel-art Red-Cap Trainer
+  function drawPixelTrainer(ctx, cx, cy, tileSize, facing, stridePhase, inTallGrass) {
+    const s = tileSize / 18;
+    const ox = cx - tileSize * 0.52;
+    const oy = cy - tileSize * 0.72 + (stridePhase ? -1.4 * s : 0);
 
-    // Ground shadow
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.32)';
+    // Soft elliptical ground shadow
+    ctx.fillStyle = 'rgba(10, 20, 16, 0.42)';
     ctx.beginPath();
-    ctx.ellipse(cx, cy + tileSize * 0.32, tileSize * 0.34, tileSize * 0.14, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy + tileSize * 0.30, tileSize * 0.34, tileSize * 0.13, 0, 0, Math.PI * 2);
     ctx.fill();
 
     const r = (x, y, w, h, c) => {
       ctx.fillStyle = c;
       ctx.fillRect(Math.round(ox + x * s), Math.round(oy + y * s), Math.ceil(w * s), Math.ceil(h * s));
     };
-    // Cap
-    r(4, 1, 8, 3, '#dc2626');
-    r(3, 3, 10, 2, '#b91c1c');
-    r(6, 2, 4, 1, '#ffffff');
-    // Hair & face
-    r(4, 5, 8, 3, '#1e293b');
+
+    // Dark pixel silhouette outline for authentic GBA sprite pop!
+    r(4, 0, 10, 1, '#18202c');
+    r(3, 1, 12, 8, '#18202c');
+    r(2, 9, 14, 7, '#18202c');
+    r(4, 15, 10, 5, '#18202c');
+
+    // Red Pokémon Trainer Cap + white half-ball emblem
+    r(5, 1, 8, 3, '#ef4444');
+    r(4, 3, 10, 2, '#b91c1c');
+    r(7, 2, 4, 1, '#ffffff');
+    r(8, 1, 2, 1, '#ffffff');
+
+    // Hair & expressive face
+    r(4, 5, 10, 4, '#1f2937');
     if (facing === 'down') {
-      r(5, 6, 6, 3, '#fed7aa');
-      r(6, 7, 1, 1, '#0f172a');
-      r(9, 7, 1, 1, '#0f172a');
+      r(5, 6, 8, 3, '#fde6c4');
+      r(6, 7, 1, 2, '#111827');
+      r(11, 7, 1, 2, '#111827');
+      r(5, 8, 1, 1, '#fca5a5');
+      r(12, 8, 1, 1, '#fca5a5');
     } else if (facing === 'left') {
-      r(4, 6, 4, 3, '#fed7aa');
-      r(5, 7, 1, 1, '#0f172a');
+      r(4, 6, 5, 3, '#fde6c4');
+      r(5, 7, 1, 2, '#111827');
     } else if (facing === 'right') {
-      r(8, 6, 4, 3, '#fed7aa');
-      r(10, 7, 1, 1, '#0f172a');
+      r(9, 6, 5, 3, '#fde6c4');
+      r(12, 7, 1, 2, '#111827');
     } else {
-      r(5, 7, 6, 1, '#fed7aa');
+      r(5, 8, 8, 1, '#fde6c4');
     }
-    // Jacket & backpack
-    r(3, 9, 10, 5, '#ef4444');
-    r(5, 9, 6, 4, facing === 'up' ? '#92400e' : '#f8fafc');
-    if (facing === 'up') r(6, 10, 4, 2, '#d97706');
-    // Striding legs
-    const legL = stridePhase === 1 ? 13 : 14;
-    const legR = stridePhase === 2 ? 13 : 14;
-    r(4, legL, 3, 3, '#1d4ed8');
-    r(9, legR, 3, 3, '#1d4ed8');
-    r(4, legL + 2, 3, 2, '#1e293b');
-    r(9, legR + 2, 3, 2, '#1e293b');
+
+    // Trainer Red Jacket + White Collar + Adventurer Backpack
+    r(3, 10, 12, 5, '#dc2626');
+    r(4, 10, 10, 1, '#f8fafc');
+    if (facing === 'up') {
+      r(5, 10, 8, 5, '#b45309');
+      r(6, 11, 6, 3, '#d97706');
+      r(7, 11, 4, 1, '#fef08a');
+    } else {
+      r(6, 10, 6, 5, '#f8fafc');
+      r(8, 11, 2, 4, '#cbd5e1');
+    }
+    // Arms swinging slightly
+    r(3, stridePhase === 1 ? 11 : 12, 2, 3, '#fde6c4');
+    r(13, stridePhase === 2 ? 11 : 12, 2, 3, '#fde6c4');
+
+    // Blue jeans + sneakers (with 2-frame stride!)
+    const legL = stridePhase === 1 ? 14 : 15;
+    const legR = stridePhase === 2 ? 14 : 15;
+    r(5, legL, 3, 3, '#2563eb');
+    r(10, legR, 3, 3, '#2563eb');
+    r(5, legL + 2, 3, 2, '#f8fafc');
+    r(10, legR + 2, 3, 2, '#f8fafc');
+    r(5, legL + 3, 3, 1, '#dc2626');
+    r(10, legR + 3, 3, 1, '#dc2626');
+
+    // Authentic GBA detail: foreground grass blades cover trainer's feet when standing inside tall grass!
+    if (inTallGrass) {
+      ctx.fillStyle = '#15803d';
+      ctx.beginPath();
+      ctx.moveTo(cx - tileSize * 0.34, cy + tileSize * 0.34);
+      ctx.lineTo(cx - tileSize * 0.24, cy + tileSize * 0.04);
+      ctx.lineTo(cx - tileSize * 0.10, cy + tileSize * 0.34);
+      ctx.lineTo(cx, cy + tileSize * 0.02);
+      ctx.lineTo(cx + tileSize * 0.12, cy + tileSize * 0.34);
+      ctx.lineTo(cx + tileSize * 0.26, cy + tileSize * 0.06);
+      ctx.lineTo(cx + tileSize * 0.35, cy + tileSize * 0.34);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#4ade80';
+      ctx.fillRect(cx - tileSize * 0.25, cy + tileSize * 0.06, 2, 5);
+      ctx.fillRect(cx - 1, cy + tileSize * 0.04, 2, 5);
+      ctx.fillRect(cx + tileSize * 0.24, cy + tileSize * 0.08, 2, 5);
+    }
   }
 
   // === 4. Walkable 2D Tall-Grass Overworld Controller ===
@@ -287,7 +302,7 @@
       else ow.wildSpots.delete(id);
     }
 
-    // Spread encounters across visually distinct tall-grass clusters (left / mid / right)
+    // Spread encounters across the 3 distinct tall-grass clearings (left / center / right)
     const candidates = mapData.reachableGrass.filter((c) => !(c.x === ow.tx && c.y === ow.ty));
     for (const w of wildQueue || []) {
       if (ow.wildSpots.has(w.id)) continue;
@@ -299,7 +314,6 @@
         const c = candidates[(startIdx + step * 5) % candidates.length];
         const ck = `${c.x},${c.y}`;
         if (!used.has(ck)) {
-          // Prefer spots spaced at least 2 tiles apart from existing spots
           let tooClose = false;
           for (const ex of ow.wildSpots.values()) {
             if (Math.abs(ex.x - c.x) + Math.abs(ex.y - c.y) < 3) { tooClose = true; break; }
@@ -315,12 +329,14 @@
     }
   }
 
-  function mountWalkableGrass(canvas, { zoneId, wildQueue, isZh, sfx, onEncounter, onStepGrass }) {
+  function mountWalkableGrass(canvas, { zoneId, wildQueue, assetBase = '/assets', sfx, onEncounter, onStepGrass }) {
     if (!canvas) return () => {};
     if (ow.rafId) cancelAnimationFrame(ow.rafId);
     if (ow.cleanupKey) ow.cleanupKey();
 
     const mapData = generateZoneMap(zoneId);
+    const bgAsset = loadMapImage(zoneId, assetBase);
+
     if (ow.zoneId !== zoneId) {
       ow.zoneId = zoneId;
       ow.tx = mapData.spawn.x;
@@ -360,7 +376,7 @@
           ow.path = [];
           ow.busyEncounter = true;
           ow.alertSpot = { x: tx, y: ty, wild: w };
-          ow.alertTimer = 26; // ~420ms dramatic "!" freeze before launching cutscene/battle!
+          ow.alertTimer = 24;
           if (sfx?.alert) sfx.alert();
           return true;
         }
@@ -426,7 +442,6 @@
     };
     window.addEventListener('keydown', onKeyDown);
 
-    // Expose D-pad & quick-walk trigger right on canvas element
     canvas._owMove = (dx, dy) => { ow.path = []; tryStartStep(dx, dy); };
     canvas._owWalkToWild = (wildId) => {
       const pos = ow.wildSpots.get(wildId);
@@ -443,7 +458,6 @@
     function drawFrame(now) {
       if (!document.body.contains(canvas)) { cleanup(); return; }
 
-      // Update trainer movement
       if (ow.moving) {
         ow.stepProg += 0.14;
         if (ow.stepProg >= 1) {
@@ -475,7 +489,6 @@
         }
       }
 
-      // Render crisp 2x HiDPI GBA tile map!
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const cw = canvas.clientWidth || 560;
       const ch = Math.round((cw * mapData.rows) / mapData.cols);
@@ -488,106 +501,42 @@
       const th = mapData.theme;
       const tSec = now * 0.001;
 
-      // 1. Draw tiles
-      for (let y = 0; y < mapData.rows; y++) {
-        for (let x = 0; x < mapData.cols; x++) {
-          const id = mapData.grid[y][x];
-          const px = x * ts;
-          const py = y * ts;
-          ctx.fillStyle = (x + y) % 2 === 0 ? th.ground : th.groundAlt;
-          ctx.fillRect(px, py, ts + 0.5, ts + 0.5);
-
-          if (id === 0) {
-            ctx.fillStyle = th.path;
-            ctx.fillRect(px, py, ts + 0.5, ts + 0.5);
-            ctx.fillStyle = th.pathEdge;
-            ctx.fillRect(px + ts * 0.15, py + ts * 0.25, 2, 2);
-            ctx.fillRect(px + ts * 0.72, py + ts * 0.68, 2, 2);
-          } else if (id === 5) {
-            // Wildflowers
-            const sway = Math.sin(tSec * 2.5 + x + y) * 1.4;
-            ctx.fillStyle = th.flower[(x + y) % th.flower.length];
-            ctx.beginPath();
-            ctx.arc(px + ts * 0.35 + sway, py + ts * 0.42, ts * 0.1, 0, Math.PI * 2);
-            ctx.arc(px + ts * 0.68 - sway, py + ts * 0.66, ts * 0.09, 0, Math.PI * 2);
-            ctx.fill();
-          } else if (id === 4) {
-            // Animated water / lava pool
-            ctx.fillStyle = th.waterDeep;
-            ctx.fillRect(px, py, ts + 0.5, ts + 0.5);
-            ctx.fillStyle = th.water;
-            ctx.fillRect(px + 2, py + 2, ts - 4, ts - 4);
-            const wave = Math.sin(tSec * 3.2 + x * 0.9 + y) * 2.5;
-            ctx.fillStyle = 'rgba(255,255,255,0.45)';
-            ctx.fillRect(px + ts * 0.2 + wave, py + ts * 0.35, ts * 0.42, 2);
-            ctx.fillRect(px + ts * 0.32 - wave, py + ts * 0.68, ts * 0.32, 2);
-          } else if (id === 3) {
-            // Obstacle: Tree / Rock / Crystal
-            if (th.obsKind === 'tree') {
-              ctx.fillStyle = th.obsTrunk;
-              ctx.fillRect(px + ts * 0.38, py + ts * 0.62, ts * 0.24, ts * 0.34);
-              ctx.fillStyle = th.obsBase;
-              ctx.beginPath(); ctx.arc(px + ts * 0.5, py + ts * 0.48, ts * 0.42, 0, Math.PI * 2); ctx.fill();
-              ctx.fillStyle = th.obsMid;
-              ctx.beginPath(); ctx.arc(px + ts * 0.5, py + ts * 0.42, ts * 0.35, 0, Math.PI * 2); ctx.fill();
-              ctx.fillStyle = th.obsTop;
-              ctx.beginPath(); ctx.arc(px + ts * 0.42, py + ts * 0.32, ts * 0.16, 0, Math.PI * 2); ctx.fill();
-            } else if (th.obsKind === 'crystal') {
-              ctx.fillStyle = th.obsBase;
-              ctx.beginPath();
-              ctx.moveTo(px + ts * 0.5, py + ts * 0.1);
-              ctx.lineTo(px + ts * 0.85, py + ts * 0.78);
-              ctx.lineTo(px + ts * 0.15, py + ts * 0.78);
-              ctx.closePath(); ctx.fill();
-              ctx.fillStyle = th.obsMid;
-              ctx.beginPath();
-              ctx.moveTo(px + ts * 0.5, py + ts * 0.14);
-              ctx.lineTo(px + ts * 0.72, py + ts * 0.72);
-              ctx.lineTo(px + ts * 0.36, py + ts * 0.72);
-              ctx.closePath(); ctx.fill();
-              ctx.fillStyle = th.obsTop;
-              ctx.globalAlpha = 0.55 + Math.sin(tSec * 3 + x) * 0.25;
-              ctx.fillRect(px + ts * 0.46, py + ts * 0.24, 3, ts * 0.3);
-              ctx.globalAlpha = 1;
-            } else {
-              ctx.fillStyle = th.obsBase;
-              ctx.beginPath(); ctx.roundRect(px + 3, py + 5, ts - 6, ts - 8, 7); ctx.fill();
-              ctx.fillStyle = th.obsMid;
-              ctx.beginPath(); ctx.roundRect(px + 5, py + 4, ts - 10, ts - 12, 6); ctx.fill();
-              ctx.fillStyle = th.obsTop;
-              ctx.fillRect(px + 8, py + 7, ts * 0.36, 3);
-            }
-          } else if (id === 2) {
-            // Lush GBA Tall Grass Blades!
-            ctx.fillStyle = th.grassBg;
-            ctx.fillRect(px + 1, py + 1, ts - 2, ts - 2);
-            const sway = Math.sin(tSec * 2.4 + x * 0.7 + y * 0.5) * 1.4;
-            for (let b = 0; b < 3; b++) {
-              const bx = px + ts * (0.2 + b * 0.3);
-              ctx.fillStyle = b === 1 ? th.grassMid : th.grassDark;
-              ctx.beginPath();
-              ctx.moveTo(bx - 3, py + ts * 0.9);
-              ctx.lineTo(bx + sway, py + ts * 0.18);
-              ctx.lineTo(bx + 4, py + ts * 0.9);
-              ctx.closePath(); ctx.fill();
-            }
-            ctx.fillStyle = th.grassLight;
-            ctx.fillRect(px + ts * 0.42 + sway * 0.6, py + ts * 0.32, 2.5, ts * 0.28);
-          }
-        }
+      // 1. Render authentic 16-bit Pixel-Art Route Map Background!
+      if (bgAsset.ready && bgAsset.img) {
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(bgAsset.img, 0, 0, cw, ch);
+      } else {
+        ctx.fillStyle = th.fallbackBg;
+        ctx.fillRect(0, 0, cw, ch);
       }
 
-      // 2. Highlight active A* path dots so player sees where Trainer is heading!
+      // 2. Subtle animated sunlight / water glints over lower-right pond
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+      for (let i = 0; i < 3; i++) {
+        const wx = (11.2 + i * 1.15 + Math.sin(tSec * 2 + i) * 0.18) * ts;
+        const wy = (6.7 + (i % 2) * 0.7) * ts;
+        ctx.globalAlpha = 0.25 + Math.abs(Math.sin(tSec * 3 + i * 1.7)) * 0.5;
+        ctx.fillRect(wx, wy, 5, 2);
+      }
+      ctx.restore();
+
+      // 3. Draw active A* route breadcrumb dots
       if (ow.path.length > 0) {
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
-        for (const step of ow.path) {
+        ctx.save();
+        for (let i = 0; i < ow.path.length; i++) {
+          const st = ow.path[i];
+          ctx.fillStyle = i === ow.path.length - 1 ? '#fde047' : 'rgba(255, 255, 255, 0.8)';
+          ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+          ctx.lineWidth = 1.2;
           ctx.beginPath();
-          ctx.arc((step.x + 0.5) * ts, (step.y + 0.5) * ts, 3, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.arc((st.x + 0.5) * ts, (st.y + 0.5) * ts, i === ow.path.length - 1 ? 4.5 : 2.8, 0, Math.PI * 2);
+          ctx.fill(); ctx.stroke();
         }
+        ctx.restore();
       }
 
-      // 3. Draw Rustling Encounter Spots (Spoiler-Free! Golden for Shiny, Violet for Legendary!)
+      // 4. Draw Rustling Tall-Grass Encounter Spots (spoiler-free, seamlessly layered onto the 16-bit map!)
       for (const w of wildQueue || []) {
         const pos = ow.wildSpots.get(w.id);
         if (!pos) continue;
@@ -595,66 +544,73 @@
         const cy = (pos.y + 0.5) * ts;
         const isShiny = Boolean(w.shiny);
         const isLeg = w.species?.rarity === 'legendary';
-        const shake = Math.sin(tSec * 15 + pos.x * 2) > 0.35 ? Math.sin(tSec * 28) * 3 : 0;
+        const burst = Math.sin(tSec * 12 + pos.x * 2.1) > 0.3;
+        const shake = burst ? Math.sin(tSec * 32) * 3.2 : Math.sin(tSec * 3 + pos.x) * 0.8;
 
-        // Aura glow
         ctx.save();
-        ctx.fillStyle = isShiny ? 'rgba(251, 191, 36, 0.42)' : isLeg ? 'rgba(167, 139, 250, 0.45)' : 'rgba(254, 240, 138, 0.28)';
+        // Ground aura ring
+        const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, ts * 0.62);
+        grad.addColorStop(0, isShiny ? 'rgba(254, 240, 138, 0.72)' : isLeg ? 'rgba(196, 181, 253, 0.72)' : 'rgba(254, 240, 138, 0.34)');
+        grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.arc(cx, cy, ts * (0.48 + Math.sin(tSec * 5) * 0.08), 0, Math.PI * 2);
+        ctx.arc(cx, cy, ts * 0.62, 0, Math.PI * 2);
         ctx.fill();
 
-        // Rustling grass blades foreground
-        for (let b = 0; b < 3; b++) {
-          const bx = pos.x * ts + ts * (0.22 + b * 0.28) + shake;
-          ctx.fillStyle = isShiny ? '#f59e0b' : isLeg ? '#8b5cf6' : '#15803d';
+        // Rustling foreground grass blades
+        for (let b = -1; b <= 1; b++) {
+          const bx = cx + b * (ts * 0.24) + shake;
+          ctx.fillStyle = isShiny ? '#f59e0b' : isLeg ? '#7c3aed' : th.grassDark;
           ctx.beginPath();
-          ctx.moveTo(bx - 3.5, pos.y * ts + ts * 0.92);
-          ctx.lineTo(bx + shake * 0.8, pos.y * ts + ts * 0.14);
-          ctx.lineTo(bx + 3.5, pos.y * ts + ts * 0.92);
+          ctx.moveTo(bx - 4, cy + ts * 0.34);
+          ctx.lineTo(bx + shake * 0.6, cy - ts * 0.28);
+          ctx.lineTo(bx + 4, cy + ts * 0.34);
           ctx.closePath(); ctx.fill();
+          ctx.fillStyle = isShiny ? '#fef08a' : isLeg ? '#ddd6fe' : th.grassLight;
+          ctx.fillRect(bx - 1, cy - ts * 0.22, 2.2, 5);
         }
 
-        // Bouncing "!" / "✨" / "🔮" encounter marker
-        const bob = Math.sin(tSec * 6 + pos.x) * 3;
-        const badgeY = pos.y * ts - 2 + bob;
+        // Crisp Pokémon speech bubble marker above rustling grass
+        const bob = Math.sin(tSec * 6.5 + pos.x) * 3;
+        const by = pos.y * ts - 4 + bob;
         ctx.fillStyle = isShiny ? '#fef08a' : isLeg ? '#ede9fe' : '#ffffff';
-        ctx.strokeStyle = '#16232c';
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#18202c';
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.arc(cx, badgeY, 9.5, 0, Math.PI * 2);
+        ctx.roundRect(cx - 10.5, by - 10.5, 21, 20, 6);
         ctx.fill(); ctx.stroke();
         ctx.fillStyle = isShiny ? '#b45309' : isLeg ? '#6d28d9' : '#dc2626';
-        ctx.font = '900 12px system-ui, sans-serif';
+        ctx.font = '900 13px system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(isShiny ? '✨' : isLeg ? '★' : '!', cx, badgeY + 0.5);
+        ctx.fillText(isShiny ? '✨' : isLeg ? '★' : '!', cx, by);
         ctx.restore();
       }
 
-      // 4. Draw Pixel-Art Trainer!
-      drawPixelTrainer(ctx, (ow.px + 0.5) * ts, (ow.py + 0.5) * ts, ts, ow.facing, ow.moving ? ow.stride : 0);
+      // 5. Draw Outlined GBA Pixel-Art Trainer (waist-deep grass occlusion when in tall grass!)
+      const standingInGrass = mapData.grid[Math.round(ow.py)]?.[Math.round(ow.px)] === 2;
+      drawPixelTrainer(ctx, (ow.px + 0.5) * ts, (ow.py + 0.5) * ts, ts, ow.facing, ow.moving ? ow.stride : 0, standingInGrass);
 
-      // 5. Classic "!" Exclamation above Trainer when triggering an encounter!
+      // 6. Iconic "!" Exclamation Box above Trainer on encounter trigger!
       if (ow.alertSpot) {
         const txPx = (ow.px + 0.5) * ts;
-        const tyPx = (ow.py - 0.35) * ts;
+        const tyPx = (ow.py - 0.55) * ts;
         ctx.save();
         ctx.fillStyle = '#ffffff';
-        ctx.strokeStyle = '#16232c';
+        ctx.strokeStyle = '#18202c';
         ctx.lineWidth = 2.5;
         ctx.beginPath();
-        ctx.roundRect(txPx - 12, tyPx - 14, 24, 24, 6);
+        ctx.roundRect(txPx - 13, tyPx - 14, 26, 25, 6);
         ctx.fill(); ctx.stroke();
         ctx.fillStyle = '#dc2626';
-        ctx.font = '900 17px system-ui, sans-serif';
+        ctx.font = '900 18px system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText('!', txPx, tyPx - 1);
         ctx.restore();
       }
 
-      // 6. Flying tall-grass leaf particles
+      // 7. Flying grass-step leaves
       for (let i = ow.leaves.length - 1; i >= 0; i--) {
         const lf = ow.leaves[i];
         lf.x += lf.vx;
@@ -678,20 +634,18 @@
     return cleanup;
   }
 
-  // === 5. Recast-Inspired 2D A* Living Autonomous Pasture ===
+  // === 5. Recast-Inspired 2D A* Autonomous Living Pasture (Zero Overlap & Zero Flip-Squash!) ===
   const PAS_COLS = 18;
   const PAS_ROWS = 5;
-  // Walkable pasture grid: pond on far right (cols 15..16, rows 2..3), nest on far left (col 1, row 3)
+  // Walkable meadow aligned to bg-pasture.jpg (below fence, avoiding lower-right lily pond!)
   function isPastureWalkable(x, y) {
-    if (x < 0 || y < 0 || x >= PAS_COLS || y >= PAS_ROWS) return false;
-    if (y === 0) return false; // Wooden fence row
-    if (x >= 15 && x <= 16 && y >= 2 && y <= 3) return false; // Watering pond!
+    if (x < 1 || y < 0 || x >= PAS_COLS - 1 || y >= PAS_ROWS) return false;
+    if (x >= 12 && y >= 2) return false; // Mossy lily-pad pond on lower-right!
     return true;
   }
 
   const pas = {
     agents: new Map(), // uid -> { x, y, path, flip, wait, hop, emote, emoteTimer }
-    beacon: null, // { x, y, life }
     rafId: 0,
   };
 
@@ -704,15 +658,16 @@
       if (!alive.has(k)) pas.agents.delete(k);
     }
 
+    // Spread initial spawns cleanly across the open sunlit lawn!
+    const slots = [[2.2, 1.4], [5.0, 2.8], [7.6, 1.2], [10.0, 2.9], [3.6, 3.6], [8.8, 3.7]];
     (party || []).forEach((p, idx) => {
       if (!pas.agents.has(p.uid)) {
-        const startX = 2 + ((idx * 2.2) % 12);
-        const startY = 1.6 + (idx % 3) * 0.9;
+        const [sx, sy] = slots[idx % slots.length];
         pas.agents.set(p.uid, {
-          x: startX, y: startY,
+          x: sx, y: sy,
           path: [],
           flip: idx % 2 === 1,
-          wait: 20 + idx * 24,
+          wait: 30 + idx * 28,
           hop: 0,
           emote: '',
           emoteTimer: 0,
@@ -720,13 +675,19 @@
       }
     });
 
-    function randomWalkableCell() {
-      for (let t = 0; t < 24; t++) {
-        const gx = 1 + Math.floor(Math.random() * (PAS_COLS - 2));
-        const gy = 1 + Math.floor(Math.random() * (PAS_ROWS - 1));
-        if (isPastureWalkable(gx, gy)) return { x: gx, y: gy };
+    function randomWalkableCell(selfUid) {
+      for (let t = 0; t < 28; t++) {
+        const gx = 1 + Math.floor(Math.random() * (PAS_COLS - 3));
+        const gy = Math.floor(Math.random() * PAS_ROWS);
+        if (!isPastureWalkable(gx, gy)) continue;
+        // Pick a destination spaced nicely away from other Pokémon!
+        let crowded = false;
+        for (const [uid, ag] of pas.agents.entries()) {
+          if (uid !== selfUid && Math.hypot(ag.x - gx, ag.y - gy) < 2.2) { crowded = true; break; }
+        }
+        if (!crowded || t > 18) return { x: gx, y: gy };
       }
-      return { x: 6, y: 2 };
+      return { x: 5, y: 2 };
     }
 
     const onStageClick = (e) => {
@@ -738,35 +699,39 @@
           ag.hop = 16;
           ag.emote = '💕';
           ag.emoteTimer = 95;
-          ag.wait = 45;
+          ag.wait = 50;
           ag.path = [];
         }
         return;
       }
-      // Click on lawn -> Drop beacon & call nearby party Pokémon via A* pathfinding!
       const rect = stageEl.getBoundingClientRect();
-      const gx = Math.max(1, Math.min(PAS_COLS - 2, Math.floor(((e.clientX - rect.left) / rect.width) * PAS_COLS)));
-      const gy = Math.max(1, Math.min(PAS_ROWS - 1, Math.floor(((e.clientY - rect.top) / rect.height) * PAS_ROWS)));
+      const relX = (e.clientX - rect.left) / rect.width;
+      const relY = Math.max(0, Math.min(1, ((e.clientY - rect.top) / rect.height - 0.44) / 0.48));
+      const gx = Math.max(1, Math.min(PAS_COLS - 2, Math.floor(relX * PAS_COLS)));
+      const gy = Math.max(0, Math.min(PAS_ROWS - 1, Math.floor(relY * PAS_ROWS)));
       if (!isPastureWalkable(gx, gy)) return;
-      pas.beacon = { x: gx + 0.5, y: gy + 0.5, life: 55 };
+
       const beaconEl = stageEl.querySelector('#pas-beacon');
       if (beaconEl) {
         beaconEl.style.left = `${((gx + 0.5) / PAS_COLS) * 100}%`;
-        beaconEl.style.top = `${((gy + 0.5) / PAS_ROWS) * 100}%`;
+        beaconEl.style.top = `${48 + (gy / PAS_ROWS) * 42}%`;
         beaconEl.classList.remove('active');
         void beaconEl.offsetWidth;
         beaconEl.classList.add('active');
       }
-      let offset = 0;
+      // Spread called Pokémon into a neat semicircle around the click point (never stacked!)
+      const offsets = [[0, 0], [-2, 0], [2, 0], [-1, 1], [1, 1], [0, -1]];
+      let i = 0;
       for (const ag of pas.agents.values()) {
-        const tx = Math.max(1, Math.min(PAS_COLS - 2, gx + (offset % 3) - 1));
-        const ty = Math.max(1, Math.min(PAS_ROWS - 1, gy + Math.floor(offset / 3)));
+        const [ox, oy] = offsets[i % offsets.length];
+        const tx = Math.max(1, Math.min(PAS_COLS - 2, gx + ox));
+        const ty = Math.max(0, Math.min(PAS_ROWS - 1, gy + oy));
         const dest = isPastureWalkable(tx, ty) ? { x: tx, y: ty } : { x: gx, y: gy };
         ag.path = findPathAStar(isPastureWalkable, PAS_COLS, PAS_ROWS, Math.round(ag.x), Math.round(ag.y), dest.x, dest.y, true);
         ag.wait = 0;
         ag.emote = '🎵';
         ag.emoteTimer = 60;
-        offset += 1;
+        i += 1;
       }
     };
     stageEl.addEventListener('click', onStageClick);
@@ -788,6 +753,24 @@
       tickCount += 1;
       const entries = Array.from(pas.agents.entries());
 
+      // Gentle pairwise separation force so roaming Pokémon never overlap each other!
+      for (let i = 0; i < entries.length; i++) {
+        for (let j = i + 1; j < entries.length; j++) {
+          const a = entries[i][1];
+          const b = entries[j][1];
+          const dx = a.x - b.x;
+          const dy = a.y - b.y;
+          const d = Math.hypot(dx, dy);
+          if (d > 0.001 && d < 1.85) {
+            const push = (1.85 - d) * 0.018;
+            const nx = (dx / d) * push;
+            const ny = (dy / d) * push;
+            if (isPastureWalkable(Math.round(a.x + nx), Math.round(a.y + ny))) { a.x += nx; a.y += ny; }
+            if (isPastureWalkable(Math.round(b.x - nx), Math.round(b.y - ny))) { b.x -= nx; b.y -= ny; }
+          }
+        }
+      }
+
       for (const [uid, ag] of entries) {
         if (ag.hop > 0) ag.hop -= 1;
         if (ag.emoteTimer > 0) ag.emoteTimer -= 1;
@@ -797,7 +780,7 @@
           const dx = target.x - ag.x;
           const dy = target.y - ag.y;
           const dist = Math.hypot(dx, dy);
-          const spd = 0.038;
+          const spd = 0.032;
           if (dist <= spd) {
             ag.x = target.x;
             ag.y = target.y;
@@ -805,23 +788,21 @@
           } else {
             ag.x += (dx / dist) * spd;
             ag.y += (dy / dist) * spd;
-            if (Math.abs(dx) > 0.01) ag.flip = dx > 0;
+            if (Math.abs(dx) > 0.012) ag.flip = dx > 0;
           }
         } else if (ag.wait > 0) {
           ag.wait -= 1;
         } else {
-          // Pick a new walkable destination via A*!
-          const goal = randomWalkableCell();
+          const goal = randomWalkableCell(uid);
           ag.path = findPathAStar(isPastureWalkable, PAS_COLS, PAS_ROWS, Math.round(ag.x), Math.round(ag.y), goal.x, goal.y, true);
-          ag.wait = 90 + Math.floor(Math.random() * 140);
+          ag.wait = 110 + Math.floor(Math.random() * 160);
         }
 
-        // Apply smooth transform to DOM sprite element
         const el = stageEl.querySelector(`[data-pas-uid="${uid}"]`);
         if (el) {
-          const leftPct = ((ag.x + 0.5) / PAS_COLS) * 100;
-          const topPct = 46 + (ag.y / PAS_ROWS) * 44;
-          const walkBob = ag.path.length > 0 ? Math.abs(Math.sin(tickCount * 0.24 + ag.x)) * 5 : 0;
+          const leftPct = Math.max(8, Math.min(82, ((ag.x + 0.5) / PAS_COLS) * 100));
+          const topPct = 52 + (ag.y / PAS_ROWS) * 36;
+          const walkBob = ag.path.length > 0 ? Math.abs(Math.sin(tickCount * 0.22 + ag.x)) * 4.5 : 0;
           const hopY = ag.hop > 0 ? Math.sin((ag.hop / 16) * Math.PI) * 14 : 0;
           el.style.left = `${leftPct.toFixed(2)}%`;
           el.style.top = `${topPct.toFixed(2)}%`;
@@ -838,13 +819,12 @@
         }
       }
 
-      // Social check every 45 frames: when 2 roaming Pokémon meet, pop cute hearts/music!
-      if (tickCount % 45 === 0 && entries.length >= 2) {
+      if (tickCount % 55 === 0 && entries.length >= 2) {
         for (let i = 0; i < entries.length; i++) {
           for (let j = i + 1; j < entries.length; j++) {
             const a = entries[i][1];
             const b = entries[j][1];
-            if (Math.hypot(a.x - b.x, a.y - b.y) < 1.35 && a.emoteTimer === 0 && b.emoteTimer === 0 && Math.random() < 0.35) {
+            if (Math.hypot(a.x - b.x, a.y - b.y) < 2.2 && a.emoteTimer === 0 && b.emoteTimer === 0 && Math.random() < 0.32) {
               const emo = ['💕', '🎵', '✨', '😄'][Math.floor(Math.random() * 4)];
               a.emote = emo; a.emoteTimer = 85;
               b.emote = emo; b.emoteTimer = 85;
