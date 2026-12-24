@@ -744,6 +744,7 @@
     let ended = false;
     let mustSwitch = false;
     let hoveredMoveId = null;
+    let selectedPartyUid = null;
 
     const getLeadSp = () => lead.species || findSpecies(catalog, lead.speciesId);
     const getWildSp = () => wild.species || findSpecies(catalog, wild.speciesId);
@@ -1164,6 +1165,25 @@
 
       if (menu === 'party') {
         const party = st?.party || [lead];
+        if (!selectedPartyUid || !party.some((p) => p && p.uid === selectedPartyUid)) {
+          const firstBench = party.find((p, i) => p && (mustSwitch || i > 0) && (p.hp ?? p.maxHp ?? 1) > 0);
+          selectedPartyUid = firstBench?.uid || party[0]?.uid || null;
+        }
+        const wildSpObj = getWildSp();
+        const typeChart = (typeof window !== 'undefined' && window.RanchTypeChart) || global.RanchTypeChart || null;
+        const getMoveEff = (mv) => {
+          if (!mv || mv.cat === 'status' || !typeChart || !wildSpObj?.types) return null;
+          return typeChart.getTypeEffectiveness(mv.type, wildSpObj.types);
+        };
+        const effShortHtml = (eff) => {
+          if (eff === null || eff === undefined) return '';
+          if (eff === 0) return `<span class="pk-sw-eff zero">${isZh ? '无效' : '0×'}</span>`;
+          if (eff >= 4) return `<span class="pk-sw-eff super">4×</span>`;
+          if (eff >= 2) return `<span class="pk-sw-eff super">${isZh ? '拔群' : '2×'}</span>`;
+          if (eff < 1) return `<span class="pk-sw-eff weak">${eff === 0.25 ? '¼×' : '½×'}</span>`;
+          return '';
+        };
+
         const slots = [];
         for (let idx = 0; idx < 6; idx++) {
           const p = party[idx];
@@ -1176,14 +1196,15 @@
           const pHp = p.hp ?? p.maxHp ?? 1;
           const pMax = p.maxHp || 1;
           const fainted = pHp <= 0;
+          const isSel = p.uid === selectedPartyUid;
           const hpPct = Math.max(0, Math.min(100, Math.round((pHp / pMax) * 100)));
           const hpCls = hpBarColorClass(pHp, pMax);
-          const tag = fainted
-            ? (isZh ? '濒死' : 'FNT')
+          const statePill = fainted
+            ? `<span class="ds-mini-tag fnt">${isZh ? '濒死' : 'FNT'}</span>`
             : active
-              ? (isZh ? '出战' : 'OUT')
-              : (isZh ? '替换' : 'SWAP');
-          slots.push(`<button class="ds-slot ds-slot-sm ${active ? 'is-lead' : ''} ${fainted ? 'is-fainted' : ''}" data-pk-switch="${p.uid}" ${active || fainted ? 'disabled' : ''}>
+              ? `<span class="ds-mini-tag lead">${isZh ? '出战' : 'OUT'}</span>`
+              : '';
+          slots.push(`<button class="ds-slot ds-slot-sm ${active ? 'is-lead' : ''} ${fainted ? 'is-fainted' : ''} ${isSel ? 'is-selected' : ''}" data-pk-inspect="${p.uid}">
             <div class="ds-slot-ico"><img data-party-idx="${idx}" src="${spriteUrl(sp, p.shiny, true)}" alt="" /></div>
             <div class="ds-slot-body">
               <div class="ds-slot-top">
@@ -1195,21 +1216,70 @@
                 <div class="pk-hp-track"><div class="pk-hp-fill ${hpCls}" style="width:${hpPct}%"></div></div>
               </div>
               <div class="ds-slot-foot">
-                <span>${statusPillHtml(p.status, isZh)}</span>
+                <span class="ds-slot-tags">${statePill}${statusPillHtml(p.status, isZh)}</span>
                 <span class="ds-hp-digits">${pHp}/${pMax}</span>
               </div>
             </div>
-            <span class="ds-slot-badge ${fainted ? 'fainted' : active ? 'active' : ''}">${tag}</span>
           </button>`);
         }
+
+        const selIdx = party.findIndex((p) => p && p.uid === selectedPartyUid);
+        const selMon = selIdx >= 0 ? party[selIdx] : party[0];
+        let previewHtml = '';
+        if (selMon) {
+          const sp = selMon.species;
+          const selActive = selIdx === 0 && !mustSwitch;
+          const selFainted = (selMon.hp ?? selMon.maxHp ?? 1) <= 0;
+          const canSend = !selActive && !selFainted;
+          const selName = selMon.nickname || (isZh ? sp.zh : sp.en);
+          const selMoves = (selMon.moveDetails && selMon.moveDetails.length)
+            ? selMon.moveDetails
+            : (selMon.moves || []).map((mid) => catalog?.moves?.[mid]).filter(Boolean);
+          const movePills = [];
+          for (let mi = 0; mi < 4; mi++) {
+            const mv = selMoves[mi];
+            if (!mv) {
+              movePills.push(`<div class="pk-sw-mv is-empty">—</div>`);
+              continue;
+            }
+            const tInfo = TYPE_LABELS[mv.type] || [mv.type, String(mv.type).toUpperCase(), '#64748b'];
+            const eff = getMoveEff(mv);
+            const pwrLabel = mv.cat === 'status' ? (isZh ? '变化' : 'STAT') : mv.power;
+            movePills.push(`<div class="pk-sw-mv" style="--mv-c:${tInfo[2]}">
+              <span class="pk-sw-mv-name">${esc(isZh ? mv.zh : mv.en)}</span>
+              <span class="pk-sw-mv-meta">${catIconHtml(mv.cat)}<b>${pwrLabel}</b>${effShortHtml(eff)}</span>
+            </div>`);
+          }
+          const abName = sp.ability ? (isZh ? sp.ability.zh : (sp.ability.en || sp.ability.zh)) : '';
+          const heldName = selMon.heldItemInfo ? `${selMon.heldItemInfo.icon}${isZh ? selMon.heldItemInfo.zh : selMon.heldItemInfo.en}` : '';
+          const ctaLabel = selFainted
+            ? (isZh ? '已濒死' : 'Fainted')
+            : selActive
+              ? (isZh ? '已在场上' : 'Active')
+              : (isZh ? `▶ 派出 ${selName}` : `▶ Send ${selName}`);
+          previewHtml = `<div class="pk-switch-preview">
+            <div class="pk-sw-head">
+              <div class="pk-sw-id">
+                <b>${selMon.shiny ? '<span class="ds-star">★</span>' : ''}${esc(selName)}</b>
+                ${(sp.types || []).map((t) => typeLabelHtml(t, isZh)).join('')}
+                ${abName ? `<span class="pk-sw-chip">${esc(abName)}</span>` : ''}
+                ${heldName ? `<span class="pk-sw-chip held">${esc(heldName)}</span>` : ''}
+              </div>
+              <button class="pk-sw-confirm ${canSend ? '' : 'is-disabled'}" data-pk-switch="${selMon.uid}" ${canSend ? '' : 'disabled'}>${esc(ctaLabel)}</button>
+            </div>
+            <div class="pk-sw-moves">${movePills.join('')}</div>
+          </div>`;
+        }
+
         bottomEl.innerHTML = `<div class="pk-sub-panel pk-ds-party-screen">
           <div class="pk-sub-head">
-            <span class="pk-ds-pocket-tag">${mustSwitch ? (isZh ? '首发濒死 · 选择替补宝可梦' : 'LEAD FAINTED · CHOOSE NEXT POKÉMON') : (isZh ? '同行宝可梦 · 选择替换出战' : 'PARTY · CHOOSE A POKÉMON')}</span>
+            <span class="pk-ds-pocket-tag">${mustSwitch ? (isZh ? '首发濒死 · 点击查看技能并派出替补' : 'LEAD FAINTED · INSPECT & SEND NEXT') : (isZh ? '同行宝可梦 · 点击查看技能与克制' : 'PARTY · CLICK TO VIEW MOVES & SWITCH')}</span>
             ${mustSwitch
               ? `<button class="pk-back-btn sm" data-pk-run="1">${isZh ? '逃跑' : 'RUN'}</button>`
               : `<button class="pk-back-btn sm" data-pk-menu="root">← ${isZh ? '返回' : 'BACK'}</button>`}
           </div>
           <div class="ds-party-grid compact">${slots.join('')}</div>
+          ${previewHtml}
         </div>`;
         bottomEl.querySelectorAll('img[data-party-idx]').forEach((imgEl) => {
           const p = party[Number(imgEl.dataset.partyIdx)];
@@ -1745,6 +1815,18 @@
           try { await onRun(wild.id); } catch {}
         }
         after(520, () => close());
+        return;
+      }
+
+      // IN-BATTLE PARTY INSPECT (Click to view teammate's 4 moves & effectiveness before switching!)
+      const inspectBtn = e.target.closest('[data-pk-inspect]');
+      if (inspectBtn && !ended) {
+        const uid = inspectBtn.dataset.pkInspect;
+        if (uid && uid !== selectedPartyUid) {
+          Sfx.blip();
+          selectedPartyUid = uid;
+          renderBottom();
+        }
         return;
       }
 
