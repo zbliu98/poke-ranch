@@ -659,9 +659,9 @@ function rpc(method, params = {}) {
         assert.strictEqual(la2.charging, false, 'Solar Beam must fire on Turn 2');
         assert(la2.damage > 20, 'Solar Beam Turn 2 must deal real damage');
 
-        // 5-turn Drought fades naturally!
+        // 5-turn Drought (Ninetales Hidden Ability!) fades naturally!
         const stSun = core.createInitialSave(1);
-        const ninetales = core.createPokemonInstance(38, { level: 40, nature: 'timid', minIv: 20 });
+        const ninetales = core.createPokemonInstance(38, { level: 40, nature: 'timid', minIv: 20, abilitySlot: 'H' });
         ninetales.moves = ['tackle'];
         stSun.party = [ninetales];
         stSun.wildQueue = [{
@@ -920,7 +920,7 @@ function rpc(method, params = {}) {
       lowPika.moves = ['tackle'];
       core.ensurePokemonHp(lowPika);
       lowPika.hp = 1;
-      const ninetales = core.createPokemonInstance(38, { level: 30, nature: 'timid', minIv: 20 }); // Drought
+      const ninetales = core.createPokemonInstance(38, { level: 30, nature: 'timid', minIv: 20, abilitySlot: 'H' }); // Drought (HA)
       ninetales.moves = ['flamethrower'];
       core.ensurePokemonHp(ninetales);
       const nineFullHp = ninetales.hp;
@@ -1130,6 +1130,22 @@ function rpc(method, params = {}) {
           );
         }
       }
+
+      // Authentic Multi-Ability & Hidden Ability (梦特性) verification
+      const haCharmander = core.createPokemonInstance(4, { level: 16, abilitySlot: 'H' });
+      assert.strictEqual(haCharmander.abilityId, 'solar_power', 'Charmander HA must be Solar Power');
+      assert.strictEqual(haCharmander.isHiddenAbility, true);
+      const evoAbSt = core.createInitialSave(4);
+      evoAbSt.party = [haCharmander];
+      const evoAbRes = core.evolvePokemon(evoAbSt, haCharmander.uid, 5);
+      assert.strictEqual(evoAbRes.ok, true);
+      assert.strictEqual(haCharmander.abilityId, 'solar_power', 'Evolving HA Charmander must preserve HA Solar Power on Charmeleon');
+      assert.strictEqual(haCharmander.isHiddenAbility, true);
+
+      const azuMon = core.createPokemonInstance(184, { level: 20, abilitySlot: '1' });
+      assert.strictEqual(core.getPokemonAbility(azuMon).id, 'huge_power', 'Azumarill slot 1 must be Huge Power');
+      const azuHa = core.createPokemonInstance(184, { level: 20, abilitySlot: 'H' });
+      assert.strictEqual(core.getPokemonAbility(azuHa).id, 'sap_sipper', 'Azumarill HA must be Sap Sipper');
     }
 
     console.log('ALL POKE-RANCH PLUGIN & MCP APP TESTS PASSED!');

@@ -502,7 +502,7 @@ function renderDsSummaryPanel(p, inParty, isLead) {
         <div class="ds-sum-art ${p.shiny ? 'shiny' : ''}"><img src="${p.shiny ? sp.artShiny : sp.art}" alt="${esc(spName(sp))}" /></div>
         <div class="ds-sum-id">
           <div class="ds-sum-title">${p.shiny ? '<span class="ds-star">★</span> ' : ''}${esc(spName(sp))} ${genderBadge(p.gender)} <span class="ds-sum-lv">Lv.${p.level}</span></div>
-          <div class="ds-sum-badges">${sp.types.map(typePill).join('')}<span class="ds-meta-chip">${esc(isZh() ? p.natureZh : (p.natureEn || p.natureZh))}</span><span class="ds-meta-chip">${esc(isZh() ? sp.ability.zh : (sp.ability.en || sp.ability.zh))}</span></div>
+          <div class="ds-sum-badges">${sp.types.map(typePill).join('')}<span class="ds-meta-chip">${esc(isZh() ? p.natureZh : (p.natureEn || p.natureZh))}</span><span class="ds-meta-chip ${p.isHiddenAbility ? 'ha-chip' : ''}">${p.isHiddenAbility ? (isZh() ? '✨梦·' : '✨HA·') : ''}${esc(isZh() ? (p.ability?.zh || sp.ability?.zh) : (p.ability?.en || sp.ability?.en || sp.ability?.zh))}</span></div>
           <div class="ds-sum-exp"><span>EXP ${p.exp}/${p.expNext}</span><div class="ds-exp-mini lg"><i style="width:${expPct}%"></i></div></div>
           ${nextEvoHint ? `<div class="ds-evo-hint">${L('evoCond')} ${esc(nextEvoHint)}</div>` : ''}
         </div>
@@ -1011,7 +1011,13 @@ function renderDexDetailModal(speciesId, showShiny = false) {
       <div class="dex-m-meta">
         <div style="display:flex;gap:4px;flex-wrap:wrap">${sp.types.map(typePill).join('')}</div>
         <div class="dex-m-kv"><span>${isZh() ? '身高 / 体重' : 'HT / WT'}</span><b>${sp.heightM ?? '—'} m · ${sp.weightKg ?? '—'} kg</b></div>
-        <div class="dex-m-kv"><span>${isZh() ? '代表特性' : 'Ability'}</span><b>${esc(isZh() ? sp.ability?.zh : (sp.ability?.en || sp.ability?.zh))}</b></div>
+        <div class="dex-m-kv"><span>${isZh() ? '特性 / 梦特性' : 'Abilities'}</span><div class="dex-ab-list">${(() => {
+          const abs = Array.isArray(sp.abilities) && sp.abilities.length ? sp.abilities : (sp.ability ? [sp.ability] : []);
+          const regs = abs.filter((a) => !a.hidden);
+          const ha = abs.find((a) => a.hidden);
+          return regs.map((a) => `<span class="dex-ab-tag">${esc(isZh() ? a.zh : a.en)}</span>`).join('')
+            + (ha ? `<span class="dex-ab-tag ha">✨${isZh() ? '梦·' : 'HA·'}${esc(isZh() ? ha.zh : ha.en)}</span>` : '');
+        })()}</div></div>
         <div class="dex-m-kv"><span>${isZh() ? '栖息地图' : 'Habitat'}</span><div style="display:flex;gap:4px;flex-wrap:wrap">${habitatHtml}</div></div>
       </div>
     </div>

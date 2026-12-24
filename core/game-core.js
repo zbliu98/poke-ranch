@@ -173,11 +173,72 @@ function rollNature() {
   return NATURES[randInt(0, NATURES.length - 1)].id;
 }
 
+function getSpeciesAbilities(sp) {
+  if (!sp) return [];
+  if (Array.isArray(sp.abilities) && sp.abilities.length > 0) return sp.abilities;
+  return sp.ability ? [{ ...sp.ability, slot: '0' }] : [];
+}
+
+function resolveAbilityBySlot(sp, slot) {
+  const list = getSpeciesAbilities(sp);
+  if (!list.length) return { id: 'pressure', zh: '压迫感', en: 'Pressure', slot: '0', hidden: false };
+  if (slot === 'H') {
+    const ha = list.find((a) => a.hidden || a.slot === 'H');
+    if (ha) return ha;
+  }
+  const bySlot = list.find((a) => a.slot === slot);
+  return bySlot || list[0];
+}
+
+function rollAbilityForSpecies(sp, opts = {}) {
+  const list = getSpeciesAbilities(sp);
+  if (!list.length) return { abilityId: 'pressure', abilitySlot: '0', isHiddenAbility: false };
+  if (opts.abilitySlot) {
+    const chosen = resolveAbilityBySlot(sp, opts.abilitySlot);
+    return { abilityId: chosen.id, abilitySlot: chosen.slot || (chosen.hidden ? 'H' : '0'), isHiddenAbility: Boolean(chosen.hidden) };
+  }
+  if (opts.abilityId) {
+    const hit = list.find((a) => a.id === opts.abilityId);
+    if (hit) return { abilityId: hit.id, abilitySlot: hit.slot || (hit.hidden ? 'H' : '0'), isHiddenAbility: Boolean(hit.hidden) };
+  }
+  const regulars = list.filter((a) => !a.hidden);
+  const ha = list.find((a) => a.hidden);
+  const haChance = typeof opts.haChance === 'number'
+    ? opts.haChance
+    : (opts.shiny || sp.rarity === 'legendary' ? 0.12 : 0.05);
+  if (ha && Math.random() < haChance) {
+    return { abilityId: ha.id, abilitySlot: 'H', isHiddenAbility: true };
+  }
+  const pool = regulars.length ? regulars : list;
+  const pick = pool[randInt(0, pool.length - 1)];
+  return { abilityId: pick.id, abilitySlot: pick.slot || '0', isHiddenAbility: Boolean(pick.hidden) };
+}
+
+function getPokemonAbility(mon, sp = null) {
+  const species = sp || (mon ? SPECIES_BY_ID.get(mon.speciesId) : null);
+  const list = getSpeciesAbilities(species);
+  if (!list.length) return { id: 'pressure', zh: '压迫感', en: 'Pressure', slot: '0', hidden: false };
+  if (mon?.abilityId) {
+    const hit = list.find((a) => a.id === mon.abilityId);
+    if (hit) return hit;
+  }
+  if (mon?.abilitySlot) {
+    return resolveAbilityBySlot(species, mon.abilitySlot);
+  }
+  return list[0];
+}
+
 function createPokemonInstance(speciesId, opts = {}) {
   const sp = SPECIES_BY_ID.get(speciesId);
   if (!sp) throw new Error(`Unknown species ${speciesId}`);
   const level = opts.level ?? 5;
   const ivs = opts.ivs || rollIvs(opts.minIv || 0);
+  const ab = rollAbilityForSpecies(sp, {
+    abilityId: opts.abilityId,
+    abilitySlot: opts.abilitySlot,
+    shiny: Boolean(opts.shiny),
+    haChance: opts.haChance,
+  });
   const poke = {
     uid: uid('pk'),
     speciesId: sp.id,
@@ -186,6 +247,9 @@ function createPokemonInstance(speciesId, opts = {}) {
     exp: 0,
     gender: opts.gender || rollGender(sp),
     nature: opts.nature || rollNature(),
+    abilityId: ab.abilityId,
+    abilitySlot: ab.abilitySlot,
+    isHiddenAbility: ab.isHiddenAbility,
     ivs,
     shiny: Boolean(opts.shiny),
     moves: Array.isArray(opts.moves) && opts.moves.length ? opts.moves.slice(0, 4) : getMovesAtLevel(sp.id, opts.level ?? 5),
@@ -681,7 +745,8 @@ function runWildCounterattack(state, wild, bagEffect = null) {
     };
   } else {
     if (wildMove.id !== 'struggle' && wild.movePp && wild.movePp[wildMove.id] !== undefined) {
-      const leadHasPressure = leadSp?.ability?.id === 'pressure' || /pressure/i.test(leadSp?.ability?.en || '');
+      const leadAb = getPokemonAbility(lead, leadSp);
+      const leadHasPressure = leadAb?.id === 'pressure' || /pressure/i.test(leadAb?.en || '');
       wild.movePp[wildMove.id] = Math.max(0, wild.movePp[wildMove.id] - (leadHasPressure ? 2 : 1));
     }
     const res = calcTurnDamage(wild, wildStats, lead, leadStats, wildMove);
@@ -1034,6 +1099,21 @@ function createEggFromParents(state, pokeA, pokeB, babyId) {
   const shiny = Math.random() < shinyRate;
   const needSteps = babySp.rarity === 'epic' || babySp.rarity === 'rare' ? 12 : 8;
 
+  // Authentic Gen 6+ Ability inheritance: species-passing parent (mother, or non-Ditto parent)
+  // passes Hidden Ability at 60%, or regular ability slot at 80%!
+  const spA = SPECIES_BY_ID.get(pokeA.speciesId);
+  const spB = SPECIES_BY_ID.get(pokeB.speciesId);
+  const aDitto = Boolean(spA?.eggGroups?.includes('ditto'));
+  const bDitto = Boolean(spB?.eggGroups?.includes('ditto'));
+  const donorParent = aDitto ? pokeB : bDitto ? pokeA : (pokeA.gender === 'F' ? pokeA : pokeB);
+  const donorAb = getPokemonAbility(donorParent);
+  let inheritedAbilitySlot = null;
+  if (donorAb?.hidden) {
+    if (Math.random() < 0.60) inheritedAbilitySlot = 'H';
+  } else if (donorAb?.slot) {
+    if (Math.random() < 0.80) inheritedAbilitySlot = donorAb.slot;
+  }
+
   return {
     id: uid('egg'),
     babyId,
@@ -1045,6 +1125,7 @@ function createEggFromParents(state, pokeA, pokeB, babyId) {
     ivs,
     nature,
     shiny,
+    inheritedAbilitySlot,
     inheritedCount: inheritCount,
     createdAt: new Date().toISOString(),
   };
@@ -1066,12 +1147,16 @@ function spawnWildEncounter(state) {
     for (const k of keys) ivs[k] = 31;
   }
 
+  const ab = rollAbilityForSpecies(sp, { shiny });
   const wild = {
     id: uid('wild'),
     speciesId: sp.id,
     level,
     gender: rollGender(sp),
     nature: rollNature(),
+    abilityId: ab.abilityId,
+    abilitySlot: ab.abilitySlot,
+    isHiddenAbility: ab.isHiddenAbility,
     ivs,
     shiny,
     fedBerry: false,
@@ -1145,6 +1230,9 @@ function applyTrainerMemberToEnc(trainerEnc, member) {
   trainerEnc.level = member.level;
   trainerEnc.gender = member.gender;
   trainerEnc.nature = member.nature;
+  trainerEnc.abilityId = member.abilityId;
+  trainerEnc.abilitySlot = member.abilitySlot;
+  trainerEnc.isHiddenAbility = Boolean(member.isHiddenAbility);
   trainerEnc.ivs = member.ivs;
   trainerEnc.moves = Array.isArray(member.moves) ? member.moves.slice() : undefined;
   trainerEnc.shiny = Boolean(member.shiny);
@@ -1184,11 +1272,15 @@ function spawnFloorTrainer(state) {
     usedSpecies.add(picked.id);
     usedSpecies.add(sp.id);
     const ivs = rollIvs(isAce ? 20 : 14);
+    const ab = rollAbilityForSpecies(sp, { haChance: isAce ? 0.15 : 0.06 });
     const member = {
       speciesId: sp.id,
       level: memberLv,
       gender: rollGender(sp),
       nature: rollNature(),
+      abilityId: ab.abilityId,
+      abilitySlot: ab.abilitySlot,
+      isHiddenAbility: ab.isHiddenAbility,
       ivs,
       shiny: false,
       status: null,
@@ -1247,19 +1339,19 @@ function ensureFloorTrainer(state) {
 
 function rollItemDrop(state) {
   const table = [
-    { id: 'poke_ball', qty: 2, w: 30 },
-    { id: 'razz_berry', qty: 1, w: 18 },
-    { id: 'potion', qty: 1, w: 14 },
-    { id: 'great_ball', qty: 1, w: 16 },
-    { id: 'ultra_ball', qty: 1, w: 9 },
-    { id: 'revive', qty: 1, w: 5 },
-    { id: 'rare_candy', qty: 1, w: 8 },
-    { id: 'thunder_stone', qty: 1, w: 2 },
-    { id: 'water_stone', qty: 1, w: 2 },
-    { id: 'fire_stone', qty: 1, w: 2 },
-    { id: 'fairy_stone', qty: 1.5, w: 1.5 },
-    { id: 'metal_coat', qty: 1, w: 1.5 },
-    { id: 'master_ball', qty: 1, w: 0.6 },
+    { id: 'poke_ball', qty: 2, w: 38 },
+    { id: 'razz_berry', qty: 1, w: 24 },
+    { id: 'potion', qty: 1, w: 20 },
+    { id: 'great_ball', qty: 1, w: 18 },
+    { id: 'ultra_ball', qty: 1, w: 5 },
+    { id: 'revive', qty: 1, w: 3 },
+    { id: 'rare_candy', qty: 1, w: 2.5 },
+    { id: 'thunder_stone', qty: 1, w: 0.8 },
+    { id: 'water_stone', qty: 1, w: 0.8 },
+    { id: 'fire_stone', qty: 1, w: 0.8 },
+    { id: 'fairy_stone', qty: 1, w: 0.6 },
+    { id: 'metal_coat', qty: 1, w: 0.6 },
+    { id: 'master_ball', qty: 1, w: 0.15 },
   ];
   const drop = pickWeighted(table);
   const qty = Math.max(1, Math.round(drop.qty));
@@ -1271,9 +1363,9 @@ function spawnMapPickup(state, forcedKind = null) {
   if (!Array.isArray(state.mapPickups)) state.mapPickups = [];
   const zone = ZONES.find((z) => z.id === state.zoneId) || ZONES[0];
   const kind = forcedKind || pickWeighted([
-    { id: 'item_ball', w: 62 },
-    { id: 'hidden_sparkle', w: 25 },
-    { id: 'gold_ball', w: 13 },
+    { id: 'item_ball', w: 76 },
+    { id: 'hidden_sparkle', w: 18 },
+    { id: 'gold_ball', w: 6 },
   ]).id;
 
   const pickup = {
@@ -1307,46 +1399,51 @@ function collectMapPickup(state, pickupId) {
   let table;
   if (pickup.kind === 'gold_ball') {
     table = [
-      { kind: 'tm', w: 28 },
-      { kind: 'item', id: 'rare_candy', qty: 1, w: 20 },
-      { kind: 'item', id: 'ultra_ball', qty: 2, w: 16 },
-      { kind: 'item', id: 'full_restore', qty: 1, w: 12 },
-      { kind: 'item', id: 'elixir', qty: 1, w: 8 },
-      { kind: 'item', id: 'max_elixir', qty: 1, w: 6 },
-      { kind: 'coins', min: 110, max: 190, labelZh: '巨大金珠', labelEn: 'Big Nugget', w: 14 },
-      { kind: 'item', id: 'thunder_stone', qty: 1, w: 4 },
-      { kind: 'item', id: 'water_stone', qty: 1, w: 4 },
-      { kind: 'item', id: 'fire_stone', qty: 1, w: 4 },
-      { kind: 'item', id: 'fairy_stone', qty: 1, w: 3 },
-      { kind: 'item', id: 'metal_coat', qty: 1, w: 2.5 },
-      { kind: 'item', id: 'master_ball', qty: 1, w: highTier ? 3.5 : 1.2 },
+      { kind: 'tm', w: 10 },
+      { kind: 'item', id: 'rare_candy', qty: 1, w: 9 },
+      { kind: 'item', id: 'ultra_ball', qty: 2, w: 26 },
+      { kind: 'item', id: 'great_ball', qty: 2, w: 20 },
+      { kind: 'item', id: 'full_restore', qty: 1, w: 8 },
+      { kind: 'item', id: 'revive', qty: 1, w: 10 },
+      { kind: 'item', id: 'elixir', qty: 1, w: 6 },
+      { kind: 'item', id: 'max_elixir', qty: 1, w: 3 },
+      { kind: 'coins', min: 110, max: 190, labelZh: '巨大金珠', labelEn: 'Big Nugget', w: 24 },
+      { kind: 'item', id: 'thunder_stone', qty: 1, w: 2 },
+      { kind: 'item', id: 'water_stone', qty: 1, w: 2 },
+      { kind: 'item', id: 'fire_stone', qty: 1, w: 2 },
+      { kind: 'item', id: 'fairy_stone', qty: 1, w: 1.5 },
+      { kind: 'item', id: 'metal_coat', qty: 1, w: 1.5 },
+      { kind: 'item', id: 'master_ball', qty: 1, w: highTier ? 1.0 : 0.35 },
     ];
   } else if (pickup.kind === 'hidden_sparkle') {
     table = [
-      { kind: 'tm', w: 16 },
-      { kind: 'coins', min: 45, max: 95, labelZh: '闪亮金珠', labelEn: 'Nugget', w: 26 },
-      { kind: 'item', id: 'rare_candy', qty: 1, w: 18 },
-      { kind: 'item', id: 'ultra_ball', qty: 1, w: 15 },
-      { kind: 'item', id: 'revive', qty: 1, w: 11 },
-      { kind: 'item', id: 'elixir', qty: 1, w: 9 },
-      { kind: 'item', id: 'full_restore', qty: 1, w: 9 },
-      { kind: 'item', id: 'thunder_stone', qty: 1, w: 2.5 },
-      { kind: 'item', id: 'water_stone', qty: 1, w: 2.5 },
-      { kind: 'item', id: 'fire_stone', qty: 1, w: 2.5 },
-      { kind: 'item', id: 'fairy_stone', qty: 1, w: 2.5 },
+      { kind: 'tm', w: 4 },
+      { kind: 'coins', min: 45, max: 95, labelZh: '闪亮金珠', labelEn: 'Nugget', w: 36 },
+      { kind: 'item', id: 'great_ball', qty: 1, w: 24 },
+      { kind: 'item', id: 'razz_berry', qty: 2, w: 18 },
+      { kind: 'item', id: 'potion', qty: 1, w: 14 },
+      { kind: 'item', id: 'ultra_ball', qty: 1, w: 8 },
+      { kind: 'item', id: 'revive', qty: 1, w: 5 },
+      { kind: 'item', id: 'rare_candy', qty: 1, w: 5 },
+      { kind: 'item', id: 'elixir', qty: 1, w: 4 },
+      { kind: 'item', id: 'full_restore', qty: 1, w: 4 },
+      { kind: 'item', id: 'thunder_stone', qty: 1, w: 1 },
+      { kind: 'item', id: 'water_stone', qty: 1, w: 1 },
+      { kind: 'item', id: 'fire_stone', qty: 1, w: 1 },
+      { kind: 'item', id: 'fairy_stone', qty: 1, w: 1 },
     ];
   } else {
     table = [
-      { kind: 'tm', w: 14 },
-      { kind: 'item', id: 'poke_ball', qty: 2, w: 22 },
-      { kind: 'item', id: 'great_ball', qty: 2, w: 18 },
-      { kind: 'item', id: 'razz_berry', qty: 2, w: 15 },
-      { kind: 'item', id: 'potion', qty: 1, w: 12 },
-      { kind: 'item', id: 'elixir', qty: 1, w: 7 },
-      { kind: 'item', id: 'ultra_ball', qty: 1, w: 9 },
-      { kind: 'item', id: 'revive', qty: 1, w: 6 },
-      { kind: 'item', id: 'rare_candy', qty: 1, w: 5 },
-      { kind: 'coins', min: 30, max: 65, labelZh: '失落金币袋', labelEn: 'Coin Pouch', w: 8 },
+      { kind: 'tm', w: 2 },
+      { kind: 'item', id: 'poke_ball', qty: 2, w: 36 },
+      { kind: 'item', id: 'great_ball', qty: 2, w: 24 },
+      { kind: 'item', id: 'razz_berry', qty: 2, w: 22 },
+      { kind: 'item', id: 'potion', qty: 1, w: 20 },
+      { kind: 'coins', min: 30, max: 65, labelZh: '失落金币袋', labelEn: 'Coin Pouch', w: 12 },
+      { kind: 'item', id: 'ultra_ball', qty: 1, w: 4 },
+      { kind: 'item', id: 'elixir', qty: 1, w: 3 },
+      { kind: 'item', id: 'revive', qty: 1, w: 3 },
+      { kind: 'item', id: 'rare_candy', qty: 1, w: 1.5 },
     ];
   }
 
@@ -1519,7 +1616,7 @@ function processPromptTick(state, meta = {}) {
     }
   }
 
-  const hasFlameBody = state.party.some((p) => SPECIES_BY_ID.get(p.speciesId)?.ability?.flameBody);
+  const hasFlameBody = state.party.some((p) => Boolean(getPokemonAbility(p)?.flameBody));
   const eggStepGain = hasFlameBody ? 2 : 1;
   const readyEggs = [];
   for (const egg of state.eggs) {
@@ -1775,8 +1872,9 @@ function ensureWildBattleState(wild) {
   return stats;
 }
 
-function hasHugePower(sp) {
-  return sp?.ability?.id === 'huge_power';
+function hasHugePower(mon, sp) {
+  const ab = getPokemonAbility(mon, sp);
+  return ab?.id === 'huge_power' || ab?.id === 'pure_power';
 }
 
 function calcTurnDamage(attacker, atkStats, defender, defStats, move) {
@@ -1792,7 +1890,7 @@ function calcTurnDamage(attacker, atkStats, defender, defStats, move) {
   const isSpec = move.cat === 'spec';
   const crit = Math.random() < 0.0625; // Authentic 1/16 Critical Hit rate!
   let A = isSpec ? atkStats.spa : atkStats.atk;
-  if (!isSpec && hasHugePower(atkSp)) A *= 2;
+  if (!isSpec && hasHugePower(attacker, atkSp)) A *= 2;
   if (!isSpec && attacker.status === 'BRN' && !crit) A = Math.max(1, Math.floor(A * 0.5));
   const D = isSpec ? defStats.spd : defStats.def;
   const stab = atkSp.types.includes(move.type) ? 1.5 : 1.0;
@@ -1947,7 +2045,7 @@ function evaluateMoveScore(lead, wild, moveId) {
   const stab = leadSp.types.includes(mv.type);
   const isSpec = mv.cat === 'spec';
   let A = isSpec ? leadStats.spa : leadStats.atk;
-  if (!isSpec && hasHugePower(leadSp)) A *= 2;
+  if (!isSpec && hasHugePower(lead, leadSp)) A *= 2;
   const D = isSpec ? wildStats.spd : wildStats.def;
   const estDmg = eff === 0 || mv.id === 'splash'
     ? 0
@@ -2056,9 +2154,11 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
   });
 
   const curWeather = wild.activeBattle.weather || null;
-  const effWeather = (leadSp?.ability?.id === 'air_lock' || wildSp?.ability?.id === 'air_lock') ? null : curWeather;
-  let leadEffSpe = calcEffectiveSpeed(leadStats.spe, wild.activeBattle.leadBoosts?.spe || 0, lead.status, leadSp?.ability?.id, effWeather);
-  let wildEffSpe = calcEffectiveSpeed(wildStats.spe, wild.activeBattle.wildBoosts?.spe || 0, wild.status, wildSp?.ability?.id, effWeather);
+  const leadAb = getPokemonAbility(lead, leadSp);
+  const wildAb = getPokemonAbility(wild, wildSp);
+  const effWeather = (leadAb?.id === 'air_lock' || wildAb?.id === 'air_lock') ? null : curWeather;
+  let leadEffSpe = calcEffectiveSpeed(leadStats.spe, wild.activeBattle.leadBoosts?.spe || 0, lead.status, leadAb?.id, effWeather);
+  let wildEffSpe = calcEffectiveSpeed(wildStats.spe, wild.activeBattle.wildBoosts?.spe || 0, wild.status, wildAb?.id, effWeather);
   const leadStartHp = lead.hp;
   const wildStartHp = wild.hp;
   const wildStartMaxHp = wild.maxHp;
@@ -2117,8 +2217,8 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
     weatherEnded = simRes.weatherEnded || null;
   } else {
     // Fallback local turn resolution
-    const wildHasPressure = wildSp?.ability?.id === 'pressure' || /pressure/i.test(wildSp?.ability?.en || '');
-    const leadHasPressure = leadSp?.ability?.id === 'pressure' || /pressure/i.test(leadSp?.ability?.en || '');
+    const wildHasPressure = wildAb?.id === 'pressure' || /pressure/i.test(wildAb?.en || '');
+    const leadHasPressure = leadAb?.id === 'pressure' || /pressure/i.test(leadAb?.en || '');
     if (playerMove.id !== 'struggle') {
       const nextLeadPp = Math.max(0, curPp - (wildHasPressure ? 2 : 1));
       lead.movePp[playerMove.id] = nextLeadPp;
@@ -2348,8 +2448,8 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
       leadZh,
       leadEn,
       leadLevel: lead.level,
-      leadAbilityZh: leadSp.ability?.zh || '',
-      leadAbilityEn: leadSp.ability?.en || '',
+      leadAbilityZh: leadAb?.zh || '',
+      leadAbilityEn: leadAb?.en || '',
       leadHeldItem: lead.heldItem || null,
       leadStartHp,
       leadEndHp: lead.hp,
@@ -2359,8 +2459,8 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
       wildZh: wildSp.zh,
       wildEn: wildSp.en,
       wildLevel: wild.level,
-      wildAbilityZh: wildSp.ability?.zh || '',
-      wildAbilityEn: wildSp.ability?.en || '',
+      wildAbilityZh: wildAb?.zh || '',
+      wildAbilityEn: wildAb?.en || '',
       wildStartHp,
       wildEndHp: outcome === 'trainer_next' ? 0 : wild.hp,
       wildMaxHp: outcome === 'trainer_next' ? wildStartMaxHp : wild.maxHp,
@@ -2455,6 +2555,8 @@ function throwBall(state, wildId, ballId, inBattle = false) {
       level: wild.level,
       gender: wild.gender,
       nature: wild.nature,
+      abilityId: wild.abilityId,
+      abilitySlot: wild.abilitySlot,
       ivs: wild.ivs,
       shiny: wild.shiny,
       metSource: `wild:${wild.zoneId}`,
@@ -2603,6 +2705,7 @@ function hatchEgg(state, eggId) {
   const baby = createPokemonInstance(egg.babyId, {
     level: 1,
     nature: egg.nature,
+    abilitySlot: egg.inheritedAbilitySlot || undefined,
     ivs: egg.ivs,
     shiny: egg.shiny,
     metSource: 'egg',
@@ -2636,6 +2739,11 @@ function evolvePokemon(state, targetUid, targetSpeciesId) {
     state.bag[chosen.stoneItemId] -= 1;
   }
   poke.speciesId = newSp.id;
+  // Preserve ability slot across evolution (official Pokémon rule: slot 0/1/H maps to evolved species' slot)
+  const evolvedAb = resolveAbilityBySlot(newSp, poke.abilitySlot || (poke.isHiddenAbility ? 'H' : '0'));
+  poke.abilityId = evolvedAb.id;
+  poke.abilitySlot = evolvedAb.slot || (evolvedAb.hidden ? 'H' : '0');
+  poke.isHiddenAbility = Boolean(evolvedAb.hidden);
   // Upgrade movepool on evolution: keep learned TM moves, refresh starter moves (e.g., Magikarp Splash -> Gyarados Waterfall!)
   const oldMoves = ensurePokemonMoves(poke);
   const newDefaults = getMovesAtLevel(newSp.id, poke.level || 5);
@@ -2828,7 +2936,7 @@ function switchBattlePokemon(state, wildId, targetUid) {
     if (!actualForced) {
       const targetStats = calcBattleStats(targetLead);
       if (wildMove.id !== 'struggle' && wild.movePp && wild.movePp[wildMove.id] !== undefined) {
-        const hasPressure = targetSp?.ability?.id === 'pressure';
+        const hasPressure = getPokemonAbility(targetMon, targetSp)?.id === 'pressure';
         wild.movePp[wildMove.id] = Math.max(0, wild.movePp[wildMove.id] - (hasPressure ? 2 : 1));
       }
       const res = calcTurnDamage(wild, wildStats, targetLead, targetStats, wildMove);
@@ -3177,6 +3285,7 @@ for (const [id, sp] of SPECIES_BY_ID.entries()) {
     genderRate: sp.genderRate,
     evo: sp.evo,
     ability: sp.ability,
+    abilities: sp.abilities,
     baseStats: sp.baseStats,
     art: sp.art,
     artShiny: sp.artShiny,
@@ -3207,9 +3316,14 @@ function enrichStateForClient(state) {
     ensurePokemonHp(p);
     const movePp = ensurePokemonPp(p);
     const bStats = calcBattleStats(p);
+    const monAbility = getPokemonAbility(p, sp);
     return {
       ...p,
       species: sp,
+      ability: monAbility,
+      abilityId: monAbility.id,
+      abilitySlot: monAbility.slot || (monAbility.hidden ? 'H' : '0'),
+      isHiddenAbility: Boolean(monAbility.hidden),
       hp: p.hp,
       maxHp: p.maxHp,
       status: p.status || null,
@@ -3337,13 +3451,17 @@ function enrichStateForClient(state) {
       const trainerTeamAlive = w.isTrainer
         ? (trnParty ? Math.max(0, trnParty.length - trnIdx - (w.hp <= 0 ? 1 : 0)) : (w.hp > 0 ? 1 : 0))
         : 0;
+      const curLeadAb = lead ? getPokemonAbility(lead, curLeadSp) : null;
+      const curWildAb = getPokemonAbility(w, sp);
       const curWeather = rawActiveBattle?.weather || null;
-      const effWeather = (curLeadSp?.ability?.id === 'air_lock' || sp?.ability?.id === 'air_lock') ? null : curWeather;
-      const effWildSpe = calcEffectiveSpeed(wildStats.spe, curWildBoosts.spe, w.status, sp?.ability?.id, effWeather);
-      const effLeadSpe = leadStats ? calcEffectiveSpeed(leadStats.spe, curLeadBoosts.spe, lead.status, curLeadSp?.ability?.id, effWeather) : 0;
+      const effWeather = (curLeadAb?.id === 'air_lock' || curWildAb?.id === 'air_lock') ? null : curWeather;
+      const effWildSpe = calcEffectiveSpeed(wildStats.spe, curWildBoosts.spe, w.status, curWildAb?.id, effWeather);
+      const effLeadSpe = leadStats ? calcEffectiveSpeed(leadStats.spe, curLeadBoosts.spe, lead.status, curLeadAb?.id, effWeather) : 0;
       return {
         ...wildPublic,
         species: sp,
+        ability: curWildAb,
+        isHiddenAbility: Boolean(curWildAb?.hidden),
         inPokedex: Boolean(state.pokedex[w.speciesId]?.caught > 0),
         natureZh: nat.zh,
         natureEn: nat.en,
@@ -3356,8 +3474,8 @@ function enrichStateForClient(state) {
         leadSpe: effLeadSpe,
         leadHp: activeLeadHp,
         leadMaxHp: lead ? lead.maxHp : 0,
-        leadAbilityZh: curLeadSp?.ability?.zh || '',
-        leadAbilityEn: curLeadSp?.ability?.en || '',
+        leadAbilityZh: curLeadAb?.zh || '',
+        leadAbilityEn: curLeadAb?.en || '',
         leadHeldItem: lead ? (lead.heldItem || null) : null,
         leadBoosts: curLeadBoosts,
         wildBoosts: curWildBoosts,
@@ -3388,7 +3506,7 @@ function enrichStateForClient(state) {
     daycareStatus: canBreedPair(pA, pB),
     pokeCenter: getPokeCenterStatus(state),
     partyNeedsHeal: state.party.some((p) => ensurePokemonHp(p) < p.maxHp || Boolean(p.status) || pokemonNeedsPp(p)),
-    hasFlameBody: state.party.some((p) => SPECIES_BY_ID.get(p.speciesId)?.ability?.flameBody),
+    hasFlameBody: state.party.some((p) => Boolean(getPokemonAbility(p)?.flameBody)),
     pokedexCount: Object.values(state.pokedex).filter((x) => x.caught > 0).length,
     pokedexSeenCount: Object.values(state.pokedex).filter((x) => x.seen > 0 || x.caught > 0).length,
     totalSpecies: SPECIES_BY_ID.size,
@@ -3409,6 +3527,8 @@ module.exports = {
   spawnFloorTrainer,
   ensureFloorTrainer,
   enforceEvolutionStageForLevel,
+  getPokemonAbility,
+  rollAbilityForSpecies,
   collectMapPickup,
   descendDungeonFloor,
   throwBall,

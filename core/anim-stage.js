@@ -1582,7 +1582,8 @@
               </div>
             </div>`);
           }
-          const abName = sp.ability ? (isZh ? sp.ability.zh : (sp.ability.en || sp.ability.zh)) : '';
+          const selAb = selMon.ability || sp.ability;
+          const abName = selAb ? `${selMon.isHiddenAbility ? (isZh ? '✨梦·' : '✨HA·') : ''}${isZh ? selAb.zh : (selAb.en || selAb.zh)}` : '';
           const heldName = selMon.heldItemInfo ? `${selMon.heldItemInfo.icon}${isZh ? selMon.heldItemInfo.zh : selMon.heldItemInfo.en}` : '';
           const ctaLabel = selFainted
             ? (isZh ? '已濒死' : 'Fainted')

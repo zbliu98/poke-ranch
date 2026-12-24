@@ -104,8 +104,18 @@ function normSimId(name) {
   return String(name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
-function cleanAbilityEn(sp) {
-  const raw = sp?.ability?.en || 'Pressure';
+function cleanAbilityEn(sp, poke = null) {
+  let raw = '';
+  if (poke) {
+    if (poke.abilityEn) raw = poke.abilityEn;
+    else if (poke.ability?.en) raw = poke.ability.en;
+    else if (Array.isArray(sp?.abilities) && sp.abilities.length) {
+      const hit = (poke.abilityId && sp.abilities.find((a) => a.id === poke.abilityId))
+        || (poke.abilitySlot && sp.abilities.find((a) => a.slot === poke.abilitySlot));
+      if (hit?.en) raw = hit.en;
+    }
+  }
+  if (!raw) raw = sp?.ability?.en || 'Pressure';
   return raw.replace(/\s*\(.*?\)/g, '').trim();
 }
 
@@ -173,7 +183,7 @@ function buildSimSet(poke, sp, movesList, isWild = false, alreadyBusted = false)
     name: sp.en,
     species: speciesName,
     item: isWild ? '' : resolveHeldItemName(poke.heldItem),
-    ability: cleanAbilityEn(sp),
+    ability: cleanAbilityEn(sp, poke),
     moves: simMoves,
     nature: natureName,
     evs: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },

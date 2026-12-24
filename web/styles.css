@@ -4103,6 +4103,21 @@ body {
   min-height: 28px; border-radius: 8px; font-size: 11px; font-weight: 700;
   color: #fde68a; background: rgba(15, 23, 42, 0.55); border: 1px solid rgba(253, 224, 71, 0.25);
 }
+.ds-meta-chip.ha-chip {
+  background: linear-gradient(180deg, rgba(147, 51, 234, 0.45) 0%, rgba(107, 33, 168, 0.65) 100%) !important;
+  border: 1px solid rgba(250, 204, 21, 0.72) !important;
+  color: #fef08a !important;
+  font-weight: 800;
+}
+.dex-ab-list { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.dex-ab-tag {
+  font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 5px;
+  background: rgba(15, 23, 42, 0.1); color: #0f172a; border: 1px solid rgba(15, 23, 42, 0.16);
+}
+.dex-ab-tag.ha {
+  background: linear-gradient(180deg, #581c87 0%, #3b0764 100%);
+  color: #fef08a; border-color: #facc15;
+}
 .ds-buy-btn:hover:not(:disabled) { filter: brightness(1.07); }
 
 @media (max-width: 520px) {
