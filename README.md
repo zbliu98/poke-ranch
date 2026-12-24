@@ -31,7 +31,7 @@
     <tr>
       <td align="center">
         <img src="./docs/demo-ranch-en.png" width="420" alt="PokéRanch 16-Bit Mystery Dungeon & Living Pasture (English 2x Retina)" /><br/>
-        <sub><b>🇺🇸 46×28 BSP Mystery Dungeon & A* Pasture</b> (Mini-Map · Trainers · Poké Radar Grass)</sub>
+        <sub><b>🇺🇸 46×40 BSP Mystery Dungeon & A* Pasture</b> (Mini-Map · Trainers · Poké Radar Grass)</sub>
       </td>
       <td align="center">
         <img src="./docs/demo-ranch-zh.png" width="420" alt="PokéRanch 16-Bit Mystery Dungeon & Living Pasture (Chinese 2x Retina)" /><br/>
@@ -81,7 +81,7 @@ We spend hours every week watching **Codex**, **Gemini (Antigravity)**, and **Cl
 
 | Mechanic | Details |
 | :--- | :--- |
-| **🏛️ 46×28 BSP Mystery Dungeon, Mini-Map & Floor Trainers (`2× EXP`)** | Every manual prompt unlocks **+1 new procedural dungeon floor** (`46×28` multi-loop rooms with pillared halls, courtyard groves, `rot.js` shadowcasting FOV, PixiJS WebGL lighting, and a clickable **Mini-Map Radar** toggling handheld camera follow vs. full-floor tactical view). Hunt **16-bit Poké Radar shaking & sparkling shiny grass**, loot Item / Golden Balls, and duel **floor NPC Trainers** for **authentic `2×` Battle EXP**! |
+| **🏛️ 46×40 BSP Mystery Dungeon, Mini-Map & Floor Trainers (`2× EXP`)** | Every manual prompt unlocks **+1 new procedural dungeon floor** (`46×40` multi-loop rooms with pillared halls, courtyard groves, `rot.js` shadowcasting FOV, PixiJS WebGL lighting, and a clickable **Mini-Map Radar** toggling `24×21` handheld camera follow vs. full-floor tactical view). Hunt **16-bit Poké Radar shaking & sparkling shiny grass**, loot Item / Golden Balls, and duel **floor NPC Trainers** for **authentic `2×` Battle EXP**! |
 | **⚔️ Official `@pkmn/sim` Gen 9 Turn-Based Battle Engine** | Powered by Pokémon Showdown's **`@pkmn/sim`** engine: authentic **6 Battle Stats** (Nature `▲/▼` + IVs), **Speed & Priority turn order**, **Gen 9 Abilities** (*Intimidate, Drought, Sand Stream, Disguise, Flame Body* with strict contact vs. non-contact checks), **Competitive Held Items** (*Leftovers, Life Orb, Focus Sash, Choice Band/Specs, Sitrus Berry*), **persistent cross-battle PP & Elixirs**, **tactical opponent AI**, and **in-battle Party Switch 4-move previews**! |
 | **📖 255-Species Pokédex & Full Move Descriptions** | **255 iconic Gen 1–9 Pokémon** across **4 scaling Exploration Zones** (*Viridian Forest `1.0×`, Cerulean Cave `1.5×`, Victory Road `2.0×`, Area Zero Crater `2.8×`*). Click any Pokédex card for **lore descriptions, height/weight, habitat clues, 6 base-stat bars & evolution chains**; inspect full **move descriptions** across Party summary, Level-Up learn prompts, Battle inspector, and **21 single-use TMs**! |
 | **🏡 Autonomous A* Living Pasture & Daycare Genetics** | Watch your 6 party Pokémon roam, hop, nap, and emote around ponds and fences via 2D A* pathfinding! Pair compatible Egg Groups or **Ditto** in the Nursery (1 egg per 4 prompts) with **Destiny Knot (5-IV)**, **Everstone (Nature)**, **Shiny Charm (3× Shiny odds)**, and **Flame Body (2× hatch speed)**. |

@@ -2317,7 +2317,7 @@ body {
 .ow-canvas {
   display: block;
   width: 100%;
-  aspect-ratio: 16 / 9;
+  aspect-ratio: 24 / 21;
   cursor: pointer;
   image-rendering: pixelated;
 }

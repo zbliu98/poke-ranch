@@ -1029,8 +1029,8 @@ function rpc(method, params = {}) {
 
       // Large complex default BSP dungeon + non-blocking trainerSpots
       const bigDg = dungeonGen.generateBspDungeon({ seed: 20261224, zoneId: 'viridian_forest', floor: 5 });
-      assert(bigDg.cols >= 44 && bigDg.rows >= 26, `Default dungeon must be large (>=44x26), got ${bigDg.cols}x${bigDg.rows}`);
-      assert(bigDg.rooms.length >= 8, `Complex BSP dungeon must carve >= 8 rooms, got ${bigDg.rooms.length}`);
+      assert(bigDg.cols >= 44 && bigDg.rows >= 36, `Default dungeon must be large & vertically extended (>=44x36), got ${bigDg.cols}x${bigDg.rows}`);
+      assert(bigDg.rooms.length >= 9, `Complex BSP dungeon must carve >= 9 rooms, got ${bigDg.rooms.length}`);
       assert(Array.isArray(bigDg.trainerSpots) && bigDg.trainerSpots.length >= 2, 'Complex dungeon must provide non-blocking trainerSpots');
       for (const ts of bigDg.trainerSpots) {
         const walkAround = (x, y) => !(x === ts.x && y === ts.y) && [0, 1, 2, 5].includes(bigDg.grid[y]?.[x]);

@@ -54,7 +54,7 @@
         const app = new PIXI.Application();
         await app.init({
           width: Math.max(64, Math.round(width || 560)),
-          height: Math.max(64, Math.round(height || 350)),
+          height: Math.max(64, Math.round(height || 490)),
           backgroundAlpha: 0,
           antialias: false,
           resolution: Math.min(2, window.devicePixelRatio || 1),
@@ -121,7 +121,7 @@
     if (!baseCanvas || !baseCanvas.parentElement) return null;
     const wrap = baseCanvas.parentElement;
     const cw = baseCanvas.clientWidth || 560;
-    const ch = baseCanvas.clientHeight || Math.round((cw * 15) / 24);
+    const ch = baseCanvas.clientHeight || Math.round((cw * 21) / 24);
 
     if (shared && shared.ready) {
       if (shared.app.canvas.parentElement !== wrap) {

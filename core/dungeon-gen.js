@@ -1,6 +1,6 @@
 // Zero-Dependency BSP-Tree Procedural Mystery Dungeon Generator for PokéRanch
 // Classic Pokémon Mystery Dungeon / Roguelike Binary Space Partitioning (BSP):
-//   - Recursively partitions the 46×28 floor (depth >= 4) into 9–13 varied architectural rooms
+//   - Recursively partitions the 46×40 floor (depth >= 4) into 10–15 varied architectural rooms
 //   - Carves Grand Pillared Chambers, L-Shaped Alcove Rooms & Courtyard Grass Sanctuaries
 //   - Connects sibling rooms via L-shaped stone corridors + 3–4 cross-loop tactical corridors
 //   - Guarantees 100% BFS reachability from Spawn -> all rooms, grass, pickups, trainers & Exit Stairs
@@ -78,7 +78,7 @@
   }
 
   // Classic & Expanded BSP Room-and-Corridor Mystery Dungeon Generator
-  function generateBspDungeon({ seed = 104729, cols = 46, rows = 28, zoneId = 'viridian_forest', floor = 1 } = {}) {
+  function generateBspDungeon({ seed = 104729, cols = 46, rows = 40, zoneId = 'viridian_forest', floor = 1 } = {}) {
     const rng = createRng(seed);
     const grid = makeGrid(cols, rows, TILE.WALL);
     const rooms = [];
@@ -105,7 +105,7 @@
       const maxW = Math.max(4, w - 2);
       const maxH = Math.max(3, h - 2);
       const capW = isLargeGrid ? 10 : 8;
-      const capH = isLargeGrid ? 7 : 6;
+      const capH = isLargeGrid ? 8 : 6;
       const minW = Math.min(maxW, isLargeGrid && maxW >= 5 ? 5 : 4);
       const minH = Math.min(maxH, isLargeGrid && maxH >= 4 ? 4 : 3);
       const rw = Math.max(4, Math.min(maxW, rInt(rng, minW, Math.min(capW, maxW))));
@@ -188,8 +188,8 @@
       const canH = h >= minH;
       const canV = w >= minV;
 
-      // On large grids (maxDepth = 4), stop some depth-3 branches organically so floor carves 9–13 varied rooms!
-      const stopAtDepth3 = isLargeGrid && depth === 3 && (rooms.length >= 10 || (rooms.length >= 4 && rng() < 0.42));
+      // On large grids (maxDepth = 4), stop some depth-3 branches organically so floor carves 10–15 varied rooms!
+      const stopAtDepth3 = isLargeGrid && depth === 3 && (rooms.length >= 12 || (rooms.length >= 5 && rng() < 0.36));
       if (depth >= maxDepth || (!canH && !canV) || stopAtDepth3) {
         return carveLeafRoom(x, y, w, h);
       }

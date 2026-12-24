@@ -1026,7 +1026,7 @@
   }
 
   function drawDungeonMinimap(ctx, mapData, cw, ch, owState, wildMons, npcTrainers, mapPickups, stairsUnlocked, viewCols, viewRows, isZh, tSec) {
-    const scale = cw < 440 ? 1.8 : 2.1;
+    const scale = cw < 440 ? 1.65 : 1.95;
     const mw = Math.round(mapData.cols * scale);
     const mh = Math.round(mapData.rows * scale);
     const mx = cw - mw - 8;
@@ -1302,17 +1302,22 @@
     if (ow.rafId) cancelAnimationFrame(ow.rafId);
     if (ow.cleanupKey) ow.cleanupKey();
 
+    const DUNGEON_COLS = 46;
+    const DUNGEON_ROWS = 40;
+    const VIEW_COLS = 24;
+    const VIEW_ROWS = 21;
+
     const DG = (typeof global !== 'undefined' && global.RanchDungeonGen)
       || (typeof require === 'function' ? (() => { try { return require('./dungeon-gen.js'); } catch { return null; } })() : null);
 
-    const mapKey = `bsp:${zoneId}:${dungeonFloor}:${dungeonSeed}`;
+    const mapKey = `bsp:${DUNGEON_COLS}x${DUNGEON_ROWS}:${zoneId}:${dungeonFloor}:${dungeonSeed}`;
 
     let mapData;
     if (DG) {
       if (ow.mapKey === mapKey && ow.dungeonData) {
         mapData = ow.dungeonData;
       } else {
-        const dg = DG.generateBspDungeon({ seed: dungeonSeed, cols: 46, rows: 28, zoneId, floor: dungeonFloor });
+        const dg = DG.generateBspDungeon({ seed: dungeonSeed, cols: DUNGEON_COLS, rows: DUNGEON_ROWS, zoneId, floor: dungeonFloor });
         mapData = { ...dg, theme: ZONE_THEMES[zoneId] || ZONE_THEMES.viridian_forest, mode: 'dungeon' };
         ow.dungeonData = mapData;
       }
@@ -1361,7 +1366,7 @@
       ow.visible = new Set();
       ow.busyEncounter = false;
       ow.alertSpot = null;
-      revealAround(ow.tx, ow.ty, mapData, 8);
+      revealAround(ow.tx, ow.ty, mapData, 9);
     }
     ow.busyEncounter = false;
     ow.alertSpot = null;
@@ -1553,8 +1558,8 @@
         if (sfx?.blip) sfx.blip();
         return;
       }
-      const viewCols = ow.overviewMode ? mapData.cols : Math.min(mapData.cols, 24);
-      const viewRows = ow.overviewMode ? mapData.rows : Math.min(mapData.rows, 15);
+      const viewCols = ow.overviewMode ? mapData.cols : Math.min(mapData.cols, VIEW_COLS);
+      const viewRows = ow.overviewMode ? mapData.rows : Math.min(mapData.rows, VIEW_ROWS);
       const fx = ow.camX + ((e.clientX - rect.left) / rect.width) * viewCols;
       const fy = ow.camY + ((e.clientY - rect.top) / rect.height) * viewRows;
       // Forgiving click hit-target on NPC Trainers!
@@ -1641,7 +1646,7 @@
           ow.px = ow.tx;
           ow.py = ow.ty;
           ow.moving = false;
-          revealAround(ow.tx, ow.ty, mapData, 8);
+          revealAround(ow.tx, ow.ty, mapData, 9);
           const arrivedDest = ow.path.length === 0;
           const hitSpecial = checkPickupAt(ow.tx, ow.ty)
             || (arrivedDest && checkStairsAt(ow.tx, ow.ty))
@@ -1671,9 +1676,14 @@
       }
 
       const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const viewCols = ow.overviewMode ? mapData.cols : Math.min(mapData.cols, VIEW_COLS);
+      const viewRows = ow.overviewMode ? mapData.rows : Math.min(mapData.rows, VIEW_ROWS);
+      const wantAspect = `${viewCols} / ${viewRows}`;
+      if (canvas._lastAspect !== wantAspect) {
+        canvas.style.aspectRatio = wantAspect;
+        canvas._lastAspect = wantAspect;
+      }
       const cw = canvas.clientWidth || 560;
-      const viewCols = ow.overviewMode ? mapData.cols : Math.min(mapData.cols, 24);
-      const viewRows = ow.overviewMode ? mapData.rows : Math.min(mapData.rows, 15);
       const ch = Math.round((cw * viewRows) / viewCols);
       if (canvas.width !== Math.round(cw * dpr) || canvas.height !== Math.round(ch * dpr)) {
         canvas.width = Math.round(cw * dpr);
