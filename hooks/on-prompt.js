@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Universal Prompt Hook for Antigravity (PreInvocation), Claude Code (UserPromptSubmit),
-// and Gemini CLI (BeforeAgent).
+// Gemini CLI (BeforeAgent), Cursor (beforeSubmitPrompt), Windsurf (pre_user_prompt),
+// DeepSeek Harness (dsh), and OpenCode (chat.message).
 // STRICT MANUAL-ONLY MODE:
 //   - Allows real human prompts (Main chat + /btw side chat)
 //   - Blocks background subagents, swarm workers, in-session schedule timers,
@@ -252,10 +253,18 @@ async function main() {
   try {
     const raw = await readStdin();
     const payload = raw.trim() ? JSON.parse(raw) : {};
-    const inputText = String(payload.lastUserInput || payload.prompt || payload.user_prompt || '').trim();
+    const inputText = String(
+      payload.lastUserInput
+      || payload.prompt
+      || payload.user_prompt
+      || payload.tool_info?.user_prompt
+      || payload.content
+      || payload.text
+      || ''
+    ).trim();
 
     if (isAutomatedInputText(inputText)) {
-      process.stdout.write('{}');
+      process.stdout.write(format === 'cursor' ? JSON.stringify({ continue: true }) : '{}');
       return;
     }
 
@@ -287,13 +296,13 @@ async function main() {
         process.stdout.write('{}');
         return;
       }
-    } else if (format === 'claude' || format === 'gemini-cli') {
+    } else if (['claude', 'gemini-cli', 'cursor', 'windsurf', 'opencode', 'dsh'].includes(format)) {
       // Dedupe per session+prompt within a 3-second window in case host retries the hook
-      const sid = String(payload.session_id || payload.sessionId || format);
+      const sid = String(payload.session_id || payload.sessionId || payload.conversation_id || payload.trajectory_id || format);
       const bucket = Math.floor(Date.now() / 3000);
       const dedupeKey = `${format}:${sid}:${bucket}:${inputText.slice(0, 64)}`;
       if (isDuplicateTurn(dedupeKey)) {
-        process.stdout.write('{}');
+        process.stdout.write(format === 'cursor' ? JSON.stringify({ continue: true }) : '{}');
         return;
       }
     }
@@ -332,11 +341,13 @@ async function main() {
           },
         ],
       }));
+    } else if (format === 'cursor') {
+      process.stdout.write(JSON.stringify({ continue: true }));
     } else {
       process.stdout.write('{}');
     }
   } catch {
-    process.stdout.write('{}');
+    process.stdout.write(format === 'cursor' ? JSON.stringify({ continue: true }) : '{}');
   }
 }
 

@@ -1,7 +1,7 @@
 <div align="center">
   <img src="./assets/logo.svg" width="96" height="96" alt="宝可梦牧场 Logo" />
   <h1>🐾 宝可梦牧场 (PokéRanch)</h1>
-  <p><b>每个用 Codex / Gemini / Claude Code 写代码的人必装的摸鱼神器</b><br/>
+  <p><b>每个用 Codex / Gemini / Claude Code / DeepSeek Harness (<code>dsh</code>) / Cursor / Windsurf / OpenCode 写代码的人必装的摸鱼神器</b><br/>
   每次向 AI 发起<b>人工手动提问</b>，自动推进你的宝可梦牧场：草丛遇怪抓捕、同行队伍升级进化、培育屋生蛋孵 5V 异色闪光！</p>
 
   <p>
@@ -84,12 +84,25 @@
 
 > 环境要求：Node.js ≥ 18（运行时 **零 `node_modules` 依赖**！）
 
-### 方式 1：跨端一键安装（推荐，同时适配 Antigravity + Codex + Claude Code）
+### 方式 1：全平台一键自动适配安装（推荐）
+自动检测并一键接入你电脑上已安装的所有主流 AI Agent（共用同一份 `~/.poke-ranch/save.json` 实时互通）：
 ```bash
 git clone https://github.com/zbliu98/poke-ranch.git
 cd poke-ranch
 node ./bin/poke-ranch.js install
 ```
+
+| 已适配主流 Agent | 自动接入方式 |
+| :--- | :--- |
+| **Antigravity (Gemini)** | 原生侧边栏 MCP App + `PreInvocation` 0-Token 战报横幅 |
+| **Codex (OpenAI)** | 零侵入只读监听 `~/.codex/sessions`，内置跨进程去重锁 |
+| **Claude Code** | 自动写入 `~/.claude/settings.json` `UserPromptSubmit` Hook |
+| **Gemini CLI** | 自动写入 `~/.gemini/settings.json` `BeforeAgent` Hook |
+| **DeepSeek Harness (`dsh`)** | 自动写入 `$DSH_HOME/profiles/*/cordis.patch.yml` MCP 客户端 + Cordis 提示词插件（`adapters/dsh-plugin.mjs`） |
+| **Cursor** | 自动写入 `~/.cursor/hooks.json` `beforeSubmitPrompt` Hook |
+| **Windsurf (Cascade)** | 自动写入 `~/.codeium/windsurf/hooks.json` `pre_user_prompt` Hook |
+| **OpenCode** | 自动安装 `~/.config/opencode/plugins/poke-ranch.js`（`chat.message` 插件） |
+| **Cline / Roo Code / Zed / Aider 等任意 Agent** | 标准 Stdio MCP（`node server/mcp-server.js`）或 `node ./bin/poke-ranch.js tick --source=<名称>` |
 
 ### 方式 2：Codex 原生插件市场
 ```bash

@@ -2,7 +2,7 @@
   <img src="./assets/logo.svg" width="96" height="96" alt="PokéRanch Logo" />
   <h1>🐾 PokéRanch (宝可梦牧场)</h1>
   <p><b>Turn waiting on AI coding agents into a cozy Pokémon raising game.</b><br/>
-  Every <b>manual prompt</b> you send in <b>Antigravity (Gemini)</b>, <b>Codex</b>, or <b>Claude Code</b> walks your Pokémon, spawns wild encounters, levels up your party, triggers evolutions, and hatches 5V / Shiny eggs.</p>
+  Every <b>manual prompt</b> you send in <b>Antigravity (Gemini)</b>, <b>Codex</b>, <b>Claude Code</b>, <b>DeepSeek Harness (<code>dsh</code>)</b>, <b>Cursor</b>, <b>Windsurf</b>, <b>OpenCode</b>, or <b>Gemini CLI</b> walks your Pokémon, spawns wild encounters, levels up your party, triggers evolutions, and hatches 5V / Shiny eggs.</p>
 
   <p>
     <a href="./README_CN.md"><b>🇨🇳 中文文档</b></a> ·
@@ -93,13 +93,25 @@ We spend hours every week watching **Codex**, **Gemini (Antigravity)**, and **Cl
 > **Requirements:** Node.js ≥ 18 (`Zero runtime npm dependencies!`)
 
 ### Option 1 — One-Command Universal Installer (Recommended)
-Installs the Antigravity native plugin, hooks Claude Code (if detected), and connects Codex automatically:
+Automatically detects and integrates **all installed AI coding agents** on your machine (**Antigravity**, **Codex**, **Claude Code**, **Gemini CLI**, **DeepSeek Harness (`dsh`)**, **Cursor**, **Windsurf**, and **OpenCode**) into the same shared `~/.poke-ranch/save.json`:
 
 ```bash
 git clone https://github.com/zbliu98/poke-ranch.git
 cd poke-ranch
 node ./bin/poke-ranch.js install
 ```
+
+| Supported AI Agent | Auto-Configured Integration |
+| :--- | :--- |
+| **Antigravity (Gemini)** | Native Side Pane / Sidebar MCP App + `PreInvocation` 0-token inline banner |
+| **Codex (OpenAI)** | Zero-config read-only session watcher (`~/.codex/sessions`) with cross-process dedupe lock |
+| **Claude Code** | `UserPromptSubmit` hook (`~/.claude/settings.json`) + `.claude-plugin` marketplace |
+| **Gemini CLI** | `BeforeAgent` hook (`~/.gemini/settings.json`) |
+| **DeepSeek Harness (`dsh`)** | Native `@deepseek-ai/dsh-mcp-client` patch (`$DSH_HOME/profiles/*/cordis.patch.yml`) + Cordis prompt plugin (`adapters/dsh-plugin.mjs`) |
+| **Cursor** | `beforeSubmitPrompt` hook (`~/.cursor/hooks.json`) |
+| **Windsurf (Cascade)** | `pre_user_prompt` hook (`~/.codeium/windsurf/hooks.json`) |
+| **OpenCode** | Native `chat.message` plugin (`~/.config/opencode/plugins/poke-ranch.js`) |
+| **Cline / Roo Code / Zed / Aider / Any CLI** | Standard Stdio MCP (`node server/mcp-server.js`) or `node ./bin/poke-ranch.js tick --source=<agent>` |
 
 ### Option 2 — Antigravity (Gemini) Native Plugin
 Run `node ./bin/poke-ranch.js install` (copies into `~/.gemini/config/plugins/poke-ranch/`).
