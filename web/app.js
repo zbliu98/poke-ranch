@@ -37,6 +37,31 @@
   function isZh() { return currentLang() === 'zh'; }
   function L(key, vars) { return i18n.t(currentLang(), key, vars); }
   function spName(sp) { return isZh() ? sp.zh : (sp.en || sp.zh); }
+  function spGifUrl(sp, shiny) {
+    if (!sp) return '';
+    const stage = window.RanchAnim || animStage;
+    if (stage?.spriteUrl) return stage.spriteUrl(sp, shiny, true);
+    return shiny ? (sp.cdnGifShiny || sp.gifShiny) : (sp.cdnGif || sp.gif);
+  }
+  function spArtUrl(sp, shiny) {
+    if (!sp) return '';
+    const stage = window.RanchAnim || animStage;
+    if (stage?.artUrl) return stage.artUrl(sp, shiny);
+    return shiny ? (sp.cdnArtShiny || sp.artShiny) : (sp.cdnArt || sp.art);
+  }
+  function hydrateSprites(rootEl) {
+    const stage = window.RanchAnim || animStage;
+    if (!rootEl || !stage?.attachSpriteFallback || !catalog?.species) return;
+    rootEl.querySelectorAll('img[data-sp-id]').forEach((imgEl) => {
+      const sid = Number(imgEl.dataset.spId);
+      const shiny = imgEl.dataset.spShiny === '1';
+      const mode = imgEl.dataset.spMode || 'gif';
+      const sp = catalog.species.find((s) => s.id === sid);
+      if (!sp) return;
+      const chain = mode === 'art' ? stage.artSpriteChain(sp, shiny) : stage.frontSpriteChain(sp, shiny);
+      stage.attachSpriteFallback(imgEl, chain);
+    });
+  }
   function itemName(it) { return isZh() ? it.zh : (it.en || it.zh); }
   function itemDesc(it) { return isZh() ? it.desc : (it.descEn || it.desc); }
   function zoneName(z) { return isZh() ? z.zh : (z.en || z.zh); }
@@ -236,7 +261,7 @@
           state = res.state;
           if (state.stats?.totalPrompts > prevPrompts && state.logs?.[0]) {
             triggerTicker(logText(state.logs[0]));
-          } else {
+          } else if (!document.querySelector('.anim-backdrop')) {
             render();
           }
         }
@@ -260,12 +285,10 @@
     const zone = catalog.zones.find((z) => z.id === state.zoneId) || catalog.zones[0];
     const mons = state.party.map((p) => {
       const sp = p.species;
-      const primarySrc = p.shiny ? (sp.showdownGifShiny || sp.gifShiny) : (sp.showdownGif || sp.gif);
-      const fallbackSrc = p.shiny ? (sp.artShiny || sp.gifShiny) : (sp.art || sp.gif);
       return `<div class="pas-mon ${p.shiny ? 'shiny-glow' : ''}" data-pas-uid="${p.uid}" title="${esc(spName(sp))} Lv.${p.level} (${isZh() ? '点击摸头互动 · 双击进队伍' : 'Click to pet · Double-click for Party'})">
         <span class="pas-emote"></span>
         <span class="pas-shadow"></span>
-        <img src="${primarySrc}" onerror="this.onerror=null;this.src='${fallbackSrc}'" alt="${esc(spName(sp))}" />
+        <img data-sp-id="${sp.id}" data-sp-shiny="${p.shiny ? 1 : 0}" data-sp-mode="gif" src="${spGifUrl(sp, p.shiny)}" alt="${esc(spName(sp))}" />
         <span class="mini-lv">${p.shiny ? '<span style="color:#fde047">★</span> ' : ''}${esc(spName(sp))} Lv.${p.level}</span>
       </div>`;
     }).join('');
@@ -291,7 +314,7 @@
       <div style="font-weight:800;font-size:13.5px">${L('chooseStarter')}</div>
       <div class="starter-grid">${catalog.starters.map((id) => {
         const sp = catalog.species.find((s) => s.id === id);
-        return `<button class="starter-card" data-starter="${id}"><img src="${sp.art}" alt="${esc(spName(sp))}" /><b>${esc(spName(sp))}</b></button>`;
+        return `<button class="starter-card" data-starter="${id}"><img data-sp-id="${sp.id}" data-sp-shiny="0" data-sp-mode="art" src="${spArtUrl(sp, false)}" alt="${esc(spName(sp))}" /><b>${esc(spName(sp))}</b></button>`;
       }).join('')}</div>
     </div>`;
   }
@@ -394,7 +417,7 @@
     const leadFooter = lead
       ? `<div class="grass-lead-bar">
           <div class="grass-lead-info">
-            <img src="${lead.shiny ? lead.species.artShiny : lead.species.art}" alt="" />
+            <img data-sp-id="${lead.species.id}" data-sp-shiny="${lead.shiny ? 1 : 0}" data-sp-mode="art" src="${spArtUrl(lead.species, lead.shiny)}" alt="" />
             <div>
               <div style="font-weight:850;font-size:12px">${L('leadReady')}: ${esc(spName(lead.species))} Lv.${lead.level} ${leadFainted ? `<span class="rarity-tag fainted-tag">${L('faintedTag')}</span>` : ''}</div>
               <div class="mon-hp-mini" style="margin-top:2px;width:130px"><span>HP ${leadHp}/${leadMax}</span><div class="hp-track"><div class="hp-fill ${leadHpCls}" style="width:${leadHpPct}%"></div></div></div>
@@ -458,7 +481,7 @@
     const readyEvo = (p.evos || []).some((e) => e.ready);
     return `<button class="ds-slot ${isLead ? 'is-lead' : ''} ${fainted ? 'is-fainted' : ''} ${isSelected ? 'is-selected' : ''}" data-select-mon="${p.uid}">
       ${isSelected ? '<span class="ds-cursor-tri">▶</span>' : ''}
-      <div class="ds-slot-ico"><img src="${p.shiny ? sp.gifShiny : sp.gif}" onerror="this.onerror=null;this.src='${p.shiny ? sp.artShiny : sp.art}'" alt="" /></div>
+      <div class="ds-slot-ico"><img data-sp-id="${sp.id}" data-sp-shiny="${p.shiny ? 1 : 0}" data-sp-mode="gif" src="${spGifUrl(sp, p.shiny)}" alt="" /></div>
       <div class="ds-slot-body">
         <div class="ds-slot-top">
           <span class="ds-slot-name">${p.shiny ? '<span class="ds-star">★</span>' : ''}${esc(spName(sp))} ${genderBadge(p.gender)}</span>
@@ -530,7 +553,8 @@
         </div>
       </button>`;
     }).join('');
-    const activeMvDesc = activeMv ? (isZh() ? (activeMv.desc || '运用招式攻击对手。') : (activeMv.descEn || activeMv.desc || 'Attacks the target.')) : '';
+    const fullActiveMv = activeMv ? (catalog.moves?.[activeMv.id] || activeMv) : null;
+    const activeMvDesc = fullActiveMv ? (isZh() ? (fullActiveMv.desc || '运用招式攻击对手。') : (fullActiveMv.descEn || fullActiveMv.desc || 'Attacks the target.')) : '';
     const activeMvAcc = activeMv ? (activeMv.acc === true ? (isZh() ? '必中' : '—') : `${activeMv.acc ?? 100}%`) : '';
     const moveDescDrawer = activeMv
       ? `<div class="ds-move-desc-box">
@@ -561,7 +585,7 @@
     return `<div class="ds-summary-panel">
       <div class="ds-sum-left">
         <div class="ds-sum-hero">
-          <div class="ds-sum-art ${p.shiny ? 'shiny' : ''}"><img src="${p.shiny ? sp.artShiny : sp.art}" alt="${esc(spName(sp))}" /></div>
+          <div class="ds-sum-art ${p.shiny ? 'shiny' : ''}"><img data-sp-id="${sp.id}" data-sp-shiny="${p.shiny ? 1 : 0}" data-sp-mode="art" src="${spArtUrl(sp, p.shiny)}" alt="${esc(spName(sp))}" /></div>
           <div class="ds-sum-id">
             <div class="ds-sum-title">${p.shiny ? '<span class="ds-star">★</span> ' : ''}${esc(spName(sp))} ${genderBadge(p.gender)} <span class="ds-sum-lv">Lv.${p.level}</span></div>
             <div class="ds-sum-badges">${sp.types.map(typePill).join('')}<span class="ds-meta-chip">${esc(isZh() ? p.natureZh : (p.natureEn || p.natureZh))}</span><span class="ds-meta-chip">${esc(isZh() ? sp.ability.zh : (sp.ability.en || sp.ability.zh))}</span></div>
@@ -610,7 +634,7 @@
       const isSel = p.uid === selectedMonUid;
       return `<button class="ds-pc-cell ${isSel ? 'is-selected' : ''}" data-select-mon="${p.uid}" title="${esc(spName(sp))} Lv.${p.level}">
         ${p.shiny ? '<span class="ds-pc-star">★</span>' : ''}
-        <img src="${p.shiny ? sp.gifShiny : sp.gif}" onerror="this.onerror=null;this.src='${p.shiny ? sp.artShiny : sp.art}'" alt="${esc(spName(sp))}" />
+        <img loading="lazy" decoding="async" data-sp-id="${sp.id}" data-sp-shiny="${p.shiny ? 1 : 0}" data-sp-mode="gif" src="${spGifUrl(sp, p.shiny)}" alt="${esc(spName(sp))}" />
         <span class="ds-pc-lv">Lv.${p.level}</span>
       </button>`;
     }).join('');
@@ -710,7 +734,7 @@
         <div class="ds-ns-stage">
           ${chosen
             ? `<span class="ds-ns-shadow"></span>
-               <img class="ds-ns-sprite ${slotIdx === 0 ? 'face-r' : ''}" src="${chosen.shiny ? sp.gifShiny : sp.gif}" onerror="this.onerror=null;this.src='${chosen.shiny ? sp.artShiny : sp.art}'" alt="${esc(spName(sp))}" />`
+               <img class="ds-ns-sprite ${slotIdx === 0 ? 'face-r' : ''}" data-sp-id="${sp.id}" data-sp-shiny="${chosen.shiny ? 1 : 0}" data-sp-mode="gif" src="${spGifUrl(sp, chosen.shiny)}" alt="${esc(spName(sp))}" />`
             : `<div class="ds-ns-empty">${isZh() ? '空槽位' : 'EMPTY'}</div>`}
         </div>
         ${chosen
@@ -899,7 +923,7 @@
           : '';
       return `<button type="button" class="ds-dex-cell ${cls}" data-open-dex="${sp.id}" title="${seen ? `${esc(spName(sp))} #${sp.id} · ${isZh() ? '点击查看图鉴介绍' : 'Click for Pokédex entry'}` : `#${sp.id} ??? · ${isZh() ? '点击查看栖息线索' : 'Click for habitat clue'}`}">
         <div class="ds-dex-top"><span class="ds-dex-num">#${String(sp.id).padStart(3, '0')}</span>${statusBadge}</div>
-        <img loading="lazy" decoding="async" src="${hasShiny ? sp.artShiny : sp.art}" alt="" />
+        <img loading="lazy" decoding="async" src="${spArtUrl(sp, hasShiny)}" onerror="this.onerror=null;this.src='${hasShiny ? (sp.cdnArtShiny || sp.ghArtShiny || sp.pixelPngShiny) : (sp.cdnArt || sp.ghArt || sp.pixelPng)}'" alt="" />
         <div class="ds-dex-name">${seen ? esc(spName(sp)) : '???'}</div>
       </button>`;
     }).join('');
@@ -952,7 +976,7 @@
           <b>??? · ${isZh() ? '未发现的宝可梦' : 'Unseen Pokémon'}</b>
         </div>
         <div style="display:flex;align-items:center;gap:14px;padding:10px 0">
-          <div class="dex-m-art unseen"><img src="${sp.art}" alt="???" /></div>
+          <div class="dex-m-art unseen"><img data-sp-id="${sp.id}" data-sp-shiny="0" data-sp-mode="art" src="${spArtUrl(sp, false)}" alt="???" /></div>
           <div style="font-size:12px;color:#334155;line-height:1.6">
             <div style="margin-bottom:6px">${isZh() ? '尚未在迷宫草丛或训练家对战中遇见该宝可梦。' : 'You have not encountered this Pokémon yet.'}</div>
             <div><b>${isZh() ? '🗺️ 栖息线索：' : '🗺️ Habitat Clue: '}</b>${habitatHtml}</div>
@@ -994,7 +1018,7 @@
           const csp = catalog.species.find((x) => x.id === cid);
           const cSeen = Boolean(state.pokedex?.[cid]?.seen > 0 || state.pokedex?.[cid]?.caught > 0);
           return `<button type="button" class="dex-evo-node ${cid === sp.id ? 'current' : ''}" data-open-dex="${cid}">
-            <img class="${cSeen ? '' : 'unseen'}" src="${csp.art}" alt="" />
+            <img class="${cSeen ? '' : 'unseen'}" data-sp-id="${csp.id}" data-sp-shiny="0" data-sp-mode="art" src="${spArtUrl(csp, false)}" alt="" />
             <span>${cSeen ? esc(spName(csp)) : '???'}</span>
           </button>`;
         }).join('<span class="dex-evo-arr">→</span>')}</div>`
@@ -1013,7 +1037,7 @@
         </div>
       </div>
       <div class="dex-m-hero">
-        <div class="dex-m-art ${useShinyArt ? 'shiny' : ''}"><img src="${useShinyArt ? sp.artShiny : sp.art}" alt="${esc(spName(sp))}" /></div>
+        <div class="dex-m-art ${useShinyArt ? 'shiny' : ''}"><img data-sp-id="${sp.id}" data-sp-shiny="${useShinyArt ? 1 : 0}" data-sp-mode="art" src="${spArtUrl(sp, useShinyArt)}" alt="${esc(spName(sp))}" /></div>
         <div class="dex-m-meta">
           <div style="display:flex;gap:4px;flex-wrap:wrap">${sp.types.map(typePill).join('')}</div>
           <div class="dex-m-kv"><span>${isZh() ? '身高 / 体重' : 'HT / WT'}</span><b>${sp.heightM ?? '—'} m · ${sp.weightKg ?? '—'} kg</b></div>
@@ -1043,7 +1067,7 @@
       const accTxt = mv.acc === true ? (isZh() ? '必中' : '—') : `${mv.acc ?? 100}%`;
       return `<div class="modal-backdrop"><div class="modal-box" style="max-width:455px;text-align:left">
         <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
-          <img src="${req.shiny ? sp.artShiny : sp.art}" style="width:58px;height:58px;object-fit:contain;margin:0" alt="" />
+          <img data-sp-id="${sp.id}" data-sp-shiny="${req.shiny ? 1 : 0}" data-sp-mode="art" src="${spArtUrl(sp, req.shiny)}" style="width:58px;height:58px;object-fit:contain;margin:0" alt="" />
           <div>
             <h2 style="margin:0 0 3px;font-size:16px">${isZh() ? `${esc(req.pokemonZh)} 升到 Lv.${req.level}！` : `${esc(req.pokemonEn)} reached Lv.${req.level}!`}</h2>
             <div style="font-size:12px;color:#334155">${isZh() ? '想要学习新招式：' : 'Wants to learn:'} <b>${esc(isZh() ? mv.zh : mv.en)}</b></div>
@@ -1215,6 +1239,8 @@
       ${renderPasture()}
       ${activeTab === 'wild' ? renderSecondaryFooter() : ''}
     </div>${renderModal()}`;
+
+    hydrateSprites(document.body);
 
     // Mount live 60fps A* Pasture & Procedural Walkable Tall-Grass Canvas!
     const owEngine = window.RanchOverworld || overworld;

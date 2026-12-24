@@ -154,21 +154,35 @@
     return out;
   }
 
+  function hasLocalSpriteApi() {
+    try {
+      return typeof window !== 'undefined'
+        && /^https?:$/i.test(window.location?.protocol || '')
+        && !window.__MCP_SANDBOX__;
+    } catch {
+      return false;
+    }
+  }
+
   function frontSpriteChain(sp, shiny) {
     if (!sp) return [];
+    const localGif = hasLocalSpriteApi() ? `/api/sprite/${shiny ? 'front-shiny' : 'front'}/${sp.id}.gif` : null;
+    const localArt = hasLocalSpriteApi() ? `/api/sprite/${shiny ? 'art-shiny' : 'art'}/${sp.id}.png` : null;
+    const cdnPx = sp.id ? `https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/pokemon/${shiny ? 'shiny/' : ''}${sp.id}.png` : null;
     return dedupeUrls(
       shiny
-        ? [sp.showdownGifShiny, sp.gifShiny, sp.cdnGifShiny, sp.artShiny, sp.cdnArtShiny, sp.pixelPngShiny]
-        : [sp.showdownGif, sp.gif, sp.cdnGif, sp.art, sp.cdnArt, sp.pixelPng]
+        ? [localGif, sp.cdnGifShiny, sp.showdownGifShiny, sp.gifShiny, localArt, sp.cdnArtShiny, sp.artShiny, cdnPx, sp.pixelPngShiny]
+        : [localGif, sp.cdnGif, sp.showdownGif, sp.gif, localArt, sp.cdnArt, sp.art, cdnPx, sp.pixelPng]
     );
   }
 
   function backSpriteChain(sp, shiny) {
     if (!sp) return [];
+    const localBack = hasLocalSpriteApi() ? `/api/sprite/${shiny ? 'back-shiny' : 'back'}/${sp.id}.gif` : null;
     const backs = dedupeUrls(
       shiny
-        ? [sp.showdownBackGifShiny, sp.backGifShiny, sp.cdnBackGifShiny]
-        : [sp.showdownBackGif, sp.backGif, sp.cdnBackGif]
+        ? [localBack, sp.cdnBackGifShiny, sp.showdownBackGifShiny, sp.backGifShiny]
+        : [localBack, sp.cdnBackGif, sp.showdownBackGif, sp.backGif]
     );
     const flipFromIndex = backs.length;
     const fronts = frontSpriteChain(sp, shiny);
@@ -180,18 +194,22 @@
 
   function artSpriteChain(sp, shiny) {
     if (!sp) return [];
+    const localArt = hasLocalSpriteApi() ? `/api/sprite/${shiny ? 'art-shiny' : 'art'}/${sp.id}.png` : null;
     const arts = shiny
-      ? [sp.artShiny, sp.cdnArtShiny]
-      : [sp.art, sp.cdnArt];
+      ? [localArt, sp.cdnArtShiny, sp.artShiny]
+      : [localArt, sp.cdnArt, sp.art];
     return dedupeUrls([...arts, ...frontSpriteChain(sp, shiny)]);
   }
 
-  function attachSpriteFallback(imgEl, chain, { flipFromIndex = -1 } = {}) {
+  function attachSpriteFallback(imgEl, chain, { flipFromIndex = -1, timeoutMs = 2200 } = {}) {
     if (!imgEl) return;
-    if (imgEl._pkSpriteErrHandler) {
-      imgEl.removeEventListener('error', imgEl._pkSpriteErrHandler);
-      imgEl._pkSpriteErrHandler = null;
-    }
+    const cleanupHandlers = () => {
+      if (imgEl._pkWatchdog) { clearTimeout(imgEl._pkWatchdog); imgEl._pkWatchdog = null; }
+      if (imgEl._pkSpriteErrHandler) { imgEl.removeEventListener('error', imgEl._pkSpriteErrHandler); imgEl._pkSpriteErrHandler = null; }
+      if (imgEl._pkSpriteLoadHandler) { imgEl.removeEventListener('load', imgEl._pkSpriteLoadHandler); imgEl._pkSpriteLoadHandler = null; }
+    };
+    cleanupHandlers();
+
     const list = Array.isArray(chain) ? chain.filter(Boolean) : [];
     const effectiveFlip = flipFromIndex >= 0
       ? flipFromIndex
@@ -219,14 +237,28 @@
     };
     applyFlip(idx);
 
+    const armWatchdog = () => {
+      if (imgEl._pkWatchdog) clearTimeout(imgEl._pkWatchdog);
+      if (imgEl.complete && imgEl.naturalWidth > 0) return;
+      const curUrl = list[idx] || '';
+      const waitMs = curUrl.startsWith('/api/sprite/') ? 3200 : timeoutMs;
+      imgEl._pkWatchdog = setTimeout(() => {
+        if (!document.body.contains(imgEl)) { cleanupHandlers(); return; }
+        if (!imgEl.complete || imgEl.naturalWidth === 0) {
+          advance();
+        }
+      }, waitMs);
+    };
+
     const advance = () => {
+      if (imgEl._pkWatchdog) { clearTimeout(imgEl._pkWatchdog); imgEl._pkWatchdog = null; }
       idx += 1;
       if (idx < list.length) {
         applyFlip(idx);
         imgEl.src = list[idx];
+        armWatchdog();
       } else {
-        imgEl.removeEventListener('error', onError);
-        imgEl._pkSpriteErrHandler = null;
+        cleanupHandlers();
         imgEl.classList.remove('fallback-flip');
         if (imgEl.getAttribute('src') !== FALLBACK_POKEBALL_DATA_URI) {
           imgEl.src = FALLBACK_POKEBALL_DATA_URI;
@@ -234,12 +266,22 @@
       }
     };
 
+    const onLoad = () => {
+      if (imgEl.naturalWidth > 0) {
+        cleanupHandlers();
+      }
+    };
     const onError = () => advance();
     imgEl._pkSpriteErrHandler = onError;
+    imgEl._pkSpriteLoadHandler = onLoad;
     imgEl.addEventListener('error', onError);
+    imgEl.addEventListener('load', onLoad);
 
-    if (imgEl.complete && imgEl.naturalWidth === 0) {
-      advance();
+    if (imgEl.complete) {
+      if (imgEl.naturalWidth === 0) advance();
+      else cleanupHandlers();
+    } else {
+      armWatchdog();
     }
   }
 
@@ -1090,7 +1132,7 @@
       const wxTxt = wild.weatherInfo ? (isZh ? wild.weatherInfo.zh : wild.weatherInfo.en) : (isZh ? `第 ${turnNo} 回合` : `TURN ${turnNo}`);
       return `<div class="pk-tele-bar">
         <div class="pk-tele-mon">
-          <img src="${spriteUrl(lSp, lead.shiny, true)}" alt="" />
+          <img data-tele-side="lead" src="${spriteUrl(lSp, lead.shiny, true)}" alt="" />
           <div class="pk-tele-info">
             <div class="pk-tele-r1"><b>${esc(getLeadName())}</b><small>Lv.${lead.level}</small></div>
             <div class="pk-tele-hp"><div class="pk-hp-track"><div class="pk-hp-fill ${hpBarColorClass(lHp, lMax)}" style="width:${lPct}%"></div></div><span>${lHp}/${lMax}</span></div>
@@ -1102,7 +1144,7 @@
             <div class="pk-tele-r1"><small>Lv.${wild.level}</small><b>${esc(getWildName())}</b></div>
             <div class="pk-tele-hp"><span>${wHp}/${wMax}</span><div class="pk-hp-track"><div class="pk-hp-fill ${hpBarColorClass(wHp, wMax)}" style="width:${wPct}%"></div></div></div>
           </div>
-          <img src="${spriteUrl(wSp, wild.shiny, true)}" alt="" />
+          <img data-tele-side="wild" src="${spriteUrl(wSp, wild.shiny, true)}" alt="" />
         </div>
       </div>`;
     }
@@ -1115,7 +1157,7 @@
         const chipsGrid = chips.length
           ? `<div class="pk-spoils-chips">${chips.map((c) => `<span class="pk-spoil-tile">${esc(c)}</span>`).join('')}</div>`
           : '';
-        const partyMini = `<div class="pk-spoils-party">${party.map((p) => {
+        const partyMini = `<div class="pk-spoils-party">${party.map((p, pidx) => {
           const pSp = p.species || findSpecies(catalog, p.speciesId);
           const pName = p.nickname || (pSp ? (isZh ? pSp.zh : pSp.en) : '');
           const pHp = Math.max(0, p.hp ?? p.maxHp ?? 1);
@@ -1123,7 +1165,7 @@
           const pct = Math.round((pHp / pMax) * 100);
           const ePct = p.level >= 100 ? 100 : Math.min(100, Math.round(((p.exp || 0) / Math.max(1, p.expNext || 100)) * 100));
           return `<div class="pk-spoil-mon ${pHp <= 0 ? 'is-fnt' : ''}">
-            <div class="pk-spoil-mtop"><img src="${spriteUrl(pSp, p.shiny, true)}" alt="" /><small>Lv.${p.level}</small></div>
+            <div class="pk-spoil-mtop"><img data-spoil-idx="${pidx}" src="${spriteUrl(pSp, p.shiny, true)}" alt="" /><small>Lv.${p.level}</small></div>
             <b class="pk-spoil-mname">${esc(pName)}</b>
             <div class="pk-spoil-mbar"><i class="${hpBarColorClass(pHp, pMax)}" style="width:${pct}%"></i></div>
             <div class="pk-spoil-ebar"><i style="width:${ePct}%"></i></div>
@@ -1139,6 +1181,11 @@
             ${partyMini}
           </div>
         </div>`;
+        bottomEl.querySelectorAll('img[data-spoil-idx]').forEach((imgEl) => {
+          const p = party[Number(imgEl.dataset.spoilIdx)];
+          const pSp = p && (p.species || findSpecies(catalog, p.speciesId));
+          if (pSp) attachSpriteFallback(imgEl, frontSpriteChain(pSp, p.shiny));
+        });
         return;
       }
 
@@ -1155,6 +1202,10 @@
         </div>
         ${renderTelemetryBarHtml()}
       </div>`;
+      const tlImg = bottomEl.querySelector('img[data-tele-side="lead"]');
+      const twImg = bottomEl.querySelector('img[data-tele-side="wild"]');
+      if (tlImg) attachSpriteFallback(tlImg, frontSpriteChain(getLeadSp(), lead.shiny));
+      if (twImg) attachSpriteFallback(twImg, frontSpriteChain(getWildSp(), wild.shiny));
     }
 
     function renderBottom() {
@@ -3104,7 +3155,7 @@
     return close;
   }
 
-  const api = { Sfx, frontSpriteChain, backSpriteChain, attachSpriteFallback, preloadBattleBgs, playBattleWipe, playTallGrassEncounter, openTurnBattle, playBattle, playCatch, playBerry, playEvolve, playHatch };
+  const api = { Sfx, frontSpriteChain, backSpriteChain, artSpriteChain, spriteUrl, artUrl, attachSpriteFallback, preloadBattleBgs, playBattleWipe, playTallGrassEncounter, openTurnBattle, playBattle, playCatch, playBerry, playEvolve, playHatch };
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;
   }

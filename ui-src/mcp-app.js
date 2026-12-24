@@ -26,9 +26,10 @@ const TYPES = {
   steel: { zh: '钢', en: 'Steel', color: '#60A1B8' }, fairy: { zh: '妖精', en: 'Fairy', color: '#EF70EF' },
 };
 
+if (typeof window !== 'undefined') window.__MCP_SANDBOX__ = true;
 const appEl = document.getElementById('ranch-app');
 const app = new App({ name: 'poke-ranch', version: '1.0.0' }, {});
-const ASSET_BASE = 'https://raw.githubusercontent.com/zbliu98/poke-ranch/main/assets';
+const ASSET_BASE = 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets';
 if (animStage?.preloadBattleBgs) animStage.preloadBattleBgs(ASSET_BASE);
 
 let state = null;
@@ -194,8 +195,8 @@ function renderPasture() {
   const zone = catalog.zones.find((z) => z.id === state.zoneId) || catalog.zones[0];
   const mons = state.party.map((p) => {
     const sp = p.species;
-    const primarySrc = p.shiny ? (sp.showdownGifShiny || sp.gifShiny) : (sp.showdownGif || sp.gif);
-    const fallbackSrc = p.shiny ? (sp.artShiny || sp.gifShiny) : (sp.art || sp.gif);
+    const primarySrc = p.shiny ? (sp.cdnGifShiny || sp.showdownGifShiny || sp.gifShiny) : (sp.cdnGif || sp.showdownGif || sp.gif);
+    const fallbackSrc = p.shiny ? (sp.cdnArtShiny || sp.artShiny || sp.pixelPngShiny) : (sp.cdnArt || sp.art || sp.pixelPng);
     return `<div class="pas-mon ${p.shiny ? 'shiny-glow' : ''}" data-pas-uid="${p.uid}" title="${esc(spName(sp))} Lv.${p.level}">
       <span class="pas-emote"></span>
       <span class="pas-shadow"></span>
@@ -208,7 +209,7 @@ function renderPasture() {
     <span class="mini-lv">${e.ready ? L('hatchReadyTag') : `${e.steps}/${e.needSteps}`}</span>
   </div>`).join('');
 
-  return `<div class="pasture pasture-roam-stage" id="pasture-stage" style="background-image:url('https://raw.githubusercontent.com/zbliu98/poke-ranch/main/assets/bg-pasture.jpg')">
+  return `<div class="pasture pasture-roam-stage" id="pasture-stage" style="background-image:url('${ASSET_BASE}/bg-pasture.jpg')">
     <div class="pasture-head" style="position:relative;z-index:20">
       <span class="zone-tag">🏡 ${isZh() ? '同行牧场' : 'Pasture'} · ${zone.icon}${esc(zoneName(zone))} ×${zone.expMult || 1}</span>
       <button class="refresh-pill" data-act="refresh">${L('refresh')}</button>
@@ -463,7 +464,8 @@ function renderDsSummaryPanel(p, inParty, isLead) {
       </div>
     </button>`;
   }).join('');
-  const activeMvDesc = activeMv ? (isZh() ? (activeMv.desc || '运用招式攻击对手。') : (activeMv.descEn || activeMv.desc || 'Attacks the target.')) : '';
+  const fullActiveMv = activeMv ? (catalog.moves?.[activeMv.id] || activeMv) : null;
+  const activeMvDesc = fullActiveMv ? (isZh() ? (fullActiveMv.desc || '运用招式攻击对手。') : (fullActiveMv.descEn || fullActiveMv.desc || 'Attacks the target.')) : '';
   const activeMvAcc = activeMv ? (activeMv.acc === true ? (isZh() ? '必中' : '—') : `${activeMv.acc ?? 100}%`) : '';
   const moveDescDrawer = activeMv
     ? `<div class="ds-move-desc-box">
@@ -1033,11 +1035,11 @@ function renderModal() {
       <p style="margin:0 0 10px;font-size:12px;opacity:.85;line-height:1.5">${L('sponsorDesc')}</p>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">
         <div style="background:#f3faf5;border:1.5px solid #bfe6cb;border-radius:10px;padding:6px">
-          <img src="https://raw.githubusercontent.com/zbliu98/poke-ranch/main/assets/sponsor-wechat.jpg" alt="WeChat Pay" style="width:100%;height:auto;border-radius:7px;margin:0 0 3px" />
+          <img src="${ASSET_BASE}/sponsor-wechat.jpg" alt="WeChat Pay" style="width:100%;height:auto;border-radius:7px;margin:0 0 3px" />
           <div style="font-size:11px;font-weight:800;color:#07c160">${isZh() ? '微信支付' : 'WeChat Pay'}</div>
         </div>
         <div style="background:#f2f7ff;border:1.5px solid #bdd7ff;border-radius:10px;padding:6px">
-          <img src="https://raw.githubusercontent.com/zbliu98/poke-ranch/main/assets/sponsor-alipay.jpg" alt="Alipay" style="width:100%;height:auto;border-radius:7px;margin:0 0 3px" />
+          <img src="${ASSET_BASE}/sponsor-alipay.jpg" alt="Alipay" style="width:100%;height:auto;border-radius:7px;margin:0 0 3px" />
           <div style="font-size:11px;font-weight:800;color:#1677ff">${isZh() ? '支付宝' : 'Alipay'}</div>
         </div>
       </div>
@@ -1148,7 +1150,7 @@ function launchEncounterBattle(wild, fromWalk = false) {
     catalog,
     isZh: isZh(),
     defaultMode: 'ko',
-    assetBase: 'https://raw.githubusercontent.com/zbliu98/poke-ranch/main/assets',
+    assetBase: ASSET_BASE,
     getState: () => state,
     onTurn: (moveId, mode) => callAction({ type: 'battle_wild', wildId: wild.id, mode, moveId }, { inBattle: true }),
     onCatch: (wId, ballId) => callAction({ type: 'throw_ball', wildId: wId, ballId, inBattle: true }, { inBattle: true }),
@@ -1318,7 +1320,10 @@ async function boot() {
   if (ctx?.theme) applyDocumentTheme(ctx.theme);
   if (ctx?.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
   if (!state) await refreshState();
-  setInterval(refreshState, 3000);
+  setInterval(() => {
+    if (document.hidden || document.querySelector('.anim-backdrop')) return;
+    refreshState();
+  }, 3200);
 }
 
 boot().catch((err) => {

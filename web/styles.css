@@ -3480,6 +3480,8 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
+  content-visibility: auto;
+  contain-intrinsic-size: 64px 68px;
   justify-content: center;
   padding: 6px 4px 4px;
   border-radius: 9px;
@@ -4031,6 +4033,7 @@ body {
 }
 .ds-dex-cell {
   display: flex; flex-direction: column; align-items: center; gap: 3px;
+  content-visibility: auto; contain-intrinsic-size: 88px 98px;
   padding: 6px 5px 7px; border-radius: 10px; border: 1.8px solid #1e3144;
   background: rgba(15, 27, 40, 0.85); text-align: center;
   cursor: pointer; min-height: 0 !important;

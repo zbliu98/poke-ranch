@@ -1624,19 +1624,52 @@
 
     let cancelled = false;
     let myRafId = 0;
+    let sleepTimerId = 0;
+    let lastIdlePaintAt = 0;
     const cleanup = () => {
       cancelled = true;
       if (myRafId) {
         cancelAnimationFrame(myRafId);
         myRafId = 0;
       }
+      if (sleepTimerId) {
+        clearTimeout(sleepTimerId);
+        sleepTimerId = 0;
+      }
       canvas.removeEventListener('click', onCanvasClick);
       window.removeEventListener('keydown', onKeyDown);
     };
     ow.cleanupKey = cleanup;
 
+    function scheduleNextFrame() {
+      if (cancelled) return;
+      myRafId = requestAnimationFrame(drawFrame);
+    }
+
     function drawFrame(now) {
+      myRafId = 0;
       if (cancelled || !document.body.contains(canvas)) { cleanup(); return; }
+
+      // Auto-Hibernate (0% CPU/GPU) whenever tab is hidden or a full-screen battle/modal stage is active!
+      if (document.hidden || document.querySelector('.anim-backdrop, .modal-backdrop')) {
+        sleepTimerId = setTimeout(scheduleNextFrame, 220);
+        return;
+      }
+
+      const isActiveMotion = ow.moving
+        || ow.path.length > 0
+        || (ow.alertSpot && ow.alertTimer > 0)
+        || Boolean(ow.blockedPing)
+        || ow.sparks.length > 0
+        || ow.leaves.length > 0
+        || ow.floaters.length > 0;
+
+      // Adaptive Frame Rate: full 60 FPS during player movement/VFX; crisp 20 FPS when standing idle (saves ~67% CPU/GPU!)
+      if (!isActiveMotion && now - lastIdlePaintAt < 46) {
+        myRafId = requestAnimationFrame(drawFrame);
+        return;
+      }
+      lastIdlePaintAt = now;
 
       if (ow.moving) {
         ow.stepProg += 0.24;
@@ -2423,16 +2456,63 @@
     };
     stageEl.addEventListener('dblclick', onDblClick);
 
+    // Cache DOM elements once per mount (eliminates ~1,440 querySelector calls/sec!)
+    const domNodes = new Map();
+    stageEl.querySelectorAll('[data-pas-uid]').forEach((el) => {
+      const uid = el.dataset.pasUid;
+      if (uid) {
+        domNodes.set(uid, {
+          el,
+          img: el.querySelector('img'),
+          sh: el.querySelector('.pas-shadow'),
+          emo: el.querySelector('.pas-emote'),
+        });
+      }
+    });
+
+    let pasInView = true;
+    let io = null;
+    if (typeof IntersectionObserver !== 'undefined') {
+      io = new IntersectionObserver((entries) => {
+        if (entries && entries[0]) pasInView = entries[0].isIntersecting;
+      }, { threshold: 0.01 });
+      io.observe(stageEl);
+    }
+
+    let sleepTimerId = 0;
     const cleanup = () => {
-      if (pas.rafId) cancelAnimationFrame(pas.rafId);
+      if (pas.rafId) { cancelAnimationFrame(pas.rafId); pas.rafId = 0; }
+      if (sleepTimerId) { clearTimeout(sleepTimerId); sleepTimerId = 0; }
+      if (io) { io.disconnect(); io = null; }
       stageEl.removeEventListener('click', onStageClick);
       stageEl.removeEventListener('pointerover', onPointerOver);
       stageEl.removeEventListener('dblclick', onDblClick);
     };
+    if (pas.cleanupFn) pas.cleanupFn();
+    pas.cleanupFn = cleanup;
 
     let lastNow = performance.now();
+    function wakePasture() {
+      sleepTimerId = 0;
+      lastNow = performance.now();
+      pas.rafId = requestAnimationFrame(stepPasture);
+    }
+
     function stepPasture(now) {
+      pas.rafId = 0;
       if (!document.body.contains(stageEl)) { cleanup(); return; }
+
+      // Hibernate Pasture (0% CPU) when scrolled off-screen, tab hidden, or full-screen battle/modal open!
+      if (!pasInView || document.hidden || document.querySelector('.anim-backdrop, .modal-backdrop')) {
+        sleepTimerId = setTimeout(wakePasture, 260);
+        return;
+      }
+
+      // Smooth 30 FPS step (halves layout/style work while keeping strolling Pokémon silky!)
+      if (now - lastNow < 31) {
+        pas.rafId = requestAnimationFrame(stepPasture);
+        return;
+      }
       const dt = Math.min(0.05, Math.max(0.004, (now - lastNow) * 0.001));
       lastNow = now;
       const entries = Array.from(pas.agents.entries());
@@ -2539,34 +2619,37 @@
           ? SA.evaluateAnimator(ag.anim, dt, dir)
           : { tx: 0, ty: 0, sx: 1, sy: 1, rot: 0 };
 
-        const el = stageEl.querySelector(`[data-pas-uid="${uid}"]`);
-        if (el) {
+        const dom = domNodes.get(uid);
+        if (dom && dom.el) {
+          const { el, img, sh, emo } = dom;
           const { leftPct, topPct } = gridToStagePct(ag.x, ag.y);
-          el.style.left = `${leftPct.toFixed(2)}%`;
-          el.style.top = `${topPct.toFixed(2)}%`;
-          el.style.zIndex = String(10 + Math.round(ag.y * 10));
+          const lStr = `${leftPct.toFixed(2)}%`;
+          const tStr = `${topPct.toFixed(2)}%`;
+          const zStr = String(10 + Math.round(ag.y * 10));
+          if (el._pL !== lStr) { el.style.left = lStr; el._pL = lStr; }
+          if (el._pT !== tStr) { el.style.top = tStr; el._pT = tStr; }
+          if (el._pZ !== zStr) { el.style.zIndex = zStr; el._pZ = zStr; }
 
-          const img = el.querySelector('img');
           if (img) {
             const flipScaleX = (ag.flip ? -1 : 1) * pose.sx;
-            img.style.transform = `translate3d(${pose.tx.toFixed(1)}px, ${pose.ty.toFixed(1)}px, 0) rotate(${pose.rot.toFixed(1)}deg) scale(${flipScaleX.toFixed(3)}, ${pose.sy.toFixed(3)})`;
+            const tfStr = `translate3d(${pose.tx.toFixed(1)}px, ${pose.ty.toFixed(1)}px, 0) rotate(${pose.rot.toFixed(1)}deg) scale(${flipScaleX.toFixed(3)}, ${pose.sy.toFixed(3)})`;
+            if (img._pTf !== tfStr) { img.style.transform = tfStr; img._pTf = tfStr; }
           }
-          const sh = el.querySelector('.pas-shadow');
           if (sh) {
             const lift = Math.max(0, -pose.ty);
             const shScale = Math.max(0.45, 1 - lift * 0.022) * pose.sx;
-            const shAlpha = Math.max(0.22, 0.56 - lift * 0.014);
-            sh.style.transform = `translateX(-50%) scale(${shScale.toFixed(2)}, ${Math.max(0.55, shScale * 0.9).toFixed(2)})`;
-            sh.style.opacity = shAlpha.toFixed(2);
+            const shAlpha = Math.max(0.22, 0.56 - lift * 0.014).toFixed(2);
+            const shTf = `translateX(-50%) scale(${shScale.toFixed(2)}, ${Math.max(0.55, shScale * 0.9).toFixed(2)})`;
+            if (sh._pTf !== shTf) { sh.style.transform = shTf; sh._pTf = shTf; }
+            if (sh._pOp !== shAlpha) { sh.style.opacity = shAlpha; sh._pOp = shAlpha; }
           }
-          const emo = el.querySelector('.pas-emote');
           if (emo) {
             const activeKind = ag.emoteTimer > 0 ? ag.emote : '';
             if (emo.dataset.kind !== activeKind) {
               emo.dataset.kind = activeKind;
               emo.innerHTML = activeKind && SA?.renderEmoteHtml ? SA.renderEmoteHtml(activeKind) : '';
+              emo.style.opacity = activeKind ? '1' : '0';
             }
-            emo.style.opacity = activeKind ? '1' : '0';
           }
         }
       }

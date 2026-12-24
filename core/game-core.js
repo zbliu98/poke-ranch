@@ -3025,9 +3025,49 @@ function releasePokemon(state, targetUid) {
   return { ok: true };
 }
 
+// Pre-computed slim species map for fast, compact state payloads (omits bulky Pokédex essays & duplicate CDN strings; full lore remains in catalog.species!)
+const SLIM_SPECIES_BY_ID = new Map();
+for (const [id, sp] of SPECIES_BY_ID.entries()) {
+  SLIM_SPECIES_BY_ID.set(id, {
+    id: sp.id,
+    slug: sp.slug,
+    showdownId: sp.showdownId,
+    en: sp.en,
+    zh: sp.zh,
+    types: sp.types,
+    bst: sp.bst,
+    catchRate: sp.catchRate,
+    rarity: sp.rarity,
+    eggGroups: sp.eggGroups,
+    babyId: sp.babyId,
+    genderRate: sp.genderRate,
+    evo: sp.evo,
+    ability: sp.ability,
+    baseStats: sp.baseStats,
+    art: sp.art,
+    artShiny: sp.artShiny,
+    gif: sp.gif,
+    gifShiny: sp.gifShiny,
+    backGif: sp.backGif,
+    backGifShiny: sp.backGifShiny,
+    showdownGif: sp.showdownGif,
+    showdownGifShiny: sp.showdownGifShiny,
+    showdownBackGif: sp.showdownBackGif,
+    showdownBackGifShiny: sp.showdownBackGifShiny,
+    cdnGif: sp.cdnGif,
+    cdnGifShiny: sp.cdnGifShiny,
+    cdnBackGif: sp.cdnBackGif,
+    cdnBackGifShiny: sp.cdnBackGifShiny,
+    cdnArt: sp.cdnArt,
+    cdnArtShiny: sp.cdnArtShiny,
+    pixelPng: sp.pixelPng,
+    pixelPngShiny: sp.pixelPngShiny,
+  });
+}
+
 function enrichStateForClient(state) {
-  const enrichPoke = (p) => {
-    const sp = SPECIES_BY_ID.get(p.speciesId);
+  const enrichPoke = (p, isBox = false) => {
+    const sp = SLIM_SPECIES_BY_ID.get(p.speciesId) || SPECIES_BY_ID.get(p.speciesId);
     const nat = NATURES.find((n) => n.id === p.nature) || NATURES[0];
     const moveIds = ensurePokemonMoves(p);
     ensurePokemonHp(p);
@@ -3047,6 +3087,13 @@ function enrichStateForClient(state) {
       moveDetails: moveIds.map((id) => {
         const mv = getMove(id);
         const maxPp = mv.pp || 15;
+        if (isBox) {
+          return {
+            id: mv.id, zh: mv.zh, en: mv.en, type: mv.type, cat: mv.cat,
+            power: mv.power, acc: mv.acc, contact: mv.contact, priority: mv.priority,
+            color: mv.color, curPp: movePp[id] ?? maxPp, maxPp,
+          };
+        }
         return {
           ...mv,
           curPp: movePp[id] ?? maxPp,
@@ -3074,7 +3121,7 @@ function enrichStateForClient(state) {
       const found = findOwned(state, req.uid);
       if (!found) return null;
       const poke = found.poke;
-      const sp = SPECIES_BY_ID.get(poke.speciesId);
+      const sp = SLIM_SPECIES_BY_ID.get(poke.speciesId) || SPECIES_BY_ID.get(poke.speciesId);
       const mv = getMove(req.moveId);
       const curMoves = ensurePokemonMoves(poke).map((mid) => getMove(mid));
       return {
@@ -3094,10 +3141,10 @@ function enrichStateForClient(state) {
     pendingLearns,
     mapPickups: Array.isArray(state.mapPickups) ? state.mapPickups : [],
     dungeon: ensureDungeonState(state),
-    party: state.party.map(enrichPoke),
-    box: state.box.map(enrichPoke),
+    party: state.party.map((p) => enrichPoke(p, false)),
+    box: state.box.map((p) => enrichPoke(p, true)),
     wildQueue: state.wildQueue.map((w) => {
-      const sp = SPECIES_BY_ID.get(w.speciesId);
+      const sp = SLIM_SPECIES_BY_ID.get(w.speciesId) || SPECIES_BY_ID.get(w.speciesId);
       const nat = NATURES.find((n) => n.id === w.nature) || NATURES[0];
       const lead = state.party[0] || null;
       const zone = ZONES.find((z) => z.id === (w.zoneId || state.zoneId)) || ZONES[0];

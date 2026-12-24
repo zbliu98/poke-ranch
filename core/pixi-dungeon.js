@@ -57,10 +57,12 @@
           height: Math.max(64, Math.round(height || 490)),
           backgroundAlpha: 0,
           antialias: false,
+          autoStart: false,
           resolution: Math.min(2, window.devicePixelRatio || 1),
           autoDensity: true,
-          powerPreference: 'default',
+          powerPreference: 'low-power',
         });
+        if (app.ticker) app.ticker.stop();
         app.canvas.className = 'ow-pixi-overlay';
         app.canvas.setAttribute('aria-hidden', 'true');
 
@@ -292,6 +294,7 @@
       m.sp.alpha = (isLit ? 0.65 : 0.22) * twinkle;
     }
 
+    inst.app.renderer.render({ container: inst.app.stage });
     return true;
   }
 

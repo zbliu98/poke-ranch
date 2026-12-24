@@ -1,7 +1,8 @@
 // Pokémon Ranch Species Database (255 Authentic Pokémon across Gens 1–9,
 // real Egg Groups, @pkmn/sim verified base stats, heights/weights, bilingual Pokédex lore, official + shiny sprites, and 4 wild zones)
 (function (global) {
-  const SPRITE_ROOT = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon';
+  const SPRITE_ROOT = 'https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/pokemon';
+  const GH_SPRITE_ROOT = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon';
 
   function artUrl(id, shiny) {
     return shiny
@@ -374,6 +375,12 @@
       cdnBackGifShiny: `https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/pokemon/other/showdown/back/shiny/${s.id}.gif`,
       cdnArt: `https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/pokemon/other/official-artwork/${s.id}.png`,
       cdnArtShiny: `https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/pokemon/other/official-artwork/shiny/${s.id}.png`,
+      ghGif: `${GH_SPRITE_ROOT}/other/showdown/${s.id}.gif`,
+      ghGifShiny: `${GH_SPRITE_ROOT}/other/showdown/shiny/${s.id}.gif`,
+      ghBackGif: `${GH_SPRITE_ROOT}/other/showdown/back/${s.id}.gif`,
+      ghBackGifShiny: `${GH_SPRITE_ROOT}/other/showdown/back/shiny/${s.id}.gif`,
+      ghArt: `${GH_SPRITE_ROOT}/other/official-artwork/${s.id}.png`,
+      ghArtShiny: `${GH_SPRITE_ROOT}/other/official-artwork/shiny/${s.id}.png`,
       pixelPng: `${SPRITE_ROOT}/${s.id}.png`,
       pixelPngShiny: `${SPRITE_ROOT}/shiny/${s.id}.png`,
     };
