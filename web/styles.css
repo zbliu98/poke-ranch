@@ -72,14 +72,14 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
-  margin: 0 0 12px;
-  padding: 12px clamp(14px, 2.8vw, 20px);
+  margin: 0 0 8px;
+  padding: 9px clamp(12px, 2.4vw, 18px);
   background:
     repeating-linear-gradient(-45deg, rgba(255,255,255,0.045) 0 8px, transparent 8px 16px),
     linear-gradient(180deg, #e52d27 0%, #c61d1d 60%, #991b1b 100%);
-  border-bottom: 4px solid #0a0f16;
+  border-bottom: 3.5px solid #0a0f16;
   color: #fffdf7;
   box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.34), 0 4px 12px rgba(0,0,0,0.35);
 }
@@ -87,8 +87,8 @@ body {
 .brand {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 19px;
+  gap: 7px;
+  font-size: 16.5px;
   font-weight: 900;
   letter-spacing: 0.3px;
   text-shadow: 0 2px 0 rgba(0, 0, 0, 0.28);
@@ -153,15 +153,15 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
   background: linear-gradient(180deg, #101924 0%, #0b121b 100%);
   border: 2px solid #060a0f;
   box-shadow: inset 0 1px 0 rgba(255,255,255,0.08), 0 2px 0 rgba(255,255,255,0.06);
-  border-radius: 12px;
-  padding: 7px 12px;
-  margin-bottom: 11px;
-  font-size: 12.5px;
+  border-radius: 11px;
+  padding: 6px 10px;
+  margin-bottom: 8px;
+  font-size: 12px;
   font-weight: 750;
   color: #e2e8f0;
 }
@@ -169,25 +169,34 @@ body {
 .hud-group {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.hud-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
   flex-wrap: wrap;
 }
 
 .hud-pill {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
+  white-space: nowrap;
 }
 .hud-pill b { color: #fde047; }
+.hud-pill small { font-size: 10.5px; color: #94a3b8; font-weight: 600; }
 
 .test-btn {
-  min-height: 28px;
-  padding: 2px 10px;
+  min-height: 26px !important;
+  padding: 2px 9px;
   border-radius: 8px;
   border: 2px solid #0a0f16;
   background: linear-gradient(180deg, #fde047 0%, #eab308 100%);
   color: #16232c;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 850;
   box-shadow: inset 0 1px 0 rgba(255,255,255,0.45), 0 2px 0 #0a0f16;
 }
@@ -197,20 +206,20 @@ body {
   box-shadow: 0 1px 0 #0a0f16;
 }
 
-/* Top Nintendo DS Game LCD Screen: 16-Bit Pixel-Art Living Pasture */
+/* Companion Living Pasture Stage (Below Primary Gameplay Panel) */
 .pasture {
   position: relative;
   border-radius: 14px;
-  border: 4px solid #090e14;
-  box-shadow: 0 0 0 2px #3b4d63, 0 10px 24px rgba(0, 0, 0, 0.45);
+  border: 3.5px solid #090e14;
+  box-shadow: 0 0 0 1.5px #3b4d63, 0 8px 20px rgba(0, 0, 0, 0.4);
   overflow: hidden;
   background-color: #6bb95d;
   background-size: cover;
   background-position: center 44%;
   image-rendering: pixelated;
-  min-height: 224px;
-  padding: 10px 12px 12px;
-  margin-bottom: 11px;
+  min-height: 204px;
+  padding: 8px 10px 10px;
+  margin-bottom: 10px;
 }
 
 .pasture-head {
@@ -218,27 +227,33 @@ body {
   justify-content: space-between;
   align-items: center;
   gap: 6px;
-  margin-bottom: 8px;
+  flex-wrap: nowrap;
+  margin-bottom: 6px;
 }
 
 .zone-tag {
-  background: rgba(24, 47, 57, 0.85);
+  background: rgba(15, 29, 38, 0.8);
   color: #fffdf4;
-  font-size: 11.5px;
+  font-size: 10.5px;
   font-weight: 750;
-  padding: 2px 10px;
+  padding: 2px 8px;
   border-radius: 999px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .arena-link {
-  font-size: 11.5px;
+  font-size: 10.5px;
   font-weight: 750;
   color: var(--ink);
-  background: rgba(255, 253, 244, 0.9);
+  background: rgba(255, 253, 244, 0.88);
   border: 1.5px solid var(--ink);
   border-radius: 999px;
-  padding: 2px 9px;
+  padding: 2px 8px;
   text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .pasture-floor {
@@ -320,14 +335,14 @@ body {
 .ticker {
   position: relative;
   background: linear-gradient(180deg, #fffef8 0%, #f1f5f9 100%);
-  border: 3px solid #1e3a5f;
+  border: 2.5px solid #1e3a5f;
   outline: 2px solid #090e14;
-  box-shadow: inset 0 0 0 2px #93c5fd, 0 4px 12px rgba(0, 0, 0, 0.32);
-  border-radius: 11px;
-  padding: 8px 28px 8px 13px;
-  margin-bottom: 11px;
-  font-size: 12.5px;
-  font-weight: 800;
+  box-shadow: inset 0 0 0 1.5px #93c5fd, 0 3px 10px rgba(0, 0, 0, 0.28);
+  border-radius: 10px;
+  padding: 6px 26px 6px 11px;
+  margin-bottom: 9px;
+  font-size: 12px;
+  font-weight: 750;
   color: #16232c;
   display: flex;
   align-items: center;
@@ -387,23 +402,25 @@ body {
   object-fit: contain;
 }
 
-/* Nintendo DS Bottom Touch-Screen Game Menu Tabs */
+/* Nintendo DS Primary Game Menu Tabs (Top-Level Navigation Above Core Gameplay) */
 .tabs {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 6px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
   background: #0e1621;
   border: 2px solid #060a0f;
   box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.45);
-  padding: 5px;
-  border-radius: 14px;
-  margin-bottom: 12px;
+  padding: 4px;
+  border-radius: 13px;
+  margin-bottom: 9px;
 }
 
 .tabs button {
-  min-height: 38px;
-  border-radius: 10px;
-  font-size: 12.5px;
+  min-width: 0;
+  min-height: 34px !important;
+  padding: 0 3px;
+  border-radius: 9px;
+  font-size: 12px;
   font-weight: 850;
   color: #94a3b8;
   background: linear-gradient(180deg, #1f2b3a 0%, #16202d 100%);
@@ -411,6 +428,16 @@ body {
   box-shadow: inset 0 1px 0 rgba(255,255,255,0.08), 0 2px 0 #090e14;
   position: relative;
   transition: transform 0.1s, filter 0.1s;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 520px) {
+  .tabs { gap: 3px; padding: 3px; }
+  .tabs button { font-size: 11px; padding: 0 2px; }
+  .badge-count { padding: 0 3.5px; font-size: 9px; margin-left: 1.5px; line-height: 14px; }
+  .dg-zone-select { max-width: 150px; font-size: 11px; padding: 2px 5px; }
+  .shell > :not(.top-bar) { margin-left: 8px; margin-right: 8px; }
 }
 .tabs button:hover { color: #f8fafc; filter: brightness(1.12); }
 
@@ -440,21 +467,51 @@ body {
   background: linear-gradient(180deg, #f7f8f0 0%, #eef1e6 100%);
   border: 3px solid #0a0f16;
   box-shadow: 0 0 0 1.5px #38495e, 0 8px 20px rgba(0, 0, 0, 0.32);
-  border-radius: 16px;
-  padding: 12px;
-  margin-bottom: 12px;
+  border-radius: 15px;
+  padding: 10px;
+  margin-bottom: 10px;
 }
 
 .sec-title {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 850;
-  margin-bottom: 8px;
+  margin-bottom: 7px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
   flex-wrap: wrap;
 }
+
+.ranch-fold-card {
+  background: linear-gradient(180deg, #f7f8f0 0%, #eef1e6 100%);
+  border: 2.5px solid #0a0f16;
+  box-shadow: 0 0 0 1px #38495e, 0 5px 14px rgba(0, 0, 0, 0.24);
+  border-radius: 13px;
+  padding: 8px 10px;
+  margin-bottom: 9px;
+}
+.ranch-fold-card > summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 850;
+  color: #16232c;
+  user-select: none;
+}
+.ranch-fold-card > summary::-webkit-details-marker { display: none; }
+.ranch-fold-card > summary::after {
+  content: '▸';
+  font-size: 11px;
+  color: #475569;
+  transition: transform 0.15s;
+}
+.ranch-fold-card[open] > summary::after { transform: rotate(90deg); }
+.ranch-fold-body { margin-top: 8px; }
 
 .zone-grid {
   display: grid;
@@ -2239,8 +2296,8 @@ body {
   font-size: 11.5px; font-weight: 800;
 }
 .ow-controls-bar {
-  display: flex; align-items: center; gap: 12px; margin-top: 10px;
-  padding: 9px 12px; border-radius: 12px;
+  display: flex; align-items: center; gap: 10px; margin-top: 8px;
+  padding: 7px 10px; border-radius: 11px;
   background: linear-gradient(180deg, #212e3d 0%, #17212d 100%);
   border: 2px solid #090e14;
   color: #e2e8f0;
@@ -2248,13 +2305,13 @@ body {
 }
 .ow-dpad {
   display: grid;
-  grid-template-columns: repeat(3, 28px);
-  grid-template-rows: repeat(3, 28px);
-  gap: 3px;
+  grid-template-columns: repeat(3, 27px);
+  grid-template-rows: repeat(3, 27px);
+  gap: 2.5px;
   flex-shrink: 0;
 }
 .dpad-btn {
-  width: 28px; height: 28px; min-height: 0 !important;
+  width: 27px; height: 27px; min-height: 0 !important;
   padding: 0; border-radius: 6px; border: 1.5px solid #060a0f;
   background: linear-gradient(180deg, #475569 0%, #1e293b 100%);
   color: #f8fafc; font-size: 10px; font-weight: 700; line-height: 1;
@@ -2266,10 +2323,10 @@ body {
 .dpad-btn.left  { grid-column: 1; grid-row: 2; }
 .dpad-btn.down  { grid-column: 2; grid-row: 3; }
 .dpad-btn.right { grid-column: 3; grid-row: 2; }
-.ow-controls-right { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-.ow-hint-line { font-size: 11.5px; color: #cbd5e1; line-height: 1.4; }
+.ow-controls-right { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.ow-hint-line { font-size: 11px; color: #cbd5e1; line-height: 1.3; }
 .ow-hint-line b { color: #fde047; }
-.ow-spot-pills { display: flex; gap: 6px; flex-wrap: wrap; }
+.ow-spot-pills { display: flex; gap: 5px; flex-wrap: wrap; }
 .ow-spot-chip {
   display: inline-flex; align-items: center; border-radius: 99px;
   border: 1.5px solid #4ade80; background: #14532d; overflow: hidden;
@@ -2279,7 +2336,8 @@ body {
 .ow-spot-chip.legendary { border-color: #c4b5fd; background: #4c1d95; }
 .ow-spot-go {
   border: 0; background: transparent; padding: 3px 9px;
-  font-size: 11px; font-weight: 850; color: #ecfdf5; cursor: pointer;
+  min-height: 25px !important; line-height: 1.2;
+  font-size: 11px; font-weight: 800; color: #ecfdf5; cursor: pointer;
 }
 .ow-spot-chip.shiny .ow-spot-go { color: #fef08a; }
 .ow-spot-chip.legendary .ow-spot-go { color: #ede9fe; }
@@ -2298,40 +2356,52 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 5px;
   flex-wrap: wrap;
-  margin-bottom: 8px;
-  padding: 5px 9px;
+  margin-bottom: 7px;
+  padding: 5px 8px;
   border-radius: 10px;
   background: #121c27;
   border: 1.5px solid #27394d;
 }
+.dg-toolbar-left, .dg-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
 .dg-floor-pill {
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 900;
   color: #fef08a;
   background: rgba(250, 204, 21, 0.14);
   border: 1px solid rgba(250, 204, 21, 0.45);
   border-radius: 99px;
-  padding: 2px 8px;
+  padding: 2px 7px;
+  white-space: nowrap;
 }
 .dg-meta-tag {
   font-size: 11px;
   font-weight: 800;
   color: #cbd5e1;
+  white-space: nowrap;
 }
 .dg-credit-pill {
+  min-height: 24px !important;
   font-size: 11px;
-  font-weight: 850;
+  font-weight: 800;
   border-radius: 99px;
   padding: 2px 9px;
   border: 1px solid #33495f;
+  white-space: nowrap;
 }
 .dg-credit-pill.ready {
-  background: rgba(34, 197, 94, 0.16);
-  border-color: rgba(74, 222, 128, 0.55);
+  background: rgba(34, 197, 94, 0.18);
+  border-color: rgba(74, 222, 128, 0.6);
   color: #86efac;
+  cursor: pointer;
 }
+.dg-credit-pill.ready:hover { background: rgba(34, 197, 94, 0.3); }
 .dg-credit-pill.empty {
   background: rgba(71, 85, 105, 0.28);
   border-color: rgba(148, 163, 184, 0.35);
@@ -2341,13 +2411,14 @@ body {
 .ow-spot-x {
   border: 0; border-left: 1px solid rgba(255, 255, 255, 0.2);
   background: transparent; padding: 3px 6px;
+  min-height: 25px !important;
   font-size: 10px; font-weight: 900; color: #94a3b8; cursor: pointer;
 }
 .ow-spot-x:hover { background: #dc2626; color: #fff; }
 
 /* ===== Autonomous A* Living Pasture (Zero Flip-Squash & Clean Labels!) ===== */
 .pasture-roam-stage {
-  min-height: 224px;
+  min-height: 204px;
   cursor: pointer;
   user-select: none;
 }

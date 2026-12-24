@@ -182,10 +182,12 @@ function renderPasture() {
   const zone = catalog.zones.find((z) => z.id === state.zoneId) || catalog.zones[0];
   const mons = state.party.map((p) => {
     const sp = p.species;
+    const primarySrc = p.shiny ? (sp.showdownGifShiny || sp.gifShiny) : (sp.showdownGif || sp.gif);
+    const fallbackSrc = p.shiny ? (sp.artShiny || sp.gifShiny) : (sp.art || sp.gif);
     return `<div class="pas-mon ${p.shiny ? 'shiny-glow' : ''}" data-pas-uid="${p.uid}" title="${esc(spName(sp))} Lv.${p.level}">
       <span class="pas-emote"></span>
       <span class="pas-shadow"></span>
-      <img src="${p.shiny ? sp.gifShiny : sp.gif}" onerror="this.onerror=null;this.src='${p.shiny ? sp.artShiny : sp.art}'" alt="${esc(spName(sp))}" />
+      <img src="${primarySrc}" onerror="this.onerror=null;this.src='${fallbackSrc}'" alt="${esc(spName(sp))}" />
       <span class="mini-lv">${p.shiny ? '<span style="color:#fde047">★</span> ' : ''}${esc(spName(sp))} Lv.${p.level}</span>
     </div>`;
   }).join('');
@@ -196,7 +198,7 @@ function renderPasture() {
 
   return `<div class="pasture pasture-roam-stage" id="pasture-stage" style="background-image:url('https://raw.githubusercontent.com/zbliu98/poke-ranch/main/assets/bg-pasture.jpg')">
     <div class="pasture-head" style="position:relative;z-index:20">
-      <span class="zone-tag">${zone.icon} ${esc(zoneName(zone))} (Lv.${zone.minLv}–${zone.maxLv} · EXP ×${zone.expMult || 1})</span>
+      <span class="zone-tag">🏡 ${isZh() ? '同行牧场' : 'Pasture'} · ${zone.icon}${esc(zoneName(zone))} ×${zone.expMult || 1}</span>
       <button class="refresh-pill" data-act="refresh">${L('refresh')}</button>
     </div>
     <canvas class="pas-fx-canvas" id="pas-fx-canvas"></canvas>
@@ -275,14 +277,16 @@ function renderWildTab() {
   const allPills = `${pickupPills}${spotPills}${stairsPill}`;
   const zoneSelectOpts = catalog.zones.map((z) => `<option value="${z.id}" ${z.id === state.zoneId ? 'selected' : ''}>${z.icon} ${esc(zoneName(z))} (Lv.${z.minLv}–${z.maxLv})</option>`).join('');
   const dungeonBar = `<div class="dg-toolbar">
-    <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">
+    <div class="dg-toolbar-left">
       <span class="dg-floor-pill">🏛️ B${dg.floor}F</span>
       <select class="dg-zone-select" data-zone-select="1" title="${isZh() ? '切换探索地图' : 'Switch Map'}">${zoneSelectOpts}</select>
-      <span class="dg-meta-tag">🌿${state.wildQueue.length} 🎁${mapPickups.length}</span>
     </div>
-    <span class="dg-credit-pill ${dg.floorCredits > 0 ? 'ready' : 'empty'}">${dg.floorCredits > 0
-      ? (isZh() ? `🔑 新层 ×${dg.floorCredits}` : `🔑 Floors ×${dg.floorCredits}`)
-      : (isZh() ? '🔒 提问解锁下层' : '🔒 1 Prompt → Next')}</span>
+    <div class="dg-toolbar-right">
+      <span class="dg-meta-tag">🌿${state.wildQueue.length} · 🎁${mapPickups.length}</span>
+      <button class="dg-credit-pill ${dg.floorCredits > 0 ? 'ready' : 'empty'}" data-walk-stairs="1">${dg.floorCredits > 0
+        ? (isZh() ? `🔑 新层 ×${dg.floorCredits}` : `🔑 Next ×${dg.floorCredits}`)
+        : (isZh() ? '🔒 提问+1解锁' : '🔒 +1 Prompt')}</button>
+    </div>
   </div>`;
 
   const leadFooter = lead
@@ -301,10 +305,10 @@ function renderWildTab() {
       </div>`
     : '';
 
-  let html = `<div class="section-card">
+  return `<div class="section-card">
     <div class="sec-title">
-      <span>🏛️ ${isZh() ? '宝可梦不可思议迷宫（每发 1 问句解锁新一层）' : 'Pokémon Mystery Dungeon (1 Prompt = 1 Floor)'}</span>
-      <span class="rarity-tag">${isZh() ? `最深 B${dg.maxFloor || dg.floor}F` : `Best B${dg.maxFloor || dg.floor}F`}</span>
+      <span>🏛️ ${isZh() ? '宝可梦不可思议迷宫' : 'Pokémon Mystery Dungeon'}</span>
+      <span class="rarity-tag">${isZh() ? `最深 B${dg.maxFloor || dg.floor}F · 每问+1层` : `Best B${dg.maxFloor || dg.floor}F · 1 Prompt/Floor`}</span>
     </div>
     ${dungeonBar}
     <div class="ow-map-wrap">
@@ -318,15 +322,24 @@ function renderWildTab() {
         <button class="dpad-btn right" data-dpad="1,0">▶</button>
       </div>
       <div class="ow-controls-right">
-        <div class="ow-hint-line">${isZh() ? '🎮 <b>WASD/方向键</b> 或 <b>点击房间/道具/楼梯</b> 探索！' : '🎮 <b>WASD/Arrows</b> or <b>click rooms, items & stairs</b>!'}</div>
+        <div class="ow-hint-line">${isZh() ? '🎮 <b>WASD/方向键</b> 或 <b>点击房间/道具/楼梯</b>' : '🎮 <b>WASD/Arrows</b> or <b>click map targets</b>'}</div>
         ${allPills ? `<div class="ow-spot-pills">${allPills}</div>` : ''}
       </div>
     </div>
     ${leadFooter}
   </div>`;
-  html += `<div class="section-card"><div class="sec-title"><span>${L('zoneTitle')}</span></div><div class="zone-grid">${catalog.zones.map((z) => `<button class="zone-btn" data-zone="${z.id}" aria-pressed="${z.id === state.zoneId}"><div><b>${z.icon} ${esc(zoneName(z))}</b> <span style="font-size:11px;opacity:.75">Lv.${z.minLv}–${z.maxLv}</span> <span class="rarity-tag" style="background:#fef3c7;color:#92400e">EXP ×${z.expMult || 1}</span></div><small>${esc(zoneDesc(z))}</small></button>`).join('')}</div></div>`;
-  html += `<div class="section-card"><div class="sec-title"><span>${L('logTitle')}</span></div><div class="log-list">${state.logs.slice(0, 8).map((l) => `<div class="log-item">${esc(logText(l))}</div>`).join('')}</div></div>`;
-  return html;
+}
+
+function renderSecondaryFooter() {
+  const zonesHtml = `<details class="ranch-fold-card">
+    <summary><span>${L('zoneTitle')}</span></summary>
+    <div class="ranch-fold-body"><div class="zone-grid">${catalog.zones.map((z) => `<button class="zone-btn" data-zone="${z.id}" aria-pressed="${z.id === state.zoneId}"><div><b>${z.icon} ${esc(zoneName(z))}</b> <span style="font-size:11px;opacity:.75">Lv.${z.minLv}–${z.maxLv}</span> <span class="rarity-tag" style="background:#fef3c7;color:#92400e">EXP ×${z.expMult || 1}</span></div><small>${esc(zoneDesc(z))}</small></button>`).join('')}</div></div>
+  </details>`;
+  const logHtml = `<details class="ranch-fold-card">
+    <summary><span>${L('logTitle')}</span><span class="rarity-tag">${state.logs.length}</span></summary>
+    <div class="ranch-fold-body"><div class="log-list">${state.logs.slice(0, 8).map((l) => `<div class="log-item">${esc(logText(l))}</div>`).join('')}</div></div>
+  </details>`;
+  return `${zonesHtml}${logHtml}`;
 }
 
 function renderDsPartySlot(p, isLead, isSelected) {
@@ -840,26 +853,27 @@ function render() {
     </header>
     <div class="hud-stats">
       <div class="hud-group">
-        <span>🪙 <b>${state.coins}</b></span>
-        <span>💬 <b>${state.stats.totalPrompts}</b> (Codex ${state.stats.codexPrompts}·Gemini ${state.stats.geminiPrompts})</span>
-        <span>📖 <b>${state.pokedexCount}/${state.totalSpecies}</b></span>
+        <span class="hud-pill">🪙 <b>${state.coins}</b></span>
+        <span class="hud-pill">💬 <b>${state.stats.totalPrompts}</b> <small>(C:${state.stats.codexPrompts}·G:${state.stats.geminiPrompts})</small></span>
+        <span class="hud-pill">📖 <b>${state.pokedexCount}/${state.totalSpecies}</b></span>
       </div>
-      <div style="display:flex;gap:5px;align-items:center">
+      <div class="hud-actions">
         ${renderHealBtn('test-btn')}
         <button class="test-btn" data-act="simulate-prompt">${L('simShort')}</button>
       </div>
     </div>
-    ${renderPasture()}
-    <div class="ticker ${flashTicker ? 'flash' : ''}"><span>${esc(lastToast || logText(state.logs?.[0]))}</span></div>
     ${renderStarterBanner()}
     <nav class="tabs">
       <button data-tab="wild" aria-pressed="${activeTab === 'wild'}">${L('tabWild')}${state.wildQueue.length ? `<span class="badge-count">${state.wildQueue.length}</span>` : ''}</button>
       <button data-tab="party" aria-pressed="${activeTab === 'party'}">${L('tabParty')}${readyEvoCount ? `<span class="badge-count">${readyEvoCount}</span>` : ''}</button>
-      <button data-tab="daycare" aria-pressed="${activeTab === 'daycare'}">${L('tabDaycare')}${readyEggCount ? `<span class="badge-count">${readyEggCount}</span>` : ''}</button>
       <button data-tab="shop" aria-pressed="${activeTab === 'shop'}">${L('tabShop')}</button>
+      <button data-tab="daycare" aria-pressed="${activeTab === 'daycare'}">${L('tabDaycare')}${readyEggCount ? `<span class="badge-count">${readyEggCount}</span>` : ''}</button>
       <button data-tab="dex" aria-pressed="${activeTab === 'dex'}">${L('tabDex')}</button>
     </nav>
     ${body}
+    <div class="ticker ${flashTicker ? 'flash' : ''}"><span>${esc(lastToast || logText(state.logs?.[0]))}</span></div>
+    ${renderPasture()}
+    ${activeTab === 'wild' ? renderSecondaryFooter() : ''}
   </div>${renderModal()}`;
 
   const pasEl = appEl.querySelector('#pasture-stage');

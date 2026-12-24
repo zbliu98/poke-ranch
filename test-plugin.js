@@ -512,6 +512,7 @@ function rpc(method, params = {}) {
 
     // Turn 3 (Switch Pokémon!): Switching to Wartortle MUST NOT repair wild Mimikyu's Disguise!
     const wartortle = core.createPokemonInstance(8, { level: 30, nature: 'modest', minIv: 25 });
+    wartortle.moves = ['surf'];
     simBattleState.party.unshift(wartortle);
     simBattleState.wildQueue[0].activeBattle = null; // Also simulate after lead fainting!
     const mimiAfterSwitch = core.battleWild(simBattleState, 'w_mimikyu', 'weaken', 'surf');
