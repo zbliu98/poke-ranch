@@ -885,6 +885,132 @@ function rpc(method, params = {}) {
       assert.strictEqual(aiDry.moveId, 'struggle', 'Wild AI with 0 PP must return Struggle!');
     }
 
+    // 14. Authentic Gen 9 Turn-Order, Voluntary/Faint/U-turn Switch & Effective Speed Suite
+    {
+      // 14a. Voluntary Switch (Pre-Turn-1 & Mid-Battle): incoming mon enters FIRST, fires Intimidate, THEN wild attacks!
+      const swState = core.createInitialSave(1);
+      const pika = core.createPokemonInstance(25, { level: 25, nature: 'timid', minIv: 20 });
+      pika.moves = ['thunderbolt'];
+      const gyara = core.createPokemonInstance(130, { level: 30, nature: 'adamant', minIv: 25 }); // Intimidate
+      gyara.moves = ['waterfall'];
+      core.ensurePokemonHp(pika);
+      core.ensurePokemonHp(gyara);
+      const gyaraFullHp = gyara.hp;
+      swState.party = [pika, gyara];
+      swState.wildQueue = [{
+        id: 'w_sw_vol', speciesId: 143, level: 28, gender: 'M', nature: 'adamant',
+        ivs: { hp: 20, atk: 20, def: 20, spa: 20, spd: 20, spe: 20 },
+        moves: ['body_slam'], shiny: false, fedBerry: false, weakened: false, throws: 0, zoneId: 'victory_road',
+      }];
+      const volSw = core.switchBattlePokemon(swState, 'w_sw_vol', gyara.uid);
+      assert.strictEqual(volSw.ok, true);
+      assert.strictEqual(volSw.engine, '@pkmn/sim');
+      assert.strictEqual(volSw.switchType, 'voluntary');
+      assert.strictEqual(volSw.isForcedSwitch, false);
+      assert.strictEqual(swState.party[0].uid, gyara.uid, 'Gyarados must become party[0]');
+      assert.strictEqual(volSw.leadStartHp, gyaraFullHp, 'leadStartHp must be pre-counterattack HP (zero HP-spoiler!)');
+      assert.strictEqual(volSw.wildBoosts.atk, -1, 'Gyarados Intimidate must lower wild Atk to -1 BEFORE wild attacks!');
+      assert(volSw.abilityEvents.some((e) => e.abilityEn === 'Intimidate'), 'Switch-in Intimidate banner must emit');
+      assert(volSw.counterAnim.actions.some((a) => a.side === 'wild' && a.damage > 0), 'Wild Pokémon MUST immediately attack on voluntary switch!');
+      assert(gyara.hp < gyaraFullHp, 'Incoming Gyarados must take damage from wild attack on voluntary switch');
+
+      // 14b. Post-Faint Switch: replacement enters & fires ability, wild does NOT get a free extra attack!
+      const fntState = core.createInitialSave(1);
+      const lowPika = core.createPokemonInstance(25, { level: 10, nature: 'timid', minIv: 10 });
+      lowPika.moves = ['tackle'];
+      core.ensurePokemonHp(lowPika);
+      lowPika.hp = 1;
+      const ninetales = core.createPokemonInstance(38, { level: 30, nature: 'timid', minIv: 20 }); // Drought
+      ninetales.moves = ['flamethrower'];
+      core.ensurePokemonHp(ninetales);
+      const nineFullHp = ninetales.hp;
+      fntState.party = [lowPika, ninetales];
+      fntState.wildQueue = [{
+        id: 'w_sw_fnt', speciesId: 143, level: 35, gender: 'M', nature: 'adamant',
+        ivs: { hp: 20, atk: 20, def: 20, spa: 20, spd: 20, spe: 20 },
+        moves: ['body_slam'], shiny: false, fedBerry: false, weakened: false, throws: 0, zoneId: 'victory_road',
+      }];
+      const fntTurn = core.battleWild(fntState, 'w_sw_fnt', 'ko', 'tackle');
+      assert.strictEqual(fntTurn.outcome, 'fainted');
+      assert.strictEqual(fntTurn.needsSwitch, true);
+      assert.strictEqual(fntTurn.switchReason, 'fainted');
+      const fntSw = core.switchBattlePokemon(fntState, 'w_sw_fnt', ninetales.uid);
+      assert.strictEqual(fntSw.ok, true);
+      assert.strictEqual(fntSw.switchType, 'fainted');
+      assert.strictEqual(fntSw.isForcedSwitch, true);
+      assert.strictEqual(fntSw.weather, 'SunnyDay', 'Post-faint replacement Ninetales must trigger Drought immediately!');
+      assert.strictEqual(fntSw.counterAnim.actions.length, 0, 'Wild Pokémon MUST NOT attack during a post-faint replacement!');
+      assert.strictEqual(ninetales.hp, nineFullHp, 'Post-faint replacement must enter unscathed');
+
+      // 14c. Faster U-turn Pivot: Scizor hits with U-turn -> pauses mid-turn -> Gyarados switches in (Intimidate!) -> wild finishes turn!
+      const utState = core.createInitialSave(1);
+      const scizor = core.createPokemonInstance(212, { level: 38, nature: 'jolly', minIv: 31 });
+      scizor.moves = ['u_turn'];
+      const gyara2 = core.createPokemonInstance(130, { level: 38, nature: 'impish', minIv: 25 });
+      gyara2.moves = ['waterfall'];
+      core.ensurePokemonHp(scizor);
+      core.ensurePokemonHp(gyara2);
+      const gyara2Full = gyara2.hp;
+      utState.party = [scizor, gyara2];
+      utState.wildQueue = [{
+        id: 'w_uturn_fast', speciesId: 143, level: 35, gender: 'M', nature: 'brave',
+        ivs: { hp: 25, atk: 20, def: 25, spa: 20, spd: 25, spe: 0 },
+        moves: ['body_slam'], shiny: false, fedBerry: false, weakened: false, throws: 0, zoneId: 'victory_road',
+      }];
+      const utTurn = core.battleWild(utState, 'w_uturn_fast', 'weaken', 'u_turn');
+      assert.strictEqual(utTurn.ok, true);
+      assert.strictEqual(utTurn.needsSwitch, true, 'Faster U-turn with bench teammate must request pivot switch');
+      assert.strictEqual(utTurn.switchReason, 'pivot');
+      assert.strictEqual(utTurn.turnAnim.actions.length, 1, 'Wild has not attacked yet when faster U-turn pauses mid-turn');
+      // Attempting another attack before completing U-turn switch must reject cleanly!
+      const blockedMove = core.battleWild(utState, 'w_uturn_fast', 'weaken', 'u_turn');
+      assert.strictEqual(blockedMove.ok, false, 'Cannot attack before resolving U-turn pivot switch');
+      const utSw = core.switchBattlePokemon(utState, 'w_uturn_fast', gyara2.uid);
+      assert.strictEqual(utSw.ok, true);
+      assert.strictEqual(utSw.switchType, 'pivot');
+      assert.strictEqual(utSw.wildBoosts.atk, -1, 'Pivoted-in Gyarados must Intimidate BEFORE wild executes pending move!');
+      assert(utSw.counterAnim.actions.some((a) => a.side === 'wild' && a.damage > 0), 'Wild must execute its pending Turn-1 attack on pivoted-in Gyarados');
+      assert(gyara2.hp < gyara2Full);
+
+      // 14d. Priority Move Order & speedReasonZh + Outrage Trapped Guard + Effective Speed + In-Battle Berry Counterattack
+      const prioSt = core.createInitialSave(1);
+      const slowScizor = core.createPokemonInstance(212, { level: 25, nature: 'brave', minIv: 15 });
+      slowScizor.moves = ['bullet_punch', 'outrage'];
+      const benchMate = core.createPokemonInstance(7, { level: 20, nature: 'bold', minIv: 15 });
+      prioSt.party = [slowScizor, benchMate];
+      prioSt.bag.razz_berry = 2;
+      prioSt.wildQueue = [{
+        id: 'w_prio_fast', speciesId: 26, level: 32, gender: 'M', nature: 'timid',
+        ivs: { hp: 25, atk: 20, def: 20, spa: 20, spd: 20, spe: 31 },
+        moves: ['swift'], shiny: false, fedBerry: false, weakened: false, throws: 0, zoneId: 'victory_road',
+      }];
+      const prioRes = core.battleWild(prioSt, 'w_prio_fast', 'weaken', 'bullet_punch');
+      assert.strictEqual(prioRes.ok, true);
+      assert.strictEqual(prioRes.turnAnim.playerFirst, true, 'Slower Scizor using Bullet Punch (+1) MUST move before faster Raichu!');
+      assert(prioRes.turnAnim.speedReasonZh.includes('先制'), 'speedReasonZh must explicitly cite Priority (+1)!');
+
+      // In-battle Razz Berry consumes turn and triggers @pkmn/sim wild counterattack
+      const berryRes = core.feedBerry(prioSt, 'w_prio_fast', true);
+      assert.strictEqual(berryRes.ok, true);
+      assert.strictEqual(berryRes.engine, '@pkmn/sim', 'In-battle Razz Berry must run wild counterattack via @pkmn/sim');
+      assert(berryRes.counterAction && berryRes.counterAnim);
+
+      // Outrage locks & traps active mon (voluntary switch rejected!)
+      const outRes = core.battleWild(prioSt, 'w_prio_fast', 'weaken', 'outrage');
+      assert.strictEqual(outRes.ok, true);
+      if (outRes.trapped) {
+        const trapSw = core.switchBattlePokemon(prioSt, 'w_prio_fast', benchMate.uid);
+        assert.strictEqual(trapSw.ok, false, 'Cannot switch out while locked in Outrage');
+        assert.strictEqual(trapSw.trapped, true);
+      }
+
+      // Effective Speed helper (Dragon Dance +1, PAR 0.5x, Swift Swim 2x in Rain, Chlorophyll 2x in Sun)
+      assert.strictEqual(core.calcEffectiveSpeed(100, 1, null, null, null), 150);
+      assert.strictEqual(core.calcEffectiveSpeed(100, 0, 'PAR', null, null), 50);
+      assert.strictEqual(core.calcEffectiveSpeed(80, 0, null, 'swift_swim', 'RainDance'), 160);
+      assert.strictEqual(core.calcEffectiveSpeed(80, 0, null, 'chlorophyll', 'SunnyDay'), 160);
+    }
+
     console.log('ALL POKE-RANCH PLUGIN & MCP APP TESTS PASSED!');
   } finally {
     child.kill('SIGTERM');

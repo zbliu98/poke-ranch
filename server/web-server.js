@@ -212,7 +212,7 @@ const server = http.createServer(async (req, res) => {
       let result = { ok: false, error: '未知操作', errorEn: 'Unknown action' };
       switch (body.type) {
         case 'throw_ball': result = core.throwBall(state, body.wildId, body.ballId, Boolean(body.inBattle)); break;
-        case 'feed_berry': result = core.feedBerry(state, body.wildId); break;
+        case 'feed_berry': result = core.feedBerry(state, body.wildId, Boolean(body.inBattle)); break;
         case 'flee_wild': result = core.fleeWild(state, body.wildId); break;
         case 'mark_seen': result = core.markSpeciesSeen(state, body.speciesId); break;
         case 'collect_pickup': result = core.collectMapPickup(state, body.pickupId); break;
@@ -222,7 +222,8 @@ const server = http.createServer(async (req, res) => {
         case 'evolve': result = core.evolvePokemon(state, body.uid, body.targetSpeciesId); break;
         case 'rare_candy': result = core.useRareCandy(state, body.uid); break;
         case 'move_container': result = core.movePokemonContainer(state, body.uid, body.to); break;
-        case 'set_lead': result = core.setLeadPokemon(state, body.uid); break;
+        case 'switch_battle': result = core.switchBattlePokemon(state, body.wildId, body.uid); break;
+        case 'set_lead': result = body.wildId ? core.switchBattlePokemon(state, body.wildId, body.uid) : core.setLeadPokemon(state, body.uid); break;
         case 'heal_party': result = core.healParty(state); break;
         case 'use_medicine': result = core.useMedicine(state, body.uid, body.itemId, body.wildId || null); break;
         case 'set_daycare': result = core.setDaycareSlot(state, Number(body.slot), body.uid || null); break;

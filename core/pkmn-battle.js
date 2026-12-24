@@ -317,7 +317,7 @@ function buildOrderedPartyList(party, lead) {
   return [lead, ...rest].slice(0, 6);
 }
 
-function getOrInitBattle({ party, lead, leadSp, leadMoves, wild, wildSp, wildMoves, activeBattle, bagEffect = null }) {
+function getOrInitBattle({ party, lead, leadSp, leadMoves, wild, wildSp, wildMoves, activeBattle, bagEffect = null, preserveSwitchState = false }) {
   const partyList = buildOrderedPartyList(party, lead);
   const leadNameZh = lead.nickname || leadSp.zh;
   const leadNameEn = lead.nickname || leadSp.en;
@@ -391,6 +391,10 @@ function getOrInitBattle({ party, lead, leadSp, leadMoves, wild, wildSp, wildMov
     }
     battle.p1.pokemonLeft = battle.p1.pokemon.filter((p) => !p.fainted && p.hp > 0).length;
 
+    if (preserveSwitchState) {
+      return { battle, restored: true, initAbilityEvents };
+    }
+
     // 2. Sync external lead switch (forced switch after faint OR voluntary party reorder)
     const activeP1 = battle.p1.active[0];
     if (activeP1.m?.uid !== lead.uid) {
@@ -421,8 +425,8 @@ function getOrInitBattle({ party, lead, leadSp, leadMoves, wild, wildSp, wildMov
         }
       }
     } else if (battle.requestState === 'switch') {
-      // Edge case: active lead was somehow revived externally while sim waited for a switch
-      if (!activeP1.fainted && activeP1.hp > 0) {
+      // Edge case: active lead was somehow revived externally while sim waited for a switch (do NOT clobber U-turn switchFlag!)
+      if (!activeP1.fainted && activeP1.hp > 0 && !activeP1.switchFlag) {
         battle.makeRequest('move');
       }
     } else if (ppChanged && battle.requestState === 'move') {
@@ -452,16 +456,58 @@ function getOrInitBattle({ party, lead, leadSp, leadMoves, wild, wildSp, wildMov
   battle.setPlayer('p1', { name: 'Trainer', team: p1Team });
   battle.setPlayer('p2', { name: 'Wild', team: [p2Set] });
 
-  // Tag every p1 Pokémon with its persistent PokéRanch uid BEFORE teampreview!
+  // Tag every p1 Pokémon with its persistent uid AND apply pre-existing HP/status/PP BEFORE teampreview!
+  // Applying status (e.g. PAR) BEFORE teampreview ensures Turn-1 switch-in abilities resolve in authentic Gen 9 Speed order!
   for (let i = 0; i < battle.p1.pokemon.length && i < partyList.length; i++) {
-    battle.p1.pokemon[i].m.uid = partyList[i].uid;
+    const simMon = battle.p1.pokemon[i];
     const poke = partyList[i];
+    simMon.m.uid = poke.uid;
     const moves = (poke.uid === lead.uid && Array.isArray(leadMoves) && leadMoves.length)
       ? leadMoves
       : (Array.isArray(poke.moves) && poke.moves.length ? poke.moves : getMovesAtLevel(poke.speciesId, poke.level || 5));
-    syncMonBasePp(battle.p1.pokemon[i], moves);
+    syncMonBasePp(simMon, moves);
+    const isSlot0 = i === 0;
+    if (poke.hp !== undefined && poke.hp !== null) {
+      const rounded = Math.round(poke.hp);
+      if (rounded <= 0 && !isSlot0) {
+        simMon.hp = 0;
+        simMon.fainted = true;
+        applyStatusToSimMon(simMon, null);
+      } else {
+        simMon.hp = Math.max(1, Math.min(simMon.maxhp, rounded));
+      }
+    }
+    if (!simMon.fainted && poke.status) {
+      applyStatusToSimMon(simMon, poke.status);
+    }
+    const ppByMon = activeBattle?.ppByMon;
+    if (Array.isArray(simMon.moveSlots) && !simMon.transformed) {
+      for (const slot of simMon.moveSlots) {
+        const localId = getMoveBySimName(slot.move || slot.id).id;
+        if (poke.movePp && poke.movePp[localId] !== undefined) {
+          slot.pp = Math.max(0, Math.min(slot.maxpp, Number(poke.movePp[localId])));
+        } else if (ppByMon && ppByMon[`${poke.uid}:${localId}`] !== undefined) {
+          slot.pp = Math.max(0, Math.min(slot.maxpp, Number(ppByMon[`${poke.uid}:${localId}`])));
+        }
+      }
+    }
   }
-  syncMonBasePp(battle.p2.pokemon[0], wildMoves);
+  battle.p1.pokemonLeft = battle.p1.pokemon.filter((p) => !p.fainted && p.hp > 0).length;
+
+  const p2Mon0 = battle.p2.pokemon[0];
+  syncMonBasePp(p2Mon0, wildMoves);
+  p2Mon0.hp = Math.max(1, Math.min(p2Mon0.maxhp, Math.round(wild.hp ?? p2Mon0.maxhp)));
+  if (wild.status) {
+    applyStatusToSimMon(p2Mon0, wild.status);
+  }
+  if (wild.movePp && Array.isArray(p2Mon0.moveSlots) && !p2Mon0.transformed) {
+    for (const slot of p2Mon0.moveSlots) {
+      const localId = getMoveBySimName(slot.move || slot.id).id;
+      if (wild.movePp[localId] !== undefined) {
+        slot.pp = Math.max(0, Math.min(slot.maxpp, Number(wild.movePp[localId])));
+      }
+    }
+  }
 
   if (battle.requestState === 'teampreview') {
     battle.makeChoices('default', 'default');
@@ -480,52 +526,6 @@ function getOrInitBattle({ party, lead, leadSp, leadMoves, wild, wildSp, wildMov
     initAbilityEvents.push(...swEvs);
   }
 
-  // Restore persistent party HP / status / fainted counts & exact persistent PP
-  for (const simMon of battle.p1.pokemon) {
-    const poke = partyList.find((p) => p.uid === simMon.m?.uid);
-    if (!poke) continue;
-    const isActiveLead = simMon === p1;
-    if (poke.hp !== undefined && poke.hp !== null) {
-      const rounded = Math.round(poke.hp);
-      if (rounded <= 0 && !isActiveLead) {
-        simMon.hp = 0;
-        simMon.fainted = true;
-        applyStatusToSimMon(simMon, null);
-      } else {
-        simMon.hp = Math.max(1, Math.min(simMon.maxhp, rounded));
-      }
-    }
-    if (!simMon.fainted && poke.status) {
-      applyStatusToSimMon(simMon, poke.status);
-    }
-    // Initialize exact persistent PP from poke.movePp (falling back to activeBattle.ppByMon)
-    const ppByMon = activeBattle?.ppByMon;
-    if (Array.isArray(simMon.moveSlots) && !simMon.transformed) {
-      for (const slot of simMon.moveSlots) {
-        const localId = getMoveBySimName(slot.move || slot.id).id;
-        if (poke.movePp && poke.movePp[localId] !== undefined) {
-          slot.pp = Math.max(0, Math.min(slot.maxpp, Number(poke.movePp[localId])));
-        } else if (ppByMon && ppByMon[`${poke.uid}:${localId}`] !== undefined) {
-          slot.pp = Math.max(0, Math.min(slot.maxpp, Number(ppByMon[`${poke.uid}:${localId}`])));
-        }
-      }
-    }
-  }
-  battle.p1.pokemonLeft = battle.p1.pokemon.filter((p) => !p.fainted && p.hp > 0).length;
-
-  // Restore persistent wild HP, status, exact persistent PP, boosts, weather & disguise
-  p2.hp = Math.max(1, Math.min(p2.maxhp, Math.round(wild.hp ?? p2.maxhp)));
-  if (wild.status) {
-    applyStatusToSimMon(p2, wild.status);
-  }
-  if (wild.movePp && Array.isArray(p2.moveSlots) && !p2.transformed) {
-    for (const slot of p2.moveSlots) {
-      const localId = getMoveBySimName(slot.move || slot.id).id;
-      if (wild.movePp[localId] !== undefined) {
-        slot.pp = Math.max(0, Math.min(slot.maxpp, Number(wild.movePp[localId])));
-      }
-    }
-  }
   if (activeBattle) {
     if (!isFirstTurn && activeBattle.leadUid === lead.uid && activeBattle.leadBoosts) {
       for (const [k, v] of Object.entries(activeBattle.leadBoosts)) {
@@ -539,7 +539,7 @@ function getOrInitBattle({ party, lead, leadSp, leadMoves, wild, wildSp, wildMov
     }
     if (activeBattle.weather && battle.field.weather !== sim.toID(activeBattle.weather)) {
       try {
-        battle.field.setWeather(activeBattle.weather);
+        battle.field.setWeather(activeBattle.weather, p1);
         if (activeBattle.weatherTurns > 0 && battle.field.weatherState) {
           battle.field.weatherState.duration = activeBattle.weatherTurns;
         }
@@ -721,6 +721,23 @@ function parseTurnLog(turnLines, ctx) {
       continue;
     }
 
+    if (cmd === 'switch' || cmd === 'drag') {
+      commitCurAction();
+      inResidual = false;
+      pendingConfusionSide = null;
+      lastAbilityActivated = null;
+      const side = parts[2]?.startsWith('p1') ? 'lead' : 'wild';
+      const parsed = parseHpToken(parts[4], maxHpOf(side));
+      if (side === 'lead') {
+        leadHpTrack = parsed.hp;
+        if (parsed.status !== undefined) leadStatusTrack = parsed.status;
+      } else {
+        wildHpTrack = parsed.hp;
+        if (parsed.status !== undefined) wildStatusTrack = parsed.status;
+      }
+      continue;
+    }
+
     if (cmd === 'cant') {
       commitCurAction();
       hasStartedAction = true;
@@ -747,10 +764,13 @@ function parseTurnLog(turnLines, ctx) {
       };
       const oppSide = side === 'lead' ? 'wild' : 'lead';
       const oppHp = oppSide === 'lead' ? leadHpTrack : wildHpTrack;
+      const attemptedMove = why === 'recharge'
+        ? { id: 'recharge', zh: '蓄力中', en: 'Recharge', type: 'normal', cat: 'status', power: 0, priority: 0, icon: '⏳', color: '#64748b' }
+        : getMove(side === 'lead' ? (leadMoveId || 'tackle') : (wildMoveId || 'tackle'));
       actions.push({
         side,
-        move: getMove(side === 'lead' ? (leadMoveId || 'tackle') : (wildMoveId || 'tackle')),
-        priority: 0,
+        move: attemptedMove,
+        priority: attemptedMove.priority || 0,
         damage: 0,
         hitCount: 0,
         eff: 1,
@@ -848,6 +868,7 @@ function parseTurnLog(turnLines, ctx) {
         crit: false,
         missed: false,
         failed: false,
+        noTarget: parts.includes('[notarget]'),
         charging: false,
         mustRecharge: false,
         hpBefore: oppHp,
@@ -1178,6 +1199,12 @@ function parseTurnLog(turnLines, ctx) {
       if (curAction && !inResidual) {
         curAction.boostNotesZh.push(noteZh);
         curAction.boostNotesEn.push(noteEn);
+      } else if (!curAction && !inResidual) {
+        const lastAb = abilityEvents[abilityEvents.length - 1];
+        if (lastAb) {
+          lastAb.textZh = `${lastAb.textZh} (${noteZh})`;
+          lastAb.textEn = `${lastAb.textEn} (${noteEn})`;
+        }
       } else if (inResidual) {
         const lastTick = statusTicks[statusTicks.length - 1];
         if (lastTick && lastTick.status === 'ABILITY' && lastTick.side === targetSide) {
@@ -1252,14 +1279,15 @@ function parseTurnLog(turnLines, ctx) {
         hasStartedAction = true;
         inResidual = false;
         pendingConfusionSide = null;
+        const confAttempted = getMove(targetSide === 'lead' ? (leadMoveId || 'tackle') : (wildMoveId || 'tackle'));
         actions.push({
           side: targetSide,
           selfHit: true,
           selfHitReason: 'confusion',
           selfHitZh: '在混乱中攻击了自己！',
           selfHitEn: 'hurt itself in its confusion!',
-          move: getMove('tackle'),
-          priority: 0,
+          move: confAttempted,
+          priority: confAttempted.priority || 0,
           damage: dmg,
           hitCount: 1,
           eff: 1,
@@ -1489,6 +1517,16 @@ function parseTurnLog(turnLines, ctx) {
           labelZh: wEnd.zh,
           labelEn: wEnd.en,
         });
+      } else if (wRaw) {
+        const fromMatch = String(parts[3] || '').match(/ability:\s*([^|\[]+)/i);
+        if (fromMatch) {
+          const abEn = fromMatch[1].trim();
+          const abZh = ABILITY_ZH_MAP[abEn] || abEn;
+          const side = String(parts[4] || '').includes('p1') ? 'lead' : 'wild';
+          const textZh = `${nameZh(side)} 的特性「${abZh}」改变了天气！`;
+          const textEn = `${nameEn(side)}'s ${abEn} changed the weather!`;
+          abilityEvents.push({ side, abilityEn: abEn, abilityZh: abZh, textZh, textEn });
+        }
       }
       continue;
     }
@@ -1506,7 +1544,12 @@ function parseTurnLog(turnLines, ctx) {
 }
 
 function buildTurnResult(battle, parsed, ctx) {
-  const { lead, leadSp, wildSp, leadStartHp, wildStartHp, holdBack } = ctx;
+  const {
+    lead, leadSp, wildSp, leadStartHp, wildStartHp, holdBack,
+    leadPreSpe = null, wildPreSpe = null,
+    pPrio = 0, wPrio = 0, leadMoveObj = null, wildMoveObj = null,
+    isCounterattack = false, isSwitchTurn = false, isForcedSwitch = false,
+  } = ctx;
   const p1 = battle.p1.active[0];
   const p2 = battle.p2.active[0];
   const leadMaxHp = p1.maxhp;
@@ -1526,6 +1569,13 @@ function buildTurnResult(battle, parsed, ctx) {
   const leadItemConsumed = leadHadItem && !p1.item;
   const { lockedMoveId, disabledMoveIds, ppByMoveId, partyPpByUid, wildPpByMoveId } = extractPostTurnMoveState(battle);
 
+  const needsSwitch = !battle.ended && battle.requestState === 'switch' && Boolean(battle.p1?.activeRequest?.forceSwitch?.[0]);
+  const switchReason = !needsSwitch ? null : ((p1.fainted || p1.hp <= 0) ? 'fainted' : 'pivot');
+  const trapped = Boolean(battle.p1?.activeRequest?.active?.[0]?.trapped);
+
+  const leadSpe = typeof p1.getStat === 'function' ? p1.getStat('spe') : (leadPreSpe || 20);
+  const wildSpe = typeof p2.getStat === 'function' ? p2.getStat('spe') : (wildPreSpe || 20);
+
   // Clear battle.log before toJSON() so serialized simState stays flat ~10-13 KB forever!
   battle.log = [];
   const simState = battle.toJSON();
@@ -1534,18 +1584,60 @@ function buildTurnResult(battle, parsed, ctx) {
   const playerFirst = actions.length > 0 ? actions[0].side === 'lead' : true;
   const leadNameZh = lead.nickname || leadSp.zh;
   const leadNameEn = lead.nickname || leadSp.en;
-  const speedReasonZh = playerFirst
-    ? `${leadNameZh} 先手出招！(特性: ${leadSp.ability.zh})`
-    : `野生 ${wildSp.zh} 先手出招！`;
-  const speedReasonEn = playerFirst
-    ? `${leadNameEn} moved first! (${cleanAbilityEn(leadSp)})`
-    : `Wild ${wildSp.en} moved first!`;
+
+  let speedReasonZh;
+  let speedReasonEn;
+  if (isSwitchTurn) {
+    if (!isForcedSwitch) {
+      speedReasonZh = `交换上场后，野生 ${wildSp.zh} 趁机发动了攻击！`;
+      speedReasonEn = `Wild ${wildSp.en} attacked on the switch!`;
+    } else if (actions.length > 0) {
+      speedReasonZh = `替补登场后，野生 ${wildSp.zh} 完成了本回合攻击！`;
+      speedReasonEn = `Wild ${wildSp.en} finished its turn against ${leadNameEn}!`;
+    } else {
+      speedReasonZh = `${leadNameZh} 登场准备就绪！`;
+      speedReasonEn = `${leadNameEn} entered the battle ready!`;
+    }
+  } else if (isCounterattack) {
+    speedReasonZh = `野生 ${wildSp.zh} 趁机反击！`;
+    speedReasonEn = `Wild ${wildSp.en} counterattacked!`;
+  } else if (pPrio !== wPrio) {
+    const winPrio = playerFirst ? pPrio : wPrio;
+    const winMv = playerFirst ? leadMoveObj : wildMoveObj;
+    const prioSign = winPrio > 0 ? `+${winPrio}` : `${winPrio}`;
+    const mvZh = winMv?.zh ? `(${winMv.zh})` : '';
+    const mvEn = winMv?.en ? ` (${winMv.en})` : '';
+    speedReasonZh = playerFirst
+      ? `⚡ ${leadNameZh} 先制 ${prioSign}${mvZh} 抢先出招！`
+      : `⚡ 野生 ${wildSp.zh} 先制 ${prioSign}${mvZh} 抢先出招！`;
+    speedReasonEn = playerFirst
+      ? `⚡ ${leadNameEn} moved first (Priority ${prioSign}${mvEn})!`
+      : `⚡ Wild ${wildSp.en} moved first (Priority ${prioSign}${mvEn})!`;
+  } else if (leadPreSpe !== null && wildPreSpe !== null && leadPreSpe !== wildPreSpe) {
+    const prioPreZh = pPrio > 0 ? `先制+${pPrio} · ` : '';
+    const prioPreEn = pPrio > 0 ? `Priority +${pPrio} · ` : '';
+    speedReasonZh = playerFirst
+      ? `${prioPreZh}${leadNameZh} 速度更快 (${leadPreSpe} > ${wildPreSpe})！`
+      : `${prioPreZh}野生 ${wildSp.zh} 速度更快 (${wildPreSpe} > ${leadPreSpe})！`;
+    speedReasonEn = playerFirst
+      ? `${prioPreEn}${leadNameEn} was faster (${leadPreSpe} > ${wildPreSpe} Spe)!`
+      : `${prioPreEn}Wild ${wildSp.en} was faster (${wildPreSpe} > ${leadPreSpe} Spe)!`;
+  } else if (leadPreSpe !== null && wildPreSpe !== null && leadPreSpe === wildPreSpe) {
+    speedReasonZh = `同速拼先手 (${leadPreSpe})：${playerFirst ? leadNameZh : `野生 ${wildSp.zh}`} 抢先出招！`;
+    speedReasonEn = `Speed tie (${leadPreSpe} Spe): ${playerFirst ? leadNameEn : `Wild ${wildSp.en}`} moved first!`;
+  } else {
+    speedReasonZh = playerFirst ? `${leadNameZh} 先手出招！` : `野生 ${wildSp.zh} 先手出招！`;
+    speedReasonEn = playerFirst ? `${leadNameEn} moved first!` : `Wild ${wildSp.en} moved first!`;
+  }
 
   return {
+    ok: true,
     engine: '@pkmn/sim',
     playerFirst,
     speedReasonZh,
     speedReasonEn,
+    leadSpe,
+    wildSpe,
     leadStartHp,
     leadEndHp: finalLeadHp,
     leadMaxHp,
@@ -1565,6 +1657,9 @@ function buildTurnResult(battle, parsed, ctx) {
     leadItemConsumed,
     lockedMoveId,
     disabledMoveIds,
+    needsSwitch,
+    switchReason,
+    trapped,
     ppByMoveId,
     partyPpByUid,
     wildPpByMoveId,
@@ -1597,9 +1692,16 @@ function simulateTurn({ party = null, lead, leadSp, leadMoves, leadMoveId, wild,
   const leadStartStatus = STATUS_FROM_SIM[p1.status] || null;
   const wildStartStatus = STATUS_FROM_SIM[p2.status] || null;
   const prevWeatherId = weatherIdFromSim(battle.field.weather);
+  const leadPreSpe = typeof p1.getStat === 'function' ? p1.getStat('spe') : null;
+  const wildPreSpe = typeof p2.getStat === 'function' ? p2.getStat('spe') : null;
 
   const p1Choice = resolveMoveChoice(battle.p1, leadMoves, leadMoveId);
   const p2Choice = resolveMoveChoice(battle.p2, wildMoves, wildMoveId);
+
+  const leadMoveObj = leadMoveId === 'struggle' ? STRUGGLE_MOVE : getMove(leadMoveId || 'tackle');
+  const wildMoveObj = wildMoveId === 'struggle' ? STRUGGLE_MOVE : getMove(wildMoveId || 'tackle');
+  const pPrio = leadMoveObj?.priority || 0;
+  const wPrio = wildMoveObj?.priority || 0;
 
   let holdBackTriggered = false;
   const origSpreadDamage = battle.spreadDamage;
@@ -1658,7 +1760,104 @@ function simulateTurn({ party = null, lead, leadSp, leadMoves, leadMoveId, wild,
     leadStartHp,
     wildStartHp,
     holdBack,
+    leadPreSpe,
+    wildPreSpe,
+    pPrio,
+    wPrio,
+    leadMoveObj,
+    wildMoveObj,
   });
+}
+
+function simulateSwitch({ party = null, oldLead, oldLeadSp, oldLeadMoves, targetLead, targetSp, wild, wildSp, wildMoves, wildMoveId, activeBattle = null }) {
+  if (!sim || !sim.Battle) return null;
+
+  const { battle, initAbilityEvents } = getOrInitBattle({
+    party,
+    lead: oldLead,
+    leadSp: oldLeadSp,
+    leadMoves: oldLeadMoves,
+    wild,
+    wildSp,
+    wildMoves,
+    activeBattle,
+    preserveSwitchState: true,
+  });
+
+  const targetIdx = battle.p1.pokemon.findIndex((p) => p?.m?.uid === targetLead.uid);
+  if (targetIdx < 0) return { ok: false, error: '未找到要替换的宝可梦', errorEn: 'Switch target not found' };
+  const targetMon = battle.p1.pokemon[targetIdx];
+  if (targetMon.fainted || targetMon.hp <= 0) {
+    return { ok: false, error: '濒死的宝可梦无法替换上场！', errorEn: 'A fainted Pokémon cannot switch in!' };
+  }
+
+  const isForced = battle.requestState === 'switch';
+  const activeP1 = battle.p1.active[0];
+  const wasFainted = Boolean(activeP1?.fainted || (activeP1?.hp ?? 0) <= 0);
+
+  if (!isForced) {
+    const reqActive = battle.p1.activeRequest?.active?.[0];
+    if (reqActive && (reqActive.trapped || reqActive.maybeTrapped)) {
+      return { ok: false, trapped: true };
+    }
+  }
+
+  const p2 = battle.p2.active[0];
+  const leadStartHp = targetMon.hp;
+  const leadStartMaxHp = targetMon.maxhp;
+  const leadStartStatus = STATUS_FROM_SIM[targetMon.status] || null;
+  const wildStartHp = p2.hp;
+  const wildStartStatus = STATUS_FROM_SIM[p2.status] || null;
+  const prevWeatherId = weatherIdFromSim(battle.field.weather);
+
+  const logStart = battle.log.length;
+  if (isForced) {
+    battle.makeChoices(`switch ${targetIdx + 1}`, '');
+  } else {
+    const p2Choice = resolveMoveChoice(battle.p2, wildMoves, wildMoveId);
+    battle.makeChoices(`switch ${targetIdx + 1}`, p2Choice);
+  }
+
+  const turnLines = battle.log.slice(logStart);
+  const parsed = parseTurnLog(turnLines, {
+    leadSp: targetSp,
+    wildSp,
+    leadNameZh: targetLead.nickname || targetSp.zh,
+    leadNameEn: targetLead.nickname || targetSp.en,
+    wildNameZh: wildSp.zh,
+    wildNameEn: wildSp.en,
+    leadStartHp,
+    wildStartHp,
+    leadMaxHp: leadStartMaxHp,
+    wildMaxHp: p2.maxhp,
+    leadStartStatus,
+    wildStartStatus,
+    prevWeatherId,
+    leadMoveId: null,
+    wildMoveId,
+    holdBackTriggered: false,
+    initAbilityEvents: [],
+  });
+
+  const res = buildTurnResult(battle, parsed, {
+    lead: targetLead,
+    leadSp: targetSp,
+    wildSp,
+    leadStartHp,
+    wildStartHp,
+    holdBack: false,
+    isSwitchTurn: true,
+    isForcedSwitch: isForced,
+  });
+
+  return {
+    ...res,
+    isForcedSwitch: isForced,
+    switchType: !isForced ? 'voluntary' : (wasFainted ? 'fainted' : 'pivot'),
+    leadStartHp,
+    leadStartStatus,
+    preSwitchInitAbilities: initAbilityEvents,
+  };
 }
 
 function simulateWildCounterattack({ party = null, lead, leadSp, leadMoves, wild, wildSp, wildMoves, wildMoveId, activeBattle = null, bagEffect = null }) {
@@ -1760,6 +1959,7 @@ function simulateWildCounterattack({ party = null, lead, leadSp, leadMoves, wild
     leadStartHp,
     wildStartHp,
     holdBack: false,
+    isCounterattack: true,
   });
 }
 
@@ -1771,5 +1971,6 @@ module.exports = {
   STATUS_TO_SIM,
   STATUS_FROM_SIM,
   simulateTurn,
+  simulateSwitch,
   simulateWildCounterattack,
 };

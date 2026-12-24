@@ -737,12 +737,12 @@
   function openTurnBattle(initialWild, initialLead, { catalog, isZh, defaultMode = 'ko', introReveal = false, assetBase = '/assets', getState, onTurn, onCatch, onBerry, onSwitch, onMedicine, onRun, onClose }) {
     let wild = initialWild;
     let lead = initialLead;
-    let menu = 'root'; // 'root' | 'fight' | 'bag' | 'party' | 'anim' | 'ended'
+    let forcedSwitchReason = wild.pendingSwitch ? (wild.switchReason || 'pivot') : null; // null | 'fainted' | 'pivot'
+    let menu = forcedSwitchReason ? 'party' : 'root'; // 'root' | 'fight' | 'bag' | 'party' | 'anim' | 'ended'
     let holdBack = defaultMode === 'weaken';
     let rareKoArmed = false;
     let animating = false;
     let ended = false;
-    let mustSwitch = false;
     let hoveredMoveId = null;
     let selectedPartyUid = null;
 
@@ -755,6 +755,7 @@
     const zoneId = wild.zoneId || 'viridian_forest';
     const leadInitHp = wild.leadHp ?? wild.leadMaxHp ?? 50;
     const leadMaxHp = wild.leadMaxHp || 50;
+    const leadInitStatus = lead.status !== undefined ? lead.status : (wild.leadStatus ?? null);
     const wildInitHp = wild.hp ?? wild.maxHp ?? 50;
     const wildMaxHp = wild.maxHp || 50;
     const expPct = lead.level >= 100 ? 100 : Math.min(100, Math.round(((lead.exp || 0) / Math.max(1, lead.expNext || 100)) * 100));
@@ -812,7 +813,7 @@
             <div class="pk-party-strip">${renderPartyBallsHtml(initSt)}</div>
             <div class="pk-hud-inner">
               <div class="pk-hud-row1">
-                <span class="pk-name" id="pk-lead-name">${lead.shiny ? '<span class="pk-shiny-star">★</span>' : ''}${esc(getLeadName())} ${genderHtml(lead.gender)} <span id="pk-lead-status">${statusPillHtml(wild.leadStatus, isZh)}</span></span>
+                <span class="pk-name" id="pk-lead-name">${lead.shiny ? '<span class="pk-shiny-star">★</span>' : ''}${esc(getLeadName())} ${genderHtml(lead.gender)} <span id="pk-lead-status">${statusPillHtml(leadInitStatus, isZh)}</span></span>
                 <span class="pk-lv" id="pk-lead-lv"><small>Lv.</small>${lead.level}</span>
               </div>
               <div class="pk-hp-wrap">
@@ -965,7 +966,7 @@
 
     function refreshLeadHudFromState() {
       const sp = getLeadSp();
-      const leadStatus = lead.status ?? wild.leadStatus ?? null;
+      const leadStatus = lead.status !== undefined ? lead.status : (wild.leadStatus ?? null);
       leadNameEl.innerHTML = `${lead.shiny ? '<span class="pk-shiny-star">★</span>' : ''}${esc(getLeadName())} ${genderHtml(lead.gender)} <span id="pk-lead-status">${statusPillHtml(leadStatus, isZh)}</span>`;
       leadLvEl.innerHTML = `<small>Lv.</small>${lead.level}`;
       leadImg.classList.remove('fallback-flip', 'anim-faint');
@@ -979,6 +980,8 @@
       if (speCmpEl) speCmpEl.textContent = `SPD ${wild.leadSpe || 20} vs ${wild.wildSpe || 20}`;
       const newExpPct = lead.level >= 100 ? 100 : Math.min(100, Math.round(((lead.exp || 0) / Math.max(1, lead.expNext || 100)) * 100));
       expBarEl.style.width = `${newExpPct}%`;
+      refreshBoostsUi(wild.leadBoosts, wild.wildBoosts);
+      setWeatherUi(wild.weatherInfo);
       refreshPartyStrip();
     }
 
@@ -988,7 +991,7 @@
       refreshPartyStrip();
       if (outcome === 'whiteout') {
         ended = true;
-        mustSwitch = false;
+        forcedSwitchReason = null;
         const chips = lostCoins > 0 ? [isZh ? `遗失金币 -${lostCoins}` : `Dropped -${lostCoins} Coins`] : [];
         setNarration(
           isZh
@@ -1009,7 +1012,8 @@
         );
         after(1050, () => {
           animating = false;
-          mustSwitch = true;
+          forcedSwitchReason = 'fainted';
+          selectedPartyUid = null;
           menu = 'party';
           renderBottom();
         });
@@ -1037,9 +1041,13 @@
         const prompt = isZh
           ? `<b>${esc(getLeadName())}</b> 接下来要做什么？`
           : `What will <b>${esc(getLeadName())}</b> do?`;
-        const speedNote = (wild.leadSpe || 20) >= (wild.wildSpe || 20)
-          ? (isZh ? `速度占优 (${wild.leadSpe} ≥ ${wild.wildSpe})` : `Faster (${wild.leadSpe} ≥ ${wild.wildSpe})`)
-          : (isZh ? `对方更快 (${wild.wildSpe} > ${wild.leadSpe})` : `Foe faster (${wild.wildSpe} > ${wild.leadSpe})`);
+        const lSpe = wild.leadSpe || 20;
+        const wSpe = wild.wildSpe || 20;
+        const speedNote = lSpe > wSpe
+          ? (isZh ? `速度占优 (${lSpe} > ${wSpe})` : `Faster (${lSpe} > ${wSpe})`)
+          : lSpe === wSpe
+            ? (isZh ? `同速拼先手 (${lSpe} = ${wSpe})` : `Speed tie (${lSpe} = ${wSpe})`)
+            : (isZh ? `对方更快 (${wSpe} > ${lSpe})` : `Foe faster (${wSpe} > ${lSpe})`);
         bottomEl.innerHTML = `<div class="pk-root-grid">
           <div class="pk-dialogue">
             <div class="pk-dial-text">${prompt}</div>
@@ -1184,7 +1192,7 @@
       if (menu === 'party') {
         const party = st?.party || [lead];
         if (!selectedPartyUid || !party.some((p) => p && p.uid === selectedPartyUid)) {
-          const firstBench = party.find((p, i) => p && (mustSwitch || i > 0) && (p.hp ?? p.maxHp ?? 1) > 0);
+          const firstBench = party.find((p, i) => p && (forcedSwitchReason === 'fainted' || i > 0) && (p.hp ?? p.maxHp ?? 1) > 0);
           selectedPartyUid = firstBench?.uid || party[0]?.uid || null;
         }
         const wildSpObj = getWildSp();
@@ -1210,7 +1218,7 @@
             continue;
           }
           const sp = p.species;
-          const active = idx === 0 && !mustSwitch;
+          const active = idx === 0 && forcedSwitchReason !== 'fainted';
           const pHp = p.hp ?? p.maxHp ?? 1;
           const pMax = p.maxHp || 1;
           const fainted = pHp <= 0;
@@ -1246,7 +1254,7 @@
         let previewHtml = '';
         if (selMon) {
           const sp = selMon.species;
-          const selActive = selIdx === 0 && !mustSwitch;
+          const selActive = selIdx === 0 && forcedSwitchReason !== 'fainted';
           const selFainted = (selMon.hp ?? selMon.maxHp ?? 1) <= 0;
           const canSend = !selActive && !selFainted;
           const selName = selMon.nickname || (isZh ? sp.zh : sp.en);
@@ -1292,12 +1300,20 @@
           </div>`;
         }
 
+        const partyHeader = forcedSwitchReason === 'fainted'
+          ? (isZh ? '首发濒死 · 点击查看技能并派出替补' : 'LEAD FAINTED · INSPECT & SEND NEXT')
+          : forcedSwitchReason === 'pivot'
+            ? (isZh ? '急速折返 · 选择接棒出战的宝可梦' : 'U-TURN · CHOOSE TEAMMATE TO SWITCH IN')
+            : (isZh ? '同行宝可梦 · 点击查看技能与克制' : 'PARTY · CLICK TO VIEW MOVES & SWITCH');
+
         bottomEl.innerHTML = `<div class="pk-sub-panel pk-ds-party-screen">
           <div class="pk-sub-head">
-            <span class="pk-ds-pocket-tag">${mustSwitch ? (isZh ? '首发濒死 · 点击查看技能并派出替补' : 'LEAD FAINTED · INSPECT & SEND NEXT') : (isZh ? '同行宝可梦 · 点击查看技能与克制' : 'PARTY · CLICK TO VIEW MOVES & SWITCH')}</span>
-            ${mustSwitch
+            <span class="pk-ds-pocket-tag">${partyHeader}</span>
+            ${forcedSwitchReason === 'fainted'
               ? `<button class="pk-back-btn sm" data-pk-run="1">${isZh ? '逃跑' : 'RUN'}</button>`
-              : `<button class="pk-back-btn sm" data-pk-menu="root">← ${isZh ? '返回' : 'BACK'}</button>`}
+              : forcedSwitchReason === 'pivot'
+                ? ''
+                : `<button class="pk-back-btn sm" data-pk-menu="root">← ${isZh ? '返回' : 'BACK'}</button>`}
           </div>
           <div class="ds-party-grid compact">${slots.join('')}</div>
           ${previewHtml}
@@ -1547,6 +1563,8 @@
               const effStr = act.eff >= 4 ? (isZh ? ' 四倍克制!' : ' 4× Super!') : act.eff >= 2 ? (isZh ? ' 效果拔群!' : ' Super Effective!') : act.eff < 1 ? (isZh ? ' 效果不好' : ' Resisted') : '';
               const stStr = act.inflictedStatus ? ` · ${statusLabel(act.inflictedStatus, isZh)}!` : '';
               const heldStr = act.heldAt1 ? (isZh ? ' · 留1HP!' : ' · Held 1HP!') : '';
+              const boostNotes = isZh ? act.boostNotesZh : (act.boostNotesEn || act.boostNotesZh);
+              const boostStr = Array.isArray(boostNotes) && boostNotes.length > 0 ? ` · ${boostNotes.join(' / ')}` : '';
               let mainStr;
               if (isDisguise) {
                 mainStr = act.damage > 0
@@ -1558,7 +1576,7 @@
               } else {
                 mainStr = `-${act.damage} HP${hitStr}`;
               }
-              popSlot.innerHTML = `<div class="eff-pop ${act.eff >= 2 || act.crit ? 'super' : 'resist'}">${mainStr}${critStr}${effStr}${stStr}${heldStr}</div>`;
+              popSlot.innerHTML = `<div class="eff-pop ${act.eff >= 2 || act.crit ? 'super' : 'resist'}">${mainStr}${critStr}${effStr}${stStr}${heldStr}${esc(boostStr)}</div>`;
               triggerPostImpact();
             };
             // Hit-stop freeze frame (75ms) on Super Effective or Critical Hits!
@@ -1707,42 +1725,77 @@
       runAt(0);
     }
 
-    function playCounterSequence({ counterAnim, counterAction, leadStatus, resState, leadOutcome, lostCoins }) {
+    function playCounterSequence({ counterAnim, counterAction, leadStatus, resState, leadOutcome, lostCoins, skipIntroAbilities = false, expGain = 0, coinBonus = 0, levelUps = [] }) {
       const finalize = () => {
         const nextWild = resState?.wildQueue?.find((w) => w.id === wild.id);
         const nextLead = resState?.party?.[0];
         if (nextWild) wild = nextWild;
         if (nextLead) lead = nextLead;
 
-        const effLeadStatus = counterAnim && counterAnim.leadStatus !== undefined ? counterAnim.leadStatus : leadStatus;
+        const finalOutcome = counterAnim?.outcome || leadOutcome;
+        if (nextLead) {
+          setHpUi('lead', nextLead.hp ?? counterAnim?.leadEndHp ?? 0, nextLead.maxHp ?? counterAnim?.leadMaxHp ?? 50);
+        } else if (counterAnim?.leadEndHp !== undefined) {
+          setHpUi('lead', counterAnim.leadEndHp, counterAnim.leadMaxHp ?? lead.maxHp ?? 50);
+        }
+        if (finalOutcome === 'ko') {
+          setHpUi('wild', 0, wild.maxHp ?? counterAnim?.wildMaxHp ?? 50);
+        } else if (nextWild) {
+          setHpUi('wild', nextWild.hp ?? counterAnim?.wildEndHp ?? wild.hp, nextWild.maxHp ?? counterAnim?.wildMaxHp ?? wild.maxHp);
+        } else if (counterAnim?.wildEndHp !== undefined) {
+          setHpUi('wild', counterAnim.wildEndHp, counterAnim.wildMaxHp ?? wild.maxHp ?? 50);
+        }
+
+        const effLeadStatus = counterAnim && counterAnim.leadStatus !== undefined
+          ? counterAnim.leadStatus
+          : (leadStatus !== undefined ? leadStatus : (lead.status ?? null));
         setSideStatusUi('lead', effLeadStatus);
-        if (counterAnim && counterAnim.wildStatus !== undefined) {
-          setSideStatusUi('wild', counterAnim.wildStatus);
-        }
-        if (counterAnim) {
-          if (counterAnim.leadBoosts || counterAnim.wildBoosts) {
-            refreshBoostsUi(counterAnim.leadBoosts || wild.leadBoosts, counterAnim.wildBoosts || wild.wildBoosts);
-          }
-          if ('weatherInfo' in counterAnim) {
-            setWeatherUi(counterAnim.weatherInfo);
-          }
-        }
+        const effWildStatus = counterAnim && counterAnim.wildStatus !== undefined
+          ? counterAnim.wildStatus
+          : (wild.status ?? null);
+        setSideStatusUi('wild', effWildStatus);
+        refreshBoostsUi(
+          counterAnim?.leadBoosts || wild.leadBoosts,
+          counterAnim?.wildBoosts || wild.wildBoosts
+        );
+        setWeatherUi(
+          counterAnim && 'weatherInfo' in counterAnim ? counterAnim.weatherInfo : wild.weatherInfo
+        );
+        const newExpPct = lead.level >= 100 ? 100 : Math.min(100, Math.round(((lead.exp || 0) / Math.max(1, lead.expNext || 100)) * 100));
+        expBarEl.style.width = `${newExpPct}%`;
+        leadLvEl.innerHTML = `<small>Lv.</small>${lead.level}`;
         refreshPartyStrip();
 
-        const finalOutcome = counterAnim?.outcome || leadOutcome;
         if (finalOutcome === 'whiteout' || finalOutcome === 'fainted') {
           handleLeadDown(finalOutcome, 0, lostCoins || 0);
         } else if (finalOutcome === 'ko') {
           ended = true;
           Sfx.victory();
           wildImg.classList.add('anim-faint');
+          const effExp = counterAnim?.expGain ?? expGain ?? 0;
+          const effCoins = counterAnim?.coinBonus ?? coinBonus ?? 0;
+          const effLevelUps = counterAnim?.levelUps || levelUps || [];
+          const koChips = [];
+          if (effExp > 0) koChips.push(isZh ? `经验 +${effExp}` : `EXP +${effExp}`);
+          if (effCoins > 0) koChips.push(isZh ? `金币 +${effCoins}` : `Coins +${effCoins}`);
+          for (const x of effLevelUps) koChips.push(isZh ? `${x.zh} → Lv.${x.level}` : `${x.en} → Lv.${x.level}`);
+          if (effExp > 0 || effCoins > 0) {
+            popSlot.innerHTML = `<div class="reward-pop">+${effExp} EXP · +${effCoins} Coins</div>`;
+          }
           setNarration(
             isZh
               ? `野生的 <span class="pk-hl">${esc(getWildName())}</span> 倒下了！`
               : `Wild <span class="pk-hl">${esc(getWildName())}</span> fainted!`,
             true,
-            isZh ? '继续 ▶' : 'Continue ▶'
+            isZh ? '继续 ▶' : 'Continue ▶',
+            koChips
           );
+        } else if (counterAnim?.needsSwitch && counterAnim?.switchReason === 'pivot') {
+          forcedSwitchReason = 'pivot';
+          selectedPartyUid = null;
+          animating = false;
+          menu = 'party';
+          renderBottom();
         } else {
           animating = false;
           menu = 'root';
@@ -1750,13 +1803,25 @@
         }
       };
 
-      if (counterAnim && (Array.isArray(counterAnim.actions) || Array.isArray(counterAnim.statusTicks))) {
-        if ('weatherInfo' in counterAnim) setWeatherUi(counterAnim.weatherInfo);
-        playActionsSequence(counterAnim.actions || [], () => runStatusTicks(counterAnim.statusTicks || [], finalize));
-      } else if (counterAction) {
-        playSingleAction(counterAction, finalize);
+      const introAbilities = !skipIntroAbilities && Array.isArray(counterAnim?.abilityEvents)
+        ? counterAnim.abilityEvents.filter((ab) => ab && ab.abilityEn !== 'Disguise' && !ab.duringAction)
+        : [];
+
+      const runBody = () => {
+        if (counterAnim && (Array.isArray(counterAnim.actions) || Array.isArray(counterAnim.statusTicks))) {
+          if ('weatherInfo' in counterAnim) setWeatherUi(counterAnim.weatherInfo);
+          playActionsSequence(counterAnim.actions || [], () => runStatusTicks(counterAnim.statusTicks || [], finalize));
+        } else if (counterAction) {
+          playSingleAction(counterAction, finalize);
+        } else {
+          finalize();
+        }
+      };
+
+      if (introAbilities.length > 0) {
+        playIntroAbilities(introAbilities, runBody);
       } else {
-        finalize();
+        runBody();
       }
     }
 
@@ -1787,7 +1852,7 @@
       if (!document.body.contains(el)) { window.removeEventListener('keydown', onKeyDown); return; }
       if (animating) return;
       if (e.key === 'Escape') {
-        if (menu !== 'root' && !ended && !mustSwitch) { Sfx.back(); menu = 'root'; renderBottom(); }
+        if (menu !== 'root' && !ended && !forcedSwitchReason) { Sfx.back(); menu = 'root'; renderBottom(); }
         else close();
         return;
       }
@@ -1823,6 +1888,7 @@
       if (menuBtn && !ended) {
         if (menuBtn.dataset.pkMenu === 'root') Sfx.back(); else Sfx.blip();
         menu = menuBtn.dataset.pkMenu;
+        if (menu === 'party') selectedPartyUid = null;
         rareKoArmed = false;
         renderBottom();
         return;
@@ -1855,74 +1921,237 @@
         return;
       }
 
-      // IN-BATTLE SWITCH POKÉMON
+      // IN-BATTLE SWITCH POKÉMON (Voluntary / Post-Faint / U-turn Pivot)
       const swBtn = e.target.closest('[data-pk-switch]');
       if (swBtn && !swBtn.disabled && !ended && typeof onSwitch === 'function') {
-        const wasFainted = mustSwitch;
+        const prevForced = forcedSwitchReason;
+        forcedSwitchReason = null;
         animating = true;
-        mustSwitch = false;
         menu = 'anim';
         const oldName = getLeadName();
-        if (!wasFainted) {
+
+        let res = null;
+        try {
+          res = await onSwitch(swBtn.dataset.pkSwitch, wild.id);
+        } catch (err) {
+          forcedSwitchReason = prevForced;
+          const errMsg = err?.message || String(err || '');
+          if (errMsg) {
+            setNarration(`⚠️ ${esc(errMsg)}`);
+            after(900, () => {
+              animating = false;
+              menu = prevForced ? 'party' : 'root';
+              renderBottom();
+            });
+          } else {
+            animating = false;
+            menu = prevForced ? 'party' : 'root';
+            renderBottom();
+          }
+          return;
+        }
+
+        if (!res?.ok) {
+          forcedSwitchReason = prevForced;
+          const errMsg = isZh ? (res?.error || res?.errorEn) : (res?.errorEn || res?.error);
+          if (errMsg) {
+            setNarration(`⚠️ ${esc(errMsg)}`);
+            after(950, () => {
+              animating = false;
+              menu = prevForced ? 'party' : 'root';
+              renderBottom();
+            });
+          } else {
+            animating = false;
+            menu = prevForced ? 'party' : 'root';
+            renderBottom();
+          }
+          return;
+        }
+
+        if (prevForced !== 'fainted') {
           setNarration(isZh ? `回来吧，<b>${esc(oldName)}</b>！` : `Come back, <b>${esc(oldName)}</b>!`);
           leadImg.classList.add('anim-absorb');
         } else {
           setNarration(isZh ? `派出下一只宝可梦…` : `Sending out next Pokémon…`);
         }
-        let res = null;
-        try {
-          res = await onSwitch(swBtn.dataset.pkSwitch);
-        } catch {
-          leadImg.classList.remove('anim-absorb', 'anim-faint');
-          animating = false;
-          menu = wasFainted ? 'party' : 'root';
-          renderBottom();
-          return;
-        }
-        after(wasFainted ? 220 : 420, () => {
-          const nextLead = res?.state?.party?.[0];
-          const nextWild = res?.state?.wildQueue?.find((w) => w.id === wild.id);
+
+        after(prevForced === 'fainted' ? 220 : 420, () => {
+          const nextLead = res.state?.party?.[0];
+          const nextWild = res.state?.wildQueue?.find((w) => w.id === wild.id);
           if (nextLead) lead = nextLead;
-          if (nextWild) wild = nextWild;
-          leadImg.classList.remove('anim-absorb', 'anim-faint');
-          refreshLeadHudFromState();
+          const sp = getLeadSp();
+          const startHp = res.leadStartHp ?? nextLead?.hp ?? nextLead?.maxHp ?? 50;
+          const startMaxHp = res.leadMaxHp ?? nextLead?.maxHp ?? 50;
+          const startStatus = res.leadStartStatus !== undefined ? res.leadStartStatus : (nextLead?.status ?? null);
+
+          leadNameEl.innerHTML = `${lead.shiny ? '<span class="pk-shiny-star">★</span>' : ''}${esc(getLeadName())} ${genderHtml(lead.gender)} <span id="pk-lead-status">${statusPillHtml(startStatus, isZh)}</span>`;
+          leadLvEl.innerHTML = `<small>Lv.</small>${lead.level}`;
+          leadImg.classList.remove('anim-absorb', 'anim-faint', 'fallback-flip');
+          leadImg.classList.toggle('shiny-glow', Boolean(lead.shiny));
+          const leadChain = backSpriteChain(sp, lead.shiny);
+          leadImg.src = leadChain[0] || FALLBACK_POKEBALL_DATA_URI;
+          attachSpriteFallback(leadImg, leadChain);
+          setHpUi('lead', startHp, startMaxHp);
+          const newExpPct = lead.level >= 100 ? 100 : Math.min(100, Math.round(((lead.exp || 0) / Math.max(1, lead.expNext || 100)) * 100));
+          expBarEl.style.width = `${newExpPct}%`;
+          hoveredMoveId = null;
+          selectedPartyUid = null;
+          refreshBoostsUi({ atk: 0, def: 0, spa: 0, spd: 0, spe: 0 }, wild.wildBoosts);
+
           leadImg.classList.add('anim-caught-reveal');
           setNarration(isZh ? `去吧！<b>${esc(getLeadName())}</b>！` : `Go! <b>${esc(getLeadName())}</b>!`);
-          const finishSwitch = () => {
+
+          const afterSendOut = () => {
             leadImg.classList.remove('anim-caught-reveal');
-            animating = false;
-            menu = 'root';
-            renderBottom();
+            const switchAbilities = (res.abilityEvents || []).filter((ab) => ab && ab.abilityEn !== 'Disguise');
+            playIntroAbilities(switchAbilities, () => {
+              if (res.weatherInfo !== undefined) setWeatherUi(res.weatherInfo);
+              if (res.leadBoosts || res.wildBoosts) {
+                refreshBoostsUi(
+                  res.leadBoosts || { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+                  res.wildBoosts || wild.wildBoosts
+                );
+              }
+              const hasCounter = Boolean(
+                (res.counterAnim?.actions?.length > 0)
+                || (res.counterAnim?.statusTicks?.length > 0)
+                || res.counterAction
+              );
+              if (hasCounter) {
+                playCounterSequence({
+                  counterAnim: res.counterAnim,
+                  counterAction: res.counterAction,
+                  leadStatus: res.leadStatus,
+                  resState: res.state,
+                  leadOutcome: res.leadOutcome || res.outcome,
+                  lostCoins: res.lostCoins || 0,
+                  expGain: res.expGain || 0,
+                  coinBonus: res.coinBonus || 0,
+                  levelUps: res.levelUps || [],
+                  skipIntroAbilities: true,
+                });
+              } else {
+                if (nextLead) lead = nextLead;
+                if (nextWild) wild = nextWild;
+                refreshLeadHudFromState();
+                refreshBoostsUi(wild.leadBoosts, wild.wildBoosts);
+                setWeatherUi(wild.weatherInfo);
+                refreshPartyStrip();
+                const finalOutcome = res.leadOutcome || res.outcome;
+                if (finalOutcome === 'whiteout' || finalOutcome === 'fainted') {
+                  handleLeadDown(finalOutcome, res.expGain || 0, res.lostCoins || 0);
+                } else if (finalOutcome === 'ko') {
+                  ended = true;
+                  Sfx.victory();
+                  wildImg.classList.add('anim-faint');
+                  const koChips = [];
+                  if (res.expGain > 0) koChips.push(isZh ? `经验 +${res.expGain}` : `EXP +${res.expGain}`);
+                  if (res.coinBonus > 0) koChips.push(isZh ? `金币 +${res.coinBonus}` : `Coins +${res.coinBonus}`);
+                  for (const x of (res.levelUps || [])) koChips.push(isZh ? `${x.zh} → Lv.${x.level}` : `${x.en} → Lv.${x.level}`);
+                  setNarration(
+                    isZh
+                      ? `野生的 <span class="pk-hl">${esc(getWildName())}</span> 倒下了！`
+                      : `Wild <span class="pk-hl">${esc(getWildName())}</span> fainted!`,
+                    true,
+                    isZh ? '继续 ▶' : 'Continue ▶',
+                    koChips
+                  );
+                } else if (res.needsSwitch && res.switchReason === 'pivot') {
+                  forcedSwitchReason = 'pivot';
+                  selectedPartyUid = null;
+                  animating = false;
+                  menu = 'party';
+                  renderBottom();
+                } else {
+                  animating = false;
+                  menu = 'root';
+                  renderBottom();
+                }
+              }
+            });
           };
+
           if (lead.shiny) {
-            after(240, () => playShinyBurst('player', finishSwitch));
+            after(240, () => playShinyBurst('player', afterSendOut));
           } else {
-            after(620, finishSwitch);
+            after(620, afterSendOut);
           }
         });
         return;
       }
 
-      // IN-BATTLE RAZZ BERRY
+      // IN-BATTLE RAZZ BERRY (Consumes turn -> Wild may counterattack!)
       const berryBtn = e.target.closest('[data-pk-berry]');
       if (berryBtn && !ended && typeof onBerry === 'function') {
         animating = true;
         menu = 'anim';
         setNarration(isZh ? `向 <span class="pk-hl">${esc(getWildName())}</span> 投出了蔓莓果！` : `Tossed a Razz Berry to <span class="pk-hl">${esc(getWildName())}</span>!`);
         ballSlot.innerHTML = '<div class="pk-berry-orb"></div>';
-        const res = await onBerry(wild.id);
+        let res = null;
+        try {
+          res = await onBerry(wild.id);
+        } catch (err) {
+          ballSlot.innerHTML = '';
+          const errMsg = err?.message || String(err || '');
+          if (errMsg) {
+            setNarration(`⚠️ ${esc(errMsg)}`);
+            after(800, () => { animating = false; menu = 'bag'; renderBottom(); });
+          } else {
+            animating = false;
+            menu = 'bag';
+            renderBottom();
+          }
+          return;
+        }
+        if (!res?.ok) {
+          ballSlot.innerHTML = '';
+          const errMsg = isZh ? (res?.error || res?.errorEn) : (res?.errorEn || res?.error);
+          if (errMsg) {
+            setNarration(`⚠️ ${esc(errMsg)}`);
+            after(800, () => { animating = false; menu = 'bag'; renderBottom(); });
+          } else {
+            animating = false;
+            menu = 'bag';
+            renderBottom();
+          }
+          return;
+        }
         after(460, () => {
-          const nextWild = res?.state?.wildQueue?.find((w) => w.id === wild.id);
-          if (nextWild) wild = nextWild;
+          wild = { ...wild, fedBerry: true };
           wildStatusEl.innerHTML = wildStatusBadgesHtml(wild, wild.status, isZh);
           wildImg.classList.add('anim-happy-hop');
           ballSlot.innerHTML = `<div class="pk-star-burst"><span class="pk-star s1">${SVG_HEART_MINI}</span><span class="pk-star s2">${SVG_HEART_MINI}</span><span class="pk-star s3">${SVG_HEART_MINI}</span></div>`;
           after(720, () => {
             wildImg.classList.remove('anim-happy-hop');
             ballSlot.innerHTML = '';
-            animating = false;
-            menu = 'root';
-            renderBottom();
+            const hasCounter = Boolean(
+              (res.counterAnim?.actions?.length > 0)
+              || (res.counterAnim?.statusTicks?.length > 0)
+              || res.counterAction
+            );
+            if (hasCounter) {
+              playCounterSequence({
+                counterAnim: res.counterAnim,
+                counterAction: res.counterAction,
+                leadStatus: res.leadStatus,
+                resState: res.state,
+                leadOutcome: res.leadOutcome,
+                lostCoins: res.lostCoins || 0,
+              });
+            } else {
+              const nextWild = res.state?.wildQueue?.find((w) => w.id === wild.id);
+              const nextLead = res.state?.party?.[0];
+              if (nextWild) wild = nextWild;
+              if (nextLead) lead = nextLead;
+              wildStatusEl.innerHTML = wildStatusBadgesHtml(wild, wild.status, isZh);
+              refreshBoostsUi(wild.leadBoosts, wild.wildBoosts);
+              setWeatherUi(wild.weatherInfo);
+              refreshPartyStrip();
+              animating = false;
+              menu = 'root';
+              renderBottom();
+            }
           });
         });
         return;
@@ -1938,11 +2167,31 @@
         menu = 'anim';
         Sfx.heal();
         setNarration(isZh ? `使用了 <b>${medIt.icon}${esc(medIt.zh)}</b>！` : `Used <b>${medIt.icon}${esc(medIt.en)}</b>!`);
-        const res = await onMedicine(targetUid, itemId, wild.id);
+        let res = null;
+        try {
+          res = await onMedicine(targetUid, itemId, wild.id);
+        } catch (err) {
+          const errMsg = err?.message || String(err || '');
+          if (errMsg) {
+            setNarration(`⚠️ ${esc(errMsg)}`);
+            after(800, () => { animating = false; menu = 'bag'; renderBottom(); });
+          } else {
+            animating = false;
+            menu = 'bag';
+            renderBottom();
+          }
+          return;
+        }
         if (!res?.ok) {
-          animating = false;
-          menu = 'bag';
-          renderBottom();
+          const errMsg = isZh ? (res?.error || res?.errorEn) : (res?.errorEn || res?.error);
+          if (errMsg) {
+            setNarration(`⚠️ ${esc(errMsg)}`);
+            after(800, () => { animating = false; menu = 'bag'; renderBottom(); });
+          } else {
+            animating = false;
+            menu = 'bag';
+            renderBottom();
+          }
           return;
         }
         if (targetUid === lead.uid && res.hpAfterHeal != null) {
@@ -1955,7 +2204,12 @@
         refreshPartyStrip();
         setNarration(isZh ? esc(res.message) : esc(res.messageEn || res.message));
         after(820, () => {
-          if (res.counterAnim || res.counterAction) {
+          const hasCounter = Boolean(
+            (res.counterAnim?.actions?.length > 0)
+            || (res.counterAnim?.statusTicks?.length > 0)
+            || res.counterAction
+          );
+          if (hasCounter) {
             playCounterSequence({
               counterAnim: res.counterAnim,
               counterAction: res.counterAction,
@@ -1969,6 +2223,7 @@
             if (nextLead) lead = nextLead;
             const nextWild = res.state?.wildQueue?.find((w) => w.id === wild.id);
             if (nextWild) wild = nextWild;
+            refreshLeadHudFromState();
             animating = false;
             menu = 'root';
             renderBottom();
@@ -2069,6 +2324,7 @@
             const destLabel = ca.dest === 'party'
               ? (isZh ? '已加入同行队伍' : 'Added to Party')
               : (isZh ? '已传送至电脑箱' : 'Sent to PC Box');
+            refreshPartyStrip();
             setNarration(
               isZh
                 ? `好耶！成功收服了 <span class="pk-hl">${ca.wildShiny ? '★ 闪光 ' : ''}${esc(getWildName())}</span> Lv.${ca.wildLevel}！`
@@ -2099,7 +2355,12 @@
               after(820, () => {
                 wildImg.classList.remove('anim-breakout');
                 ballSlot.innerHTML = '';
-                if (ca.counterAnim || ca.counterAction) {
+                const hasCounter = Boolean(
+                  (ca.counterAnim?.actions?.length > 0)
+                  || (ca.counterAnim?.statusTicks?.length > 0)
+                  || ca.counterAction
+                );
+                if (hasCounter) {
                   playCounterSequence({
                     counterAnim: ca.counterAnim,
                     counterAction: ca.counterAction,
@@ -2109,6 +2370,13 @@
                     lostCoins: ca.lostCoins || 0,
                   });
                 } else {
+                  const nextLead = res.state?.party?.[0];
+                  if (nextLead) lead = nextLead;
+                  const nextWild2 = res.state?.wildQueue?.find((w) => w.id === wild.id);
+                  if (nextWild2) wild = nextWild2;
+                  refreshBoostsUi(wild.leadBoosts, wild.wildBoosts);
+                  setWeatherUi(wild.weatherInfo);
+                  refreshPartyStrip();
                   animating = false;
                   menu = 'root';
                   renderBottom();
@@ -2160,6 +2428,18 @@
           const nextLead = res.state?.party?.[0];
           if (nextWild) wild = nextWild;
           if (nextLead) lead = nextLead;
+          if (nextLead) {
+            setHpUi('lead', nextLead.hp ?? ta.leadEndHp ?? 0, nextLead.maxHp ?? ta.leadMaxHp ?? 50);
+          } else if (ta.leadEndHp !== undefined) {
+            setHpUi('lead', ta.leadEndHp, ta.leadMaxHp ?? lead.maxHp ?? 50);
+          }
+          if (ta.outcome === 'ko') {
+            setHpUi('wild', 0, wild.maxHp ?? ta.wildMaxHp ?? 50);
+          } else if (nextWild) {
+            setHpUi('wild', nextWild.hp ?? ta.wildEndHp ?? wild.hp, nextWild.maxHp ?? ta.wildMaxHp ?? wild.maxHp);
+          } else if (ta.wildEndHp !== undefined) {
+            setHpUi('wild', ta.wildEndHp, ta.wildMaxHp ?? wild.maxHp ?? 50);
+          }
           const newExpPct = lead.level >= 100 ? 100 : Math.min(100, Math.round(((lead.exp || 0) / Math.max(1, lead.expNext || 100)) * 100));
           expBarEl.style.width = `${newExpPct}%`;
           leadLvEl.innerHTML = `<small>Lv.</small>${lead.level}`;
@@ -2190,6 +2470,14 @@
             );
           } else if (ta.outcome === 'fainted' || ta.outcome === 'whiteout') {
             handleLeadDown(ta.outcome, ta.expGain, ta.lostCoins || 0);
+          } else if (ta.outcome === 'ongoing' && ta.needsSwitch && ta.switchReason === 'pivot') {
+            forcedSwitchReason = 'pivot';
+            selectedPartyUid = null;
+            animating = false;
+            rareKoArmed = false;
+            if (ta.weakened) wildImg.classList.add('anim-weakened-pulse');
+            menu = 'party';
+            renderBottom();
           } else {
             animating = false;
             rareKoArmed = false;
@@ -2229,7 +2517,7 @@
         setNarration(isZh ? `去吧！<b>${esc(getLeadName())}</b>！` : `Go! <b>${esc(getLeadName())}</b>!`);
         const openMenu = () => {
           animating = false;
-          menu = 'root';
+          menu = forcedSwitchReason ? 'party' : 'root';
           renderBottom();
         };
         if (lead.shiny) {
@@ -2245,6 +2533,7 @@
         after(800, sendOutLead);
       }
     } else {
+      menu = forcedSwitchReason ? 'party' : 'root';
       renderBottom();
       if (wild.shiny) after(240, () => playShinyBurst('enemy'));
     }

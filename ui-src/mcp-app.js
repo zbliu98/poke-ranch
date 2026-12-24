@@ -107,6 +107,17 @@ function ingestPayload(sc, silent = false) {
 }
 
 async function callAction(args, opts = {}) {
+  if (opts.silent) {
+    try {
+      const res = await app.callServerTool({ name: 'ranch_action', arguments: args });
+      const data = res?.structuredContent;
+      if (data?.state) state = data.state;
+      if (data?.catalog) catalog = data.catalog;
+      return data;
+    } catch {
+      return null;
+    }
+  }
   if (busy) return;
   busy = true;
   try {
@@ -928,7 +939,7 @@ function launchEncounterBattle(wild, fromWalk = false) {
   const lead = state?.party?.[0];
   if (!wild) return;
   if (!state?.pokedex?.[wild.speciesId]?.seen) {
-    callAction({ type: 'mark_seen', speciesId: wild.speciesId }).catch(() => {});
+    callAction({ type: 'mark_seen', speciesId: wild.speciesId }, { silent: true }).catch(() => {});
   }
   if (!lead || (lead.hp ?? lead.maxHp ?? 1) <= 0) {
     triggerTicker(L('leadFaintedWarn'));
@@ -942,8 +953,8 @@ function launchEncounterBattle(wild, fromWalk = false) {
     getState: () => state,
     onTurn: (moveId, mode) => callAction({ type: 'battle_wild', wildId: wild.id, mode, moveId }, { inBattle: true }),
     onCatch: (wId, ballId) => callAction({ type: 'throw_ball', wildId: wId, ballId, inBattle: true }, { inBattle: true }),
-    onBerry: (wId) => callAction({ type: 'feed_berry', wildId: wId }, { inBattle: true }),
-    onSwitch: (uid) => callAction({ type: 'set_lead', uid }, { inBattle: true }),
+    onBerry: (wId) => callAction({ type: 'feed_berry', wildId: wId, inBattle: true }, { inBattle: true }),
+    onSwitch: (uid, wildId) => callAction({ type: 'switch_battle', wildId: wildId || wild.id, uid }, { inBattle: true }),
     onMedicine: (uid, itemId, wId) => callAction({ type: 'use_medicine', uid, itemId, wildId: wId }, { inBattle: true }),
     onRun: (wId) => callAction({ type: 'flee_wild', wildId: wId }, { inBattle: true }),
     onClose: () => render(),
@@ -1039,8 +1050,8 @@ appEl.addEventListener('click', (e) => {
       getState: () => state,
       onTurn: (moveId, mode) => callAction({ type: 'battle_wild', wildId: wild.id, mode, moveId }, { inBattle: true }),
       onCatch: (wId, ballId) => callAction({ type: 'throw_ball', wildId: wId, ballId, inBattle: true }, { inBattle: true }),
-      onBerry: (wId) => callAction({ type: 'feed_berry', wildId: wId }, { inBattle: true }),
-      onSwitch: (uid) => callAction({ type: 'set_lead', uid }, { inBattle: true }),
+      onBerry: (wId) => callAction({ type: 'feed_berry', wildId: wId, inBattle: true }, { inBattle: true }),
+      onSwitch: (uid, wildId) => callAction({ type: 'switch_battle', wildId: wildId || wild.id, uid }, { inBattle: true }),
       onMedicine: (uid, itemId, wId) => callAction({ type: 'use_medicine', uid, itemId, wildId: wId }, { inBattle: true }),
       onRun: (wId) => callAction({ type: 'flee_wild', wildId: wId }, { inBattle: true }),
       onClose: () => render(),

@@ -81,7 +81,7 @@ function runAction(args = {}) {
       result = core.throwBall(state, args.wildId, args.ballId, Boolean(args.inBattle));
       break;
     case 'feed_berry':
-      result = core.feedBerry(state, args.wildId);
+      result = core.feedBerry(state, args.wildId, Boolean(args.inBattle));
       break;
     case 'flee_wild':
       result = core.fleeWild(state, args.wildId);
@@ -110,8 +110,11 @@ function runAction(args = {}) {
     case 'move_container':
       result = core.movePokemonContainer(state, args.uid, args.to);
       break;
+    case 'switch_battle':
+      result = core.switchBattlePokemon(state, args.wildId, args.uid);
+      break;
     case 'set_lead':
-      result = core.setLeadPokemon(state, args.uid);
+      result = args.wildId ? core.switchBattlePokemon(state, args.wildId, args.uid) : core.setLeadPokemon(state, args.uid);
       break;
     case 'heal_party':
       result = core.healParty(state);
@@ -217,7 +220,10 @@ const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        type: { type: 'string' },
+        type: {
+          type: 'string',
+          description: 'Action type (e.g. battle_wild, switch_battle, throw_ball, feed_berry, use_medicine, flee_wild, set_lead, hatch_egg, evolve, buy_item, etc.)',
+        },
         wildId: { type: 'string' },
         pickupId: { type: 'string' },
         ballId: { type: 'string' },
