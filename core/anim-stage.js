@@ -1142,7 +1142,7 @@
                 </label>`}
             <button class="pk-back-btn" data-pk-menu="root">← ${isZh ? '返回' : 'BACK'}</button>
           </div>
-        </div>${isRareWild() && !holdBack ? `<div id="pk-rare-tip" class="pk-rare-banner">⚠️ ${isZh ? '闪光/传说提示：勾选「手下留情」可防误杀！' : 'Shiny/Legendary: check Hold Back to avoid KO!'}</div>` : ''}</div>`;
+        </div>${isRareWild() ? `<div id="pk-rare-tip" class="pk-rare-banner ${holdBack ? 'is-safe' : ''}">${holdBack ? (isZh ? '✅ 已开启手下留情：本次攻击必留 1 HP，放心削血捕捉！' : '✅ Hold Back ON: attack leaves 1 HP for safe capture!') : (isZh ? '⚠️ 闪光/传说提示：勾选「手下留情」可防误杀！' : '⚠️ Shiny/Legendary: check Hold Back to avoid KO!')}</div>` : ''}</div>`;
         return;
       }
 

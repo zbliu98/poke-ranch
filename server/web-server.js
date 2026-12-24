@@ -30,6 +30,23 @@ const MIME = {
 };
 
 const SERVER_BOOT_ID = `${Date.now()}_${process.pid}`;
+const WATCHED_UI_FILES = [
+  path.join(WEB_DIR, 'styles.css'),
+  path.join(WEB_DIR, 'app.js'),
+  path.join(WEB_DIR, 'index.html'),
+  path.join(CORE_DIR, 'anim-stage.js'),
+  path.join(CORE_DIR, 'overworld-map.js'),
+  path.join(CORE_DIR, 'dungeon-gen.js'),
+  path.join(CORE_DIR, 'pixi-dungeon.js'),
+  path.join(CORE_DIR, 'tileset-16bit.js'),
+];
+function getLiveBootId() {
+  let sum = 0;
+  for (const fp of WATCHED_UI_FILES) {
+    try { sum += Math.floor(fs.statSync(fp).mtimeMs); } catch {}
+  }
+  return `${SERVER_BOOT_ID}_${sum.toString(36)}`;
+}
 let state = core.loadSave();
 let lastSaveSig = getSaveSig();
 const sseClients = new Set();
@@ -140,8 +157,9 @@ function serveStaticFile(res, filePath) {
     Expires: '0',
   };
   if (ext === '.html') {
+    const liveVer = getLiveBootId();
     const html = fs.readFileSync(filePath, 'utf8')
-      .replace(/(href|src)="(\.?\/[^"?]+\.(?:css|js))"/g, `$1="$2?v=${SERVER_BOOT_ID}"`);
+      .replace(/(href|src)="((?:\.?\/|\/)[^"?]+\.(?:css|js))"/g, `$1="$2?v=${liveVer}"`);
     res.writeHead(200, headers);
     res.end(html);
     return;
@@ -154,7 +172,7 @@ const server = http.createServer(async (req, res) => {
   const pathname = new URL(req.url, `http://${HOST}:${PORT}`).pathname;
 
   if (req.method === 'GET' && pathname === '/api/health') {
-    return sendJson(res, 200, { ok: true, port: PORT, codexWatching: fs.existsSync(CODEX_SESSIONS_DIR), clients: sseClients.size, bootId: SERVER_BOOT_ID });
+    return sendJson(res, 200, { ok: true, port: PORT, codexWatching: fs.existsSync(CODEX_SESSIONS_DIR), clients: sseClients.size, bootId: getLiveBootId() });
   }
 
   // Lightweight non-blocking poll endpoint (0 persistent sockets — immune to HTTP/1.1 6-connection limit!)
@@ -162,12 +180,13 @@ const server = http.createServer(async (req, res) => {
     const reqUrl = new URL(req.url, `http://${HOST}:${PORT}`);
     const since = reqUrl.searchParams.get('since') || '';
     const sig = getSaveSig();
+    const liveBootId = getLiveBootId();
     if (since && since === sig) {
-      return sendJson(res, 200, { ok: true, changed: false, sig, bootId: SERVER_BOOT_ID });
+      return sendJson(res, 200, { ok: true, changed: false, sig, bootId: liveBootId });
     }
     reloadState();
     const enriched = core.enrichStateForClient(state);
-    return sendJson(res, 200, { ok: true, changed: true, sig: lastSaveSig, bootId: SERVER_BOOT_ID, state: enriched });
+    return sendJson(res, 200, { ok: true, changed: true, sig: lastSaveSig, bootId: liveBootId, state: enriched });
   }
 
   if (req.method === 'GET' && pathname === '/api/state') {
