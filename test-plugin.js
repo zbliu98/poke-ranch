@@ -725,6 +725,49 @@ function rpc(method, params = {}) {
         assert.strictEqual(medRes.engine, '@pkmn/sim', 'In-battle medicine counterattack must run through @pkmn/sim!');
         assert(medRes.counterAction && medRes.counterAnim, 'In-battle medicine must return counterAction & counterAnim');
       }
+
+      // 12h. Codex Desktop Watcher regression: 32KB+ session_meta, old date folder resume, partial line flush, subagent block
+      {
+        const { createCodexWatcher, isManualCodexSession } = require('./core/codex-watcher.js');
+        const codexTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'poke-ranch-codex-big-'));
+        const oldDir = path.join(codexTmp, '2026', '11', '01');
+        fs.mkdirSync(oldDir, { recursive: true });
+        const bigInstr = 'x'.repeat(32000);
+        const bigManualFile = path.join(oldDir, 'rollout-old-manual.jsonl');
+        const bigSubagentFile = path.join(oldDir, 'rollout-old-subagent.jsonl');
+        fs.writeFileSync(
+          bigManualFile,
+          JSON.stringify({ type: 'session_meta', payload: { source: 'vscode', originator: 'Codex Desktop', base_instructions: { text: bigInstr } } }) + '\n',
+          'utf8'
+        );
+        fs.writeFileSync(
+          bigSubagentFile,
+          JSON.stringify({ type: 'session_meta', payload: { source: { subagent: 'thread_spawn' }, originator: 'Codex Desktop', base_instructions: { text: bigInstr } } }) + '\n',
+          'utf8'
+        );
+        assert.strictEqual(isManualCodexSession(bigManualFile), true, '32KB+ Codex Desktop session_meta MUST be detected as manual!');
+        assert.strictEqual(isManualCodexSession(bigSubagentFile), false, '32KB+ Codex subagent session_meta MUST still be rejected!');
+
+        const hits = [];
+        const watcher = createCodexWatcher((m) => hits.push(m), {
+          sessionsDir: codexTmp,
+          claimsDir: path.join(codexTmp, 'claims'),
+          intervalMs: 999999,
+        });
+        watcher.start();
+        watcher.stop(); // manual polling via pollNow()
+        // Append partial line without newline first -> must NOT drop!
+        const userLine = JSON.stringify({ type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: '帮我检查一下代码' }] } });
+        fs.appendFileSync(bigManualFile, userLine.slice(0, 40), 'utf8');
+        watcher.pollNow();
+        assert.strictEqual(hits.length, 0, 'Incomplete line without newline must wait');
+        fs.appendFileSync(bigManualFile, userLine.slice(40) + '\n', 'utf8');
+        fs.appendFileSync(bigSubagentFile, userLine + '\n', 'utf8');
+        watcher.pollNow();
+        assert.strictEqual(hits.length, 1, 'Resumed old-folder 32KB Codex Desktop prompt must trigger exactly once (subagent ignored)!');
+        assert.strictEqual(hits[0].source, 'codex');
+        fs.rmSync(codexTmp, { recursive: true, force: true });
+      }
     }
 
     console.log('ALL POKE-RANCH PLUGIN & MCP APP TESTS PASSED!');

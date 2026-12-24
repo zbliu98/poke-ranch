@@ -24,14 +24,46 @@ const BOILERPLATE_PREFIXES = [
   '[Automation',
 ];
 
+// Dynamically read the complete first line (Codex Desktop session_meta regularly embeds
+// 20KB–40KB+ of base_instructions, so a fixed 4KB buffer truncates JSON and fails!).
+function readFirstLine(filePath, maxBytes = 512 * 1024) {
+  let fd;
+  try {
+    fd = fs.openSync(filePath, 'r');
+    const chunkSize = 16384;
+    const chunks = [];
+    let total = 0;
+    let foundNl = false;
+    while (total < maxBytes) {
+      const buf = Buffer.allocUnsafe(chunkSize);
+      const bytes = fs.readSync(fd, buf, 0, chunkSize, total);
+      if (bytes <= 0) break;
+      const slice = bytes < chunkSize ? buf.subarray(0, bytes) : buf;
+      const nlIdx = slice.indexOf(0x0a);
+      if (nlIdx >= 0) {
+        chunks.push(slice.subarray(0, nlIdx));
+        foundNl = true;
+        break;
+      }
+      chunks.push(slice);
+      total += bytes;
+    }
+    return {
+      line: Buffer.concat(chunks).toString('utf8').trim(),
+      complete: foundNl,
+    };
+  } catch {
+    return { line: '', complete: false };
+  } finally {
+    if (fd !== undefined) {
+      try { fs.closeSync(fd); } catch {}
+    }
+  }
+}
+
 function isManualCodexSession(filePath) {
   try {
-    const fd = fs.openSync(filePath, 'r');
-    const buf = Buffer.alloc(4096);
-    const bytes = fs.readSync(fd, buf, 0, buf.length, 0);
-    fs.closeSync(fd);
-    if (bytes <= 0) return false;
-    const firstLine = buf.toString('utf8', 0, bytes).split('\n')[0].trim();
+    const { line: firstLine } = readFirstLine(filePath);
     if (!firstLine) return false;
     const obj = JSON.parse(firstLine);
     if (obj.type !== 'session_meta' || !obj.payload) return false;
@@ -95,18 +127,26 @@ function createCodexWatcher(onPrompt, opts = {}) {
     } catch {}
   }
 
-  function getRecentDirs() {
-    const dirs = [];
-    const now = new Date();
-    for (let delta = 0; delta <= 1; delta++) {
-      const d = new Date(now.getTime() - delta * 86400000);
-      const y = String(d.getFullYear());
-      const m = String(d.getMonth() + 1).padStart(2, '0');
-      const day = String(d.getDate()).padStart(2, '0');
-      const dir = path.join(sessionsDir, y, m, day);
-      if (fs.existsSync(dir)) dirs.push(dir);
+  // Scan ALL session files across YYYY/MM/DD folders (~3-5ms total) so resumed threads
+  // created days or weeks ago still trigger reliably when the user sends follow-ups!
+  function listSessionFiles() {
+    const out = [];
+    if (!fs.existsSync(sessionsDir)) return out;
+    function walk(dir, depth) {
+      if (depth > 4) return;
+      let entries;
+      try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+      for (const entry of entries) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          walk(full, depth + 1);
+        } else if (entry.isFile() && entry.name.endsWith('.jsonl')) {
+          out.push(full);
+        }
+      }
     }
-    return dirs;
+    walk(sessionsDir, 0);
+    return out;
   }
 
   function extractUserText(obj) {
@@ -115,83 +155,104 @@ function createCodexWatcher(onPrompt, opts = {}) {
     if (!p || p.type !== 'message' || p.role !== 'user') return null;
     const content = Array.isArray(p.content) ? p.content : [];
     const texts = [];
+    let hasImage = false;
+    let hasBoilerplate = false;
     for (const block of content) {
-      if (block && (block.type === 'input_text' || block.type === 'text') && typeof block.text === 'string') {
+      if (!block) continue;
+      if ((block.type === 'input_text' || block.type === 'text') && typeof block.text === 'string') {
         const t = block.text.trim();
         if (!t) continue;
-        if (BOILERPLATE_PREFIXES.some((pre) => t.startsWith(pre))) continue;
+        if (BOILERPLATE_PREFIXES.some((pre) => t.startsWith(pre))) {
+          hasBoilerplate = true;
+          continue;
+        }
         texts.push(t);
+      } else if (block.type === 'input_image' || block.type === 'image') {
+        hasImage = true;
       }
     }
-    return texts.length ? texts.join('\n') : null;
+    if (texts.length) return texts.join('\n');
+    if (hasImage && !hasBoilerplate) return '[image]';
+    return null;
   }
 
   function checkManual(full) {
     if (manualDecisionCache.has(full)) return manualDecisionCache.get(full);
-    const ok = isManualCodexSession(full);
-    // Only cache once file has at least one newline
+    const { line, complete } = readFirstLine(full);
+    if (!line) return false;
+    let ok = false;
     try {
-      if (fs.statSync(full).size > 64) manualDecisionCache.set(full, ok);
-    } catch {}
+      const obj = JSON.parse(line);
+      if (obj.type === 'session_meta' && obj.payload && typeof obj.payload.source === 'string') {
+        const src = obj.payload.source.toLowerCase();
+        const originator = String(obj.payload.originator || '');
+        ok = ALLOWED_HUMAN_SOURCES.has(src) && !BLOCKED_ORIGINATOR_RE.test(originator);
+      }
+    } catch {
+      ok = false;
+    }
+    // Only cache decision once the complete first line (terminated by \n) has been written!
+    if (complete) manualDecisionCache.set(full, ok);
     return ok;
   }
 
   function initOffsets() {
-    for (const dir of getRecentDirs()) {
+    for (const full of listSessionFiles()) {
       try {
-        for (const name of fs.readdirSync(dir)) {
-          if (!name.endsWith('.jsonl')) continue;
-          const full = path.join(dir, name);
-          fileOffsets.set(full, fs.statSync(full).size);
-          checkManual(full);
-        }
+        fileOffsets.set(full, fs.statSync(full).size);
+        checkManual(full);
       } catch {}
     }
   }
 
   function poll() {
-    for (const dir of getRecentDirs()) {
-      let entries;
-      try { entries = fs.readdirSync(dir); } catch { continue; }
-      for (const name of entries) {
-        if (!name.endsWith('.jsonl')) continue;
-        const full = path.join(dir, name);
-        let stat;
-        try { stat = fs.statSync(full); } catch { continue; }
-        if (!fileOffsets.has(full)) fileOffsets.set(full, 0);
-        const prev = fileOffsets.get(full);
-        if (stat.size <= prev) continue;
+    for (const full of listSessionFiles()) {
+      let stat;
+      try { stat = fs.statSync(full); } catch { continue; }
+      if (!fileOffsets.has(full)) fileOffsets.set(full, 0);
+      const prev = fileOffsets.get(full);
+      if (stat.size <= prev) continue;
 
-        // Always advance offset, but only emit prompt ticks for manual interactive sessions
-        const isManual = checkManual(full);
-        if (!isManual) {
+      // Always check if first line is complete before caching/skipping non-manual sessions
+      const isManual = checkManual(full);
+      if (!isManual) {
+        if (manualDecisionCache.get(full) === false) {
           fileOffsets.set(full, stat.size);
+        }
+        continue;
+      }
+
+      try {
+        const readLen = stat.size - prev;
+        const fd = fs.openSync(full, 'r');
+        const buf = Buffer.alloc(readLen);
+        const bytesRead = fs.readSync(fd, buf, 0, readLen, prev);
+        fs.closeSync(fd);
+        if (bytesRead <= 0) continue;
+        const chunk = bytesRead < readLen ? buf.subarray(0, bytesRead) : buf;
+        const lastNl = chunk.lastIndexOf(0x0a);
+        if (lastNl < 0) {
+          // Incomplete line still being flushed by Codex — wait for newline on next poll!
           continue;
         }
-
-        try {
-          const fd = fs.openSync(full, 'r');
-          const buf = Buffer.alloc(stat.size - prev);
-          fs.readSync(fd, buf, 0, buf.length, prev);
-          fs.closeSync(fd);
-          fileOffsets.set(full, stat.size);
-          let cursor = prev;
-          for (const rawLine of buf.toString('utf8').split('\n')) {
-            const lineStart = cursor;
-            cursor += Buffer.byteLength(rawLine, 'utf8') + 1;
-            const trimmed = rawLine.trim();
-            if (!trimmed) continue;
-            try {
-              const obj = JSON.parse(trimmed);
-              const txt = extractUserText(obj);
-              if (txt && tryClaimPromptEvent(full, lineStart, trimmed)) {
-                const hasCode = /```|function |def |class |SELECT |npm |git |python/.test(txt);
-                onPrompt({ source: 'codex', chars: txt.length, hasCode });
-              }
-            } catch {}
-          }
-        } catch {}
-      }
+        fileOffsets.set(full, prev + lastNl + 1);
+        const completeText = chunk.subarray(0, lastNl).toString('utf8');
+        let cursor = prev;
+        for (const rawLine of completeText.split('\n')) {
+          const lineStart = cursor;
+          cursor += Buffer.byteLength(rawLine, 'utf8') + 1;
+          const trimmed = rawLine.trim();
+          if (!trimmed) continue;
+          try {
+            const obj = JSON.parse(trimmed);
+            const txt = extractUserText(obj);
+            if (txt && tryClaimPromptEvent(full, lineStart, trimmed)) {
+              const hasCode = /```|function |def |class |SELECT |npm |git |python/.test(txt);
+              onPrompt({ source: 'codex', chars: txt.length, hasCode, text: txt.slice(0, 120) });
+            }
+          } catch {}
+        }
+      } catch {}
     }
   }
 
@@ -217,4 +278,4 @@ function createCodexWatcher(onPrompt, opts = {}) {
   };
 }
 
-module.exports = { createCodexWatcher, isManualCodexSession };
+module.exports = { createCodexWatcher, isManualCodexSession, readFirstLine };
