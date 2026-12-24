@@ -250,6 +250,17 @@ const SVG_SPOT_TUFT = `<svg class="spot-tuft-svg" viewBox="0 0 64 48" width="60"
   <path d="M33 46 Q36 26 44 16 Q46 30 43 46 Z" fill="#4ade80"/>
 </svg>`;
 
+const OW_ICONS = {
+  grass: `<svg class="ow-ico" viewBox="0 0 12 12" width="14" height="14" shape-rendering="crispEdges"><path d="M1 2h1v2H1zm9 0h1v2h-1zM2 1h1v1H2zm7 0h1v1H9z" fill="#bbf7d0"/><path d="M5 2h2v3H5zM2 4h2v3H2zm6 0h2v3H8zM1 6h10v4H1z" fill="#14532d"/><path d="M5 3h2v4H5zM2 5h2v3H2zm6 0h2v3H8zM3 7h6v3H3z" fill="#22c55e"/><path d="M5 2h1v2H5zM2 4h1v2H2zm7 0h1v2H9z" fill="#86efac"/></svg>`,
+  shiny: `<svg class="ow-ico" viewBox="0 0 12 12" width="14" height="14" shape-rendering="crispEdges"><path d="M6 0h1v1H6zm0 6h1v1H6zM3 3h1v1H3zm6 0h1v1H9zM5 2h1v1H5zm2 0h1v1H7zM5 4h1v1H5zm2 0h1v1H7z" fill="#f59e0b"/><path d="M6 1h1v5H6zM4 3h5v1H4z" fill="#fef08a"/><rect x="6" y="3" width="1" height="1" fill="#ffffff"/><path d="M1 8h10v3H1z" fill="#15803d"/><path d="M2 7h2v3H2zm3 1h3v3H5zm4-1h2v3H9z" fill="#84cc16"/><path d="M2 7h1v1H2zm8 0h1v1h-1z" fill="#fde047"/></svg>`,
+  legend: `<svg class="ow-ico" viewBox="0 0 12 12" width="14" height="14" shape-rendering="crispEdges"><path d="M5 0h2v1H5zm0 10h2v1H5zM0 5h1v2H0zm11 0h1v2h-1zM3 3h6v5H3z" fill="#a855f7"/><path d="M5 1h2v9H5zM1 5h10v2H1z" fill="#e9d5ff"/><rect x="5" y="5" width="2" height="2" fill="#ffffff"/></svg>`,
+  ball: `<svg class="ow-ico" viewBox="0 0 11 11" width="13" height="13" shape-rendering="crispEdges"><path d="M3 0h5v1h2v2h1v5h-1v2H8v1H3v-1H1V8H0V3h1V1h2z" fill="#161926"/><path d="M3 1h5v1h2v3H1V2h2z" fill="#ef4444"/><path d="M1 6h9v3H8v1H3V9H1z" fill="#f8fafc"/><rect x="1" y="5" width="9" height="1" fill="#161926"/><rect x="4" y="4" width="3" height="3" fill="#161926"/><rect x="5" y="5" width="1" height="1" fill="#ffffff"/><rect x="3" y="2" width="1" height="1" fill="#fecaca"/></svg>`,
+  goldBall: `<svg class="ow-ico" viewBox="0 0 11 11" width="13" height="13" shape-rendering="crispEdges"><path d="M3 0h5v1h2v2h1v5h-1v2H8v1H3v-1H1V8H0V3h1V1h2z" fill="#161926"/><path d="M3 1h5v1h2v3H1V2h2z" fill="#f59e0b"/><path d="M1 6h9v3H8v1H3V9H1z" fill="#fef9c3"/><rect x="1" y="5" width="9" height="1" fill="#161926"/><rect x="4" y="4" width="3" height="3" fill="#161926"/><rect x="5" y="5" width="1" height="1" fill="#fef08a"/><rect x="3" y="2" width="2" height="1" fill="#ffffff"/></svg>`,
+  sparkle: `<svg class="ow-ico" viewBox="0 0 11 11" width="13" height="13" shape-rendering="crispEdges"><path d="M5 0h1v2H5zm0 9h1v2H5zM0 5h2v1H0zm9 0h2v1H9zM3 3h1v1H3zm4 0h1v1H7zM3 7h1v1H3zm4 0h1v1H7z" fill="#38bdf8"/><path d="M5 2h1v7H5zM2 5h7v1H2z" fill="#fef08a"/><rect x="5" y="5" width="1" height="1" fill="#ffffff"/></svg>`,
+  stairs: `<svg class="ow-ico" viewBox="0 0 12 12" width="13" height="13" shape-rendering="crispEdges"><rect x="1" y="1" width="10" height="10" fill="#1e1b4b"/><path d="M0 0h12v12H0V0zm1 1v10h10V1H1z" fill="#fde047"/><rect x="2" y="2" width="8" height="2" fill="#e2e8f0"/><rect x="3" y="5" width="6" height="2" fill="#cbd5e1"/><rect x="4" y="8" width="4" height="2" fill="#94a3b8"/></svg>`,
+  lock: `<svg class="ow-ico" viewBox="0 0 11 12" width="12" height="13" shape-rendering="crispEdges"><path d="M3 1h5v1h1v3H7V2H4v3H2V2h1z" fill="#94a3b8"/><rect x="1" y="5" width="9" height="6" fill="#475569"/><rect x="2" y="6" width="7" height="4" fill="#64748b"/><rect x="5" y="7" width="1" height="2" fill="#0f172a"/></svg>`,
+};
+
 function renderWildTab() {
   const zone = catalog.zones.find((z) => z.id === state.zoneId) || catalog.zones[0];
   const lead = state.party[0];
@@ -262,9 +273,10 @@ function renderWildTab() {
   const spotPills = state.wildQueue.slice().reverse().map((w, idx) => {
     const isLeg = w.species?.rarity === 'legendary';
     const cls = w.shiny ? 'shiny' : isLeg ? 'legendary' : '';
+    const ico = w.shiny ? OW_ICONS.shiny : isLeg ? OW_ICONS.legend : OW_ICONS.grass;
     const label = w.shiny ? L('grassShiny') : isLeg ? L('grassLegend') : `${L('grassRustle')} #${idx + 1}`;
     return `<span class="ow-spot-chip ${cls}">
-      <button class="ow-spot-go" data-walk-wild="${w.id}">👣 ${label}${w.weakened ? ` (${L('grassWeakened')})` : ''}</button>
+      <button class="ow-spot-go" data-walk-wild="${w.id}">${ico}<span>${label}${w.weakened ? ` (${L('grassWeakened')})` : ''}</span></button>
       <button class="ow-spot-x" data-flee="${w.id}" title="${L('dismissGrass')}">✕</button>
     </span>`;
   }).join('');
@@ -273,18 +285,19 @@ function renderWildTab() {
   const dg = state.dungeon || { floor: 1, maxFloor: 1, seed: 104729, floorCredits: 0 };
   const pickupPills = mapPickups.map((pk) => {
     const cls = pk.kind === 'gold_ball' ? 'pickup-gold' : pk.kind === 'hidden_sparkle' ? 'pickup-sparkle' : 'pickup-ball';
+    const ico = pk.kind === 'gold_ball' ? OW_ICONS.goldBall : pk.kind === 'hidden_sparkle' ? OW_ICONS.sparkle : OW_ICONS.ball;
     const label = pk.kind === 'gold_ball'
-      ? (isZh() ? '💛 金色道具球' : '💛 Golden Ball')
+      ? (isZh() ? '金色道具球' : 'Golden Ball')
       : pk.kind === 'hidden_sparkle'
-        ? (isZh() ? '✨ 隐藏闪光' : '✨ Hidden Glint')
-        : (isZh() ? '🔴 道具球' : '🔴 Item Ball');
+        ? (isZh() ? '隐藏闪光' : 'Hidden Glint')
+        : (isZh() ? '道具球' : 'Item Ball');
     return `<span class="ow-spot-chip ${cls}">
-      <button class="ow-spot-go" data-walk-pickup="${pk.id}">${label}</button>
+      <button class="ow-spot-go" data-walk-pickup="${pk.id}">${ico}<span>${label}</span></button>
     </span>`;
   }).join('');
   const stairsPill = dg.floorCredits > 0
-    ? `<span class="ow-spot-chip pickup-stairs"><button class="ow-spot-go" data-walk-stairs="1">🪜 B${dg.floor + 1}F (×${dg.floorCredits})</button></span>`
-    : `<span class="ow-spot-chip pickup-stairs-locked"><button class="ow-spot-go" data-walk-stairs="1">🔒 B${dg.floor + 1}F</button></span>`;
+    ? `<span class="ow-spot-chip pickup-stairs"><button class="ow-spot-go" data-walk-stairs="1">${OW_ICONS.stairs}<span>B${dg.floor + 1}F (×${dg.floorCredits})</span></button></span>`
+    : `<span class="ow-spot-chip pickup-stairs-locked"><button class="ow-spot-go" data-walk-stairs="1">${OW_ICONS.lock}<span>B${dg.floor + 1}F</span></button></span>`;
   const allPills = `${pickupPills}${spotPills}${stairsPill}`;
   const zoneSelectOpts = catalog.zones.map((z) => `<option value="${z.id}" ${z.id === state.zoneId ? 'selected' : ''}>${z.icon} ${esc(zoneName(z))} (Lv.${z.minLv}–${z.maxLv})</option>`).join('');
   const dungeonBar = `<div class="dg-toolbar">

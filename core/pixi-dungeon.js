@@ -140,7 +140,7 @@
     return null;
   }
 
-  function renderLightingFrame(baseCanvas, { mapData, cw, ch, ts, tSec, explored, visible, px, py, stairsUnlocked, pickupSpots, mapPickups }) {
+  function renderLightingFrame(baseCanvas, { mapData, cw, ch, ts, tSec, explored, visible, px, py, stairsUnlocked, pickupSpots, mapPickups, wildSpots, wildQueue }) {
     const inst = attachToWrap(baseCanvas);
     if (!inst || !inst.ready || !mapData) return false;
 
@@ -200,6 +200,22 @@
         const tint = pk.kind === 'gold_ball' ? 0xfde047 : 0x7dd3fc;
         const pulse = 0.28 + 0.12 * Math.sin(tSec * 6.0 + pos.x);
         placeLight((pos.x + 0.5) * ts, (pos.y + 0.5) * ts, ts * 1.75, tint, pulse);
+      }
+    }
+
+    // 4b. Discovered Poké Radar Shiny & Legendary Grass GPU Halos
+    if (wildSpots && Array.isArray(wildQueue)) {
+      for (const w of wildQueue) {
+        const pos = wildSpots.get(w.id);
+        if (!pos) continue;
+        if (explored && !explored.has(`${pos.x},${pos.y}`)) continue;
+        const isShiny = Boolean(w.shiny);
+        const isLeg = w.species?.rarity === 'legendary';
+        if (isShiny || isLeg) {
+          const tint = isShiny ? 0xfde047 : 0xc084fc;
+          const pulse = 0.28 + 0.13 * Math.sin(tSec * 5.4 + pos.x * 1.7 + pos.y);
+          placeLight((pos.x + 0.5) * ts, (pos.y + 0.5) * ts, ts * 1.85, tint, pulse);
+        }
       }
     }
 

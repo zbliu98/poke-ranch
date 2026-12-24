@@ -386,7 +386,8 @@
           if (t === 0) {
             ctx.drawImage(atlas.pathVariants[(x + y) & 1], rx, ry, rw, rh);
           } else if (t === 2) {
-            ctx.drawImage(atlas.grassFrames[grassFrameIdx], rx, ry, rw, rh);
+            const tileBreeze = Math.floor(tSec * 1.7 + x * 0.45 + y * 0.3) & 1;
+            ctx.drawImage(atlas.grassFrames[tileBreeze], rx, ry, rw, rh);
           } else if (t === 5) {
             ctx.drawImage(stairsUnlocked ? atlas.stairsOpen : atlas.stairsLocked, rx, ry, rw, rh);
           } else {
@@ -793,27 +794,125 @@
       );
     }
 
-    // Authentic GBA/DS detail: zone-tinted foreground grass blades cover trainer's sneakers in tall grass!
+    // Authentic GBA/DS detail: crisp 16-bit pixel foreground grass blades cover trainer's sneakers in tall grass!
     if (inTallGrass) {
-      const dark = grassTheme?.grassDark || '#15803d';
-      const light = grassTheme?.grassLight || '#4ade80';
-      const gy = cy + tileSize * 0.34;
+      const dark = grassTheme?.grassDark || '#14532d';
+      const mid = grassTheme?.grassMid || '#22c55e';
+      const light = grassTheme?.grassLight || '#86efac';
+      const u = Math.max(1, Math.round(tileSize / 16));
+      const baseY = Math.round(cy + tileSize * 0.34);
+      const tufts = [-5, -2, 1, 4];
       ctx.fillStyle = dark;
-      ctx.beginPath();
-      ctx.moveTo(cx - drawW * 0.36, gy);
-      ctx.lineTo(cx - drawW * 0.25, gy - drawW * 0.28);
-      ctx.lineTo(cx - drawW * 0.11, gy);
-      ctx.lineTo(cx, gy - drawW * 0.32);
-      ctx.lineTo(cx + drawW * 0.12, gy);
-      ctx.lineTo(cx + drawW * 0.26, gy - drawW * 0.26);
-      ctx.lineTo(cx + drawW * 0.36, gy);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = light;
-      ctx.fillRect(Math.round(cx - drawW * 0.26), Math.round(gy - drawW * 0.24), 2, 4);
-      ctx.fillRect(Math.round(cx - 1), Math.round(gy - drawW * 0.28), 2, 4);
-      ctx.fillRect(Math.round(cx + drawW * 0.24), Math.round(gy - drawW * 0.22), 2, 4);
+      ctx.fillRect(Math.round(cx - 6 * u), baseY - u, 12 * u, 2 * u);
+      for (let i = 0; i < tufts.length; i++) {
+        const bx = Math.round(cx + tufts[i] * u);
+        const h = (i === 1 || i === 2) ? 4 : 3;
+        ctx.fillStyle = dark;
+        ctx.fillRect(bx, baseY - h * u, 2 * u, h * u);
+        ctx.fillStyle = mid;
+        ctx.fillRect(bx, baseY - (h - 1) * u, u, (h - 1) * u);
+        ctx.fillStyle = light;
+        ctx.fillRect(bx, baseY - h * u, u, u);
+      }
     }
+    ctx.restore();
+  }
+
+  // Crisp 16-Bit Pixel-Art Poké Radar 4-Point Star, Leaf Chip & Trainer "!" Emote Helpers
+  function drawPixelSparkleStar(ctx, sx, sy, u, stage, coreCol, midCol, tipCol, rimCol = '#78350f') {
+    const s = Math.max(1.35, u * 1.25);
+    const px = Math.round(sx);
+    const py = Math.round(sy);
+    const box = (ox, oy, w, h, col) => {
+      ctx.fillStyle = col;
+      ctx.fillRect(Math.round(px + ox * s), Math.round(py + oy * s), Math.max(1, Math.round(w * s)), Math.max(1, Math.round(h * s)));
+    };
+    if (stage <= 0) {
+      box(-0.5, -0.5, 2, 2, midCol);
+      box(0, 0, 1, 1, coreCol);
+      return;
+    }
+    if (stage === 1) {
+      box(-1, 0, 3, 1, tipCol);
+      box(0, -1, 1, 3, tipCol);
+      box(0, 0, 1, 1, coreCol);
+      return;
+    }
+    if (stage === 2) {
+      // Authentic NDS OAM 4-point Poké Radar star with crisp dark rim so it gleams over bright tiles
+      box(-3, 0, 7, 1, rimCol);
+      box(0, -3, 1, 7, rimCol);
+      box(-1, -1, 3, 3, rimCol);
+      box(-3, 0, 1, 1, tipCol);
+      box(3, 0, 1, 1, tipCol);
+      box(0, -3, 1, 1, tipCol);
+      box(0, 3, 1, 1, tipCol);
+      box(-2, 0, 5, 1, midCol);
+      box(0, -2, 1, 5, midCol);
+      box(-1, 0, 3, 1, coreCol);
+      box(0, -1, 1, 3, coreCol);
+      return;
+    }
+    if (stage === 3) {
+      // 5×5 faceted pixel diamond twinkle
+      box(-2, 0, 1, 1, tipCol);
+      box(2, 0, 1, 1, tipCol);
+      box(0, -2, 1, 1, tipCol);
+      box(0, 2, 1, 1, tipCol);
+      box(-1, -1, 1, 1, midCol);
+      box(1, -1, 1, 1, midCol);
+      box(-1, 1, 1, 1, midCol);
+      box(1, 1, 1, 1, midCol);
+      box(0, 0, 1, 1, coreCol);
+      return;
+    }
+    box(0, 0, 1, 1, coreCol);
+  }
+
+  function drawPixelLeafChip(ctx, lx, ly, u, dir, hiCol, midCol, loCol) {
+    const s = Math.max(1.3, u * 1.25);
+    const px = Math.round(lx);
+    const py = Math.round(ly);
+    const d = dir < 0 ? -1 : 1;
+    ctx.fillStyle = loCol;
+    ctx.fillRect(Math.round(px - 1.5 * s), Math.round(py - 0.5 * s), Math.max(2, Math.round(3 * s)), Math.max(2, Math.round(2 * s)));
+    ctx.fillStyle = midCol;
+    ctx.fillRect(Math.round(px - s), Math.round(py - s), Math.max(2, Math.round(2 * s)), Math.max(1, Math.round(1.5 * s)));
+    ctx.fillStyle = hiCol;
+    ctx.fillRect(Math.round(px + (d > 0 ? 0 : -s)), Math.round(py - 1.3 * s), Math.max(1, Math.round(1.2 * s)), Math.max(1, Math.round(1.2 * s)));
+  }
+
+  function drawPixelAlertBalloon(ctx, cx, bottomY, u, timer, isShiny, isLeg) {
+    const pop = timer > 19 ? Math.round((timer - 19) * 0.7 * u) : 0;
+    const bw = 11 * u;
+    const bh = 11 * u;
+    const x0 = Math.round(cx - bw * 0.5);
+    const y0 = Math.round(bottomY - bh - 2 * u - pop);
+    const bg = isShiny ? '#fef08a' : isLeg ? '#ede9fe' : '#ffffff';
+    const bevel = isShiny ? '#facc15' : isLeg ? '#c4b5fd' : '#cbd5e1';
+    const ink = isShiny ? '#b45309' : isLeg ? '#6d28d9' : '#dc2626';
+
+    ctx.save();
+    // Stepped 16-bit pixel border (corner-clipped pixel box)
+    ctx.fillStyle = '#161926';
+    ctx.fillRect(x0 + u, y0, bw - 2 * u, bh);
+    ctx.fillRect(x0, y0 + u, bw, bh - 2 * u);
+    // Tail outline
+    ctx.fillRect(Math.round(cx - 2 * u), y0 + bh, 4 * u, u);
+    ctx.fillRect(Math.round(cx - u), y0 + bh + u, 2 * u, u);
+
+    // Interior fill + subtle bottom pixel bevel
+    ctx.fillStyle = bg;
+    ctx.fillRect(x0 + u, y0 + u, bw - 2 * u, bh - 2 * u);
+    ctx.fillRect(Math.round(cx - u), y0 + bh - u, 2 * u, 2 * u);
+    ctx.fillStyle = bevel;
+    ctx.fillRect(x0 + 2 * u, y0 + bh - 2 * u, bw - 4 * u, u);
+
+    // Chunky pixel-art "!" mark
+    const mx = Math.round(cx - u);
+    ctx.fillStyle = ink;
+    ctx.fillRect(mx, y0 + 2 * u, 2 * u, 4 * u);
+    ctx.fillRect(mx, y0 + 7 * u, 2 * u, 2 * u);
     ctx.restore();
   }
 
@@ -1173,10 +1272,10 @@
           return;
         }
       }
-      // Forgiving click hit-target on rustling "!" encounter markers
+      // Forgiving click hit-target on rustling/sparkling grass encounter patches
       for (const w of wildQueue || []) {
         const pos = ow.wildSpots.get(w.id);
-        if (pos && Math.hypot(fx - (pos.x + 0.5), fy - (pos.y + 0.1)) <= 1.35) {
+        if (pos && Math.hypot(fx - (pos.x + 0.5), fy - (pos.y + 0.5)) <= 1.25) {
           walkToTile(pos.x, pos.y);
           return;
         }
@@ -1302,6 +1401,8 @@
           stairsUnlocked: floorCredits > 0,
           pickupSpots: ow.pickupSpots,
           mapPickups,
+          wildSpots: ow.wildSpots,
+          wildQueue,
         });
       }
 
@@ -1336,55 +1437,128 @@
         drawMapPickup(ctx, pk.kind, (pos.x + 0.5) * ts, (pos.y + 0.52) * ts, ts, tSec);
       }
 
-      // 4. Draw Rustling Tall-Grass Encounter Spots (revealed once explored in Shadowcasting FOV!)
+      // 4. Draw Authentic 16-Bit Poké Radar Shaking & Sparkling Tall-Grass Patches (zero vector cones / zero emoji bubbles!)
+      const tilesetApi = (typeof window !== 'undefined' && window.RanchTileset) || global.RanchTileset;
+      const zoneAtlas = tilesetApi ? tilesetApi.getZoneTileset(mapData.zoneId) : null;
+      const pxU = Math.max(1, Math.round(ts / 16));
       for (const w of wildQueue || []) {
         const pos = ow.wildSpots.get(w.id);
         if (!pos) continue;
-        if (!ow.explored.has(`${pos.x},${pos.y}`)) continue;
+        const tileKey = `${pos.x},${pos.y}`;
+        if (!ow.explored.has(tileKey)) continue;
+        const inVis = !ow.visible || ow.visible.has(tileKey);
+        const rx = Math.floor(pos.x * ts);
+        const ry = Math.floor(pos.y * ts);
+        const rw = Math.ceil(ts) + 0.5;
+        const rh = Math.ceil(ts) + 0.5;
         const cx = (pos.x + 0.5) * ts;
         const cy = (pos.y + 0.5) * ts;
         const isShiny = Boolean(w.shiny);
         const isLeg = w.species?.rarity === 'legendary';
-        const burst = Math.sin(tSec * 12 + pos.x * 2.1) > 0.3;
-        const shake = burst ? Math.sin(tSec * 32) * 3.0 : Math.sin(tSec * 3 + pos.x) * 0.7;
 
-        ctx.save();
-        // Ground aura ring
-        const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, spriteSize * 0.56);
-        grad.addColorStop(0, isShiny ? 'rgba(254, 240, 138, 0.76)' : isLeg ? 'rgba(196, 181, 253, 0.76)' : 'rgba(254, 240, 138, 0.36)');
-        grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(cx, cy, spriteSize * 0.56, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Rustling foreground grass blades
-        for (let b = -1; b <= 1; b++) {
-          const bx = cx + b * (spriteSize * 0.22) + shake;
-          ctx.fillStyle = isShiny ? '#f59e0b' : isLeg ? '#7c3aed' : th.grassDark;
-          ctx.beginPath();
-          ctx.moveTo(bx - 3.5, cy + spriteSize * 0.30);
-          ctx.lineTo(bx + shake * 0.6, cy - spriteSize * 0.24);
-          ctx.lineTo(bx + 3.5, cy + spriteSize * 0.30);
-          ctx.closePath(); ctx.fill();
-          ctx.fillStyle = isShiny ? '#fef08a' : isLeg ? '#ddd6fe' : th.grassLight;
-          ctx.fillRect(bx - 1, cy - spriteSize * 0.18, 2, 4.5);
+        // Authentic NDS BG-Floor + OAM-Sprite Shaking Grass Architecture:
+        // Stationary dungeon floor underneath + crisp stepped OAM tuft translation & 4-frame blade splay!
+        const cycle = (tSec * 0.88 + pos.x * 0.37 + pos.y * 0.23) % 1;
+        let frameIdx = 0;
+        let burstProg = -1;
+        let shakeDx = 0;
+        let shakeDy = 0;
+        if (cycle < 0.46) {
+          burstProg = cycle / 0.46;
+          const step = Math.min(5, Math.floor(burstProg * 6));
+          frameIdx = [1, 2, 3, 1, 2, 3][step];
+          shakeDx = [-2, 0, 2, -2, 0, 2][step] * pxU;
+          shakeDy = (step === 1 || step === 4) ? -pxU : 0;
+        } else if (cycle >= 0.58 && cycle < 0.88) {
+          burstProg = (cycle - 0.58) / 0.30;
+          const step = Math.min(3, Math.floor(burstProg * 4));
+          frameIdx = [1, 3, 2, 3][step];
+          shakeDx = [-2, 2, 0, 1.5][step] * pxU;
+          shakeDy = step === 2 ? -pxU : 0;
         }
 
-        // Crisp Pokémon speech bubble marker above rustling grass
-        const bob = Math.sin(tSec * 6.5 + pos.x) * 2.8;
-        const by = cy - spriteSize * 0.42 + bob;
-        ctx.fillStyle = isShiny ? '#fef08a' : isLeg ? '#ede9fe' : '#ffffff';
-        ctx.strokeStyle = '#18202c';
-        ctx.lineWidth = 2.1;
-        ctx.beginPath();
-        ctx.roundRect(cx - 10, by - 10, 20, 19, 6);
-        ctx.fill(); ctx.stroke();
-        ctx.fillStyle = isShiny ? '#b45309' : isLeg ? '#6d28d9' : '#dc2626';
-        ctx.font = '900 12.5px system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(isShiny ? '✨' : isLeg ? '★' : '!', cx, by - 0.5);
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        if (zoneAtlas) {
+          // 1. Repaint stationary stone floor tile so background static grass blades are cleanly cleared
+          const floorVar = zoneAtlas.floorVariants[((pos.x * 7 + pos.y * 13) & 3)] || zoneAtlas.floorVariants[0];
+          if (floorVar) ctx.drawImage(floorVar, rx, ry, rw, rh);
+          if (pos.y > 0 && mapData.grid[pos.y - 1][pos.x] === 3) {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.30)';
+            ctx.fillRect(rx, ry, rw, ts * 0.28);
+          }
+
+          // 2. Stationary grounded root shadow + subtle Poké Radar ground pixel shimmer
+          ctx.fillStyle = zoneAtlas.palette.floorLo;
+          ctx.fillRect(Math.round(rx + 2 * pxU), Math.round(ry + ts - 3 * pxU), Math.round(ts - 4 * pxU), Math.max(2, 2 * pxU));
+          if (isShiny || isLeg) {
+            ctx.fillStyle = isShiny ? 'rgba(250, 204, 21, 0.28)' : 'rgba(192, 132, 252, 0.28)';
+            ctx.fillRect(Math.round(rx + pxU), Math.round(ry + 3 * pxU), Math.round(ts - 2 * pxU), Math.round(ts - 4 * pxU));
+          }
+
+          // 3. Draw crisp 16×16 OAM shaking grass sprite snapped to integer pixel offsets!
+          const frameSet = isShiny
+            ? zoneAtlas.shinyRustleFrames
+            : isLeg
+              ? zoneAtlas.legendRustleFrames
+              : zoneAtlas.rustleFrames;
+          if (frameSet && frameSet[frameIdx]) {
+            ctx.drawImage(frameSet[frameIdx], Math.round(rx + shakeDx), Math.round(ry + shakeDy), rw, rh);
+          }
+        }
+
+        if (!inVis) {
+          ctx.fillStyle = 'rgba(7, 13, 24, 0.24)';
+          ctx.fillRect(rx, ry, rw, rh);
+        }
+
+        const leafHi = isShiny ? '#fef08a' : isLeg ? '#e9d5ff' : '#ecfccb';
+        const leafMid = isShiny ? '#eab308' : isLeg ? '#a855f7' : (zoneAtlas?.palette.grassHi || th.grassLight);
+        const leafLo = isShiny ? '#14532d' : isLeg ? '#2e1065' : (zoneAtlas?.palette.grassLo || th.grassDark);
+
+        // Crisp 16-bit pixel rustle wave brackets & kicked-up leaf chips during each shake burst!
+        if (burstProg >= 0) {
+          const arcY = Math.sin(burstProg * Math.PI) * 6 * pxU;
+          const spreadX = (0.24 + burstProg * 0.30) * ts;
+          drawPixelLeafChip(ctx, cx - spreadX, cy - 2 * pxU - arcY, pxU, -1, leafHi, leafMid, leafLo);
+          drawPixelLeafChip(ctx, cx + spreadX, cy - 3 * pxU - arcY * 0.88, pxU, 1, leafHi, leafMid, leafLo);
+
+          // Crisp GBA/NDS double-pixel rustle sound-wave arcs flanking left & right shoulders
+          const wU = Math.max(1.3, pxU * 1.2);
+          const lx = Math.round(rx - wU + shakeDx * 0.5);
+          const rxEdge = Math.round(rx + ts + shakeDx * 0.5);
+          const wy = Math.round(ry + 3 * pxU);
+          ctx.fillStyle = '#161926';
+          ctx.fillRect(lx - 1, wy - 1, Math.round(wU) + 2, Math.round(4 * wU) + 2);
+          ctx.fillRect(rxEdge - 1, wy - 1, Math.round(wU) + 2, Math.round(4 * wU) + 2);
+          ctx.fillStyle = isShiny ? '#fef08a' : isLeg ? '#f3e8ff' : '#fef9c3';
+          ctx.fillRect(lx, wy, Math.round(wU), Math.round(4 * wU));
+          ctx.fillRect(rxEdge, wy, Math.round(wU), Math.round(4 * wU));
+        }
+
+        // Authentic Poké Radar staggered 16-bit 4-point pixel stars for Shiny & Legendary patches!
+        if (isShiny || isLeg) {
+          const coreCol = '#ffffff';
+          const midCol = isShiny ? '#fef08a' : '#e9d5ff';
+          const tipCol = isShiny ? '#f59e0b' : '#38bdf8';
+          const rimCol = isShiny ? '#78350f' : '#3b0764';
+          const starSlots = [
+            [-0.28, -0.14, 0.00],
+            [0.28, -0.24, 0.25],
+            [0.04, 0.06, 0.50],
+            [-0.14, -0.34, 0.75],
+          ];
+          for (let s = 0; s < starSlots.length; s++) {
+            const [ox, oy, phaseOff] = starSlots[s];
+            const sp = (tSec * 1.12 + phaseOff + pos.x * 0.19) % 1;
+            if (sp > 0.88) continue;
+            const norm = sp / 0.88;
+            const stage = norm < 0.12 ? 0 : norm < 0.28 ? 1 : norm < 0.68 ? 2 : norm < 0.88 ? 3 : 4;
+            const sx = cx + ox * ts;
+            const sy = cy + oy * ts - norm * 5 * pxU;
+            drawPixelSparkleStar(ctx, sx, sy, pxU, stage, coreCol, midCol, tipCol, rimCol);
+          }
+        }
         ctx.restore();
       }
 
@@ -1392,56 +1566,48 @@
       const standingInGrass = mapData.grid[Math.round(ow.py)]?.[Math.round(ow.px)] === 2;
       drawPixelTrainer(ctx, (ow.px + 0.5) * ts, (ow.py + 0.5) * ts, spriteSize, ow.facing, ow.moving ? ow.stride : 0, standingInGrass, th, tSec);
 
-      // 6. Iconic "!" Exclamation Box above Trainer on encounter trigger!
+      // 6. Crisp 16-Bit Pixel "!" Emote Balloon above Trainer on encounter trigger!
       if (ow.alertSpot) {
         const txPx = (ow.px + 0.5) * ts;
-        const tyPx = (ow.py + 0.5) * ts - spriteSize * 0.92;
-        ctx.save();
-        ctx.fillStyle = '#ffffff';
-        ctx.strokeStyle = '#18202c';
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.roundRect(txPx - 13, tyPx - 14, 26, 25, 6);
-        ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#dc2626';
-        ctx.font = '900 18px system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('!', txPx, tyPx - 1);
-        ctx.restore();
+        const tyPx = (ow.py + 0.5) * ts - spriteSize * 0.56;
+        const hitW = ow.alertSpot.wild;
+        drawPixelAlertBalloon(ctx, txPx, tyPx, pxU, ow.alertTimer, Boolean(hitW?.shiny), hitW?.species?.rarity === 'legendary');
       }
 
-      // 7. Flying grass-step leaves
+      // 7. Crisp 16-bit pixel flying grass-step leaves
       for (let i = ow.leaves.length - 1; i >= 0; i--) {
         const lf = ow.leaves[i];
         lf.x += lf.vx;
         lf.y += lf.vy;
         lf.vy += 0.006;
-        lf.life -= 0.04;
+        lf.life -= 0.045;
         if (lf.life <= 0) { ow.leaves.splice(i, 1); continue; }
         ctx.save();
-        ctx.globalAlpha = lf.life;
-        ctx.fillStyle = lf.color;
-        ctx.beginPath();
-        ctx.ellipse(lf.x * ts, lf.y * ts, 4, 2.2, lf.life * 5, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.globalAlpha = Math.min(1, lf.life * 1.25);
+        drawPixelLeafChip(
+          ctx,
+          lf.x * ts,
+          lf.y * ts,
+          pxU,
+          lf.vx < 0 ? -1 : 1,
+          zoneAtlas?.palette.grassHi || lf.color,
+          lf.color,
+          zoneAtlas?.palette.grassLo || '#14532d'
+        );
         ctx.restore();
       }
 
-      // 8. Golden star burst sparks on item pickup / dungeon stairs
+      // 8. Crisp 16-bit pixel star sparks on item pickup / dungeon stairs
       for (let i = ow.sparks.length - 1; i >= 0; i--) {
         const sp = ow.sparks[i];
         sp.x += sp.vx;
         sp.y += sp.vy;
         sp.vy += 0.005;
-        sp.life -= 0.036;
+        sp.life -= 0.038;
         if (sp.life <= 0) { ow.sparks.splice(i, 1); continue; }
         ctx.save();
         ctx.globalAlpha = sp.life;
-        ctx.fillStyle = sp.color;
-        ctx.beginPath();
-        ctx.arc(sp.x * ts, sp.y * ts, 3.2 * sp.life + 1, 0, Math.PI * 2);
-        ctx.fill();
+        drawPixelSparkleStar(ctx, sp.x * ts, sp.y * ts, pxU, sp.life > 0.55 ? 1 : 0, '#ffffff', sp.color, sp.color);
         ctx.restore();
       }
 

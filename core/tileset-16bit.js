@@ -148,29 +148,136 @@
       ctx.fillRect(11, 9, 3, 1);
     });
 
-    // Tall Grass 16-bit Pixel Clump (2 animation frames for gentle breeze!)
-    const grassFrames = [0, 1].map((f) => paintTile16((ctx) => {
-      ctx.fillStyle = p.floorB;
-      ctx.fillRect(0, 0, 16, 16);
-      // Root shadow
-      ctx.fillStyle = p.grassLo;
-      ctx.fillRect(1, 11, 14, 4);
-      const sx = f === 0 ? 0 : 1;
-      // 3 layered serrated GBA tall-grass blades
-      const drawBlade = (bx, by, h) => {
-        ctx.fillStyle = p.grassLo;
-        ctx.fillRect(bx, by + 2, 4, h - 2);
-        ctx.fillStyle = p.grassMid;
-        ctx.fillRect(bx + 1, by + 1, 2, h - 2);
-        ctx.fillStyle = p.grassHi;
-        ctx.fillRect(bx + 1 + sx, by, 1, 2);
-      };
-      drawBlade(1, 3, 10);
-      drawBlade(6, 2, 11);
-      drawBlade(11, 4, 9);
-      drawBlade(3, 6, 8);
-      drawBlade(9, 6, 8);
-    }));
+    // Authentic 16×16 GBA/NDS Layered Crown Tall-Grass Pixel Matrices (each row strictly 16 chars)
+    const GRASS_IDLE_0 = [
+      '................',
+      '.......LL.......',
+      '..LL..LHHL..LL..',
+      '.LHML.LMML.LMHL.',
+      '.LMML.LMML.LMML.',
+      '..LMMLHMMHLMML..',
+      '.LLMMLLMMLLMMLL.',
+      'LHMMLLLLLLLLMMHL',
+      'LMMMLHML.LMHMMML',
+      '.LMMLLMMLMMLLML.',
+      '.LMMMMLMMMMLMML.',
+      '..LLMMMMMMMMLL..',
+      '..LLLLLLLLLLLL..',
+      '.dLLLLLLLLLLLLd.',
+      '..dddddddddddd..',
+      '................',
+    ];
+    const GRASS_IDLE_1 = [
+      '................',
+      '........LL......',
+      '...LL..LHHL..LL.',
+      '..LHML.LMML.LMHL',
+      '.LMML..LMML.LMML',
+      '..LMMLHMMHLMML..',
+      '.LLMMLLMMLLMMLL.',
+      'LHMMLLLLLLLLMMHL',
+      'LMMMLHML.LMHMMML',
+      '.LMMLLMMLMMLLML.',
+      '.LMMMMLMMMMLMML.',
+      '..LLMMMMMMMMLL..',
+      '..LLLLLLLLLLLL..',
+      '.dLLLLLLLLLLLLd.',
+      '..dddddddddddd..',
+      '................',
+    ];
+
+    // 4-Frame Poké Radar / Gen 5 Shaking Grass Pixel Matrices (roots anchored at rows 11..14!)
+    const RUSTLE_0 = [
+      '.......LL.......',
+      '..LL..LWWL..LL..',
+      '.LWHL.LHHM.LHWL.',
+      '.LMML.LMML.LMML.',
+      '.LLMMLHMMHLMMLL.',
+      'LWMMLLMMMMLLMMWL',
+      'LHMML.LMML.LMMHL',
+      '.LMMLLHMMHLLMMH.',
+      '.LMMMMLMMMMLMML.',
+      '.LLMMMMMMMMMMLL.',
+      '..LMMMMMMMMMML..',
+      '..LLMMMMMMMMLL..',
+      '..LLLLLLLLLLLL..',
+      '.dLLLLLLLLLLLLd.',
+      '..dddddddddddd..',
+      '................',
+    ];
+    const RUSTLE_1 = [
+      '.....LL.........',
+      'LL..LWWL....HW..',
+      'WHL.LHHML..LL...',
+      'LMML.LMML.LWHL..',
+      '.LMML.LMMLLMML..',
+      'LWMMLLMMMMLMMWL.',
+      '.LHMML.LMMLLMMHL',
+      '.LMMLL.HMMHLMML.',
+      '..LMMMMLMMMMLML.',
+      '.LLMMMMMMMMMMLL.',
+      '..LMMMMMMMMMML..',
+      '..LLMMMMMMMMLL..',
+      '..LLLLLLLLLLLL..',
+      '.dLLLLLLLLLLLLd.',
+      '..dddddddddddd..',
+      '................',
+    ];
+    const RUSTLE_2 = [
+      '.LL..........LL.',
+      'LWWL..LL.LL.LWWL',
+      'LHHML.WH.HW.LMHL',
+      '.LMML.LM.ML.LMML',
+      'LLMMLLML.LMLLMML',
+      'WMMLLMM...MMLLMW',
+      'LHMMLML...MLMMHL',
+      '.LMMLLM...MLLML.',
+      '.LMMMMLMMMMLMML.',
+      '.LLMMMMMMMMMMLL.',
+      '..LMMMMMMMMMML..',
+      '..LLMMMMMMMMLL..',
+      '..LLLLLLLLLLLL..',
+      '.dLLLLLLLLLLLLd.',
+      '..dddddddddddd..',
+      '................',
+    ];
+    const RUSTLE_3 = RUSTLE_1.map((row) => row.split('').reverse().join(''));
+
+    const paintGrassMatrix = (rows, cmap, transparentBg = false) => paintTile16((ctx) => {
+      if (!transparentBg) {
+        ctx.fillStyle = p.floorB;
+        ctx.fillRect(0, 0, 16, 16);
+      } else {
+        ctx.clearRect(0, 0, 16, 16);
+      }
+      for (let y = 0; y < 16; y++) {
+        const line = rows[y];
+        for (let x = 0; x < 16; x++) {
+          const ch = line[x];
+          if (ch === '.' || (transparentBg && ch === 'd') || !cmap[ch]) continue;
+          ctx.fillStyle = cmap[ch];
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+    });
+
+    const baseGrassMap = { d: p.floorLo, L: p.grassLo, M: p.grassMid, H: p.grassHi, W: '#ecfccb' };
+    // Vibrant sun-kissed lime contrast for active rustling grass so it pops cleanly from calm grass
+    const rustleGrassMap = {
+      d: p.floorLo,
+      L: p.grassLo,
+      M: p.grassHi,
+      H: '#d9f99d',
+      W: '#fef9c3',
+    };
+    const shinyGrassMap = { d: p.floorLo, L: '#14532d', M: '#84cc16', H: '#fde047', W: '#ffffff' };
+    const legendGrassMap = { d: p.floorLo, L: '#2e1065', M: '#7c3aed', H: '#d8b4fe', W: '#e0f2fe' };
+
+    const grassFrames = [GRASS_IDLE_0, GRASS_IDLE_1].map((g) => paintGrassMatrix(g, baseGrassMap, false));
+    // Transparent-background 16×16 OAM grass tuft sprites so floor flagstones stay rock-solid while the bush shakes!
+    const rustleFrames = [RUSTLE_0, RUSTLE_1, RUSTLE_2, RUSTLE_3].map((g) => paintGrassMatrix(g, rustleGrassMap, true));
+    const shinyRustleFrames = [RUSTLE_0, RUSTLE_1, RUSTLE_2, RUSTLE_3].map((g) => paintGrassMatrix(g, shinyGrassMap, true));
+    const legendRustleFrames = [RUSTLE_0, RUSTLE_1, RUSTLE_2, RUSTLE_3].map((g) => paintGrassMatrix(g, legendGrassMap, true));
 
     // Exit Stairs (Unlocked Golden Rune vs Locked Iron Grate)
     const makeStairs = (unlocked) => paintTile16((ctx) => {
@@ -200,6 +307,9 @@
       wallFace,
       wallTop,
       grassFrames,
+      rustleFrames,
+      shinyRustleFrames,
+      legendRustleFrames,
       stairsOpen: makeStairs(true),
       stairsLocked: makeStairs(false),
     };

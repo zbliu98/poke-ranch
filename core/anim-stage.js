@@ -542,16 +542,30 @@
     <rect x="4" y="20" width="3" height="1" fill="#e53935"/><rect x="9" y="20" width="3" height="1" fill="#e53935"/>
   </svg>`;
 
-  const SVG_GRASS_TILE = `<svg viewBox="0 0 40 34" width="40" height="34" class="enc-tuft-svg">
-    <path d="M5 32 Q2 18 9 7 Q12 18 13 32 Z" fill="#166534"/>
-    <path d="M14 32 Q12 14 20 3 Q25 14 23 32 Z" fill="#15803d"/>
-    <path d="M25 32 Q27 16 34 8 Q37 19 33 32 Z" fill="#166534"/>
-    <path d="M10 32 Q11 20 16 12 Q18 22 18 32 Z" fill="#22c55e"/>
-    <path d="M21 32 Q23 19 28 12 Q29 22 27 32 Z" fill="#4ade80"/>
+  // Authentic 16×14 GBA/NDS Layered Crown Tall-Grass Pixel SVG
+  const SVG_GRASS_TILE = `<svg viewBox="0 0 16 14" width="40" height="35" class="enc-tuft-svg" shape-rendering="crispEdges">
+    <rect x="2" y="11" width="12" height="2" fill="#0f3f22"/>
+    <path d="M7 0h2v1H7zM2 1h2v1H2zm4 0h4v1H6zm6 0h2v1h-2zM1 2h4v2H1zm5 0h4v2H6zm5 0h4v2h-4zM1 4h14v3H1zM0 6h16v3H0zM1 9h14v2H1z" fill="#14532d"/>
+    <path d="M2 3h2v3H2zm5-1h2v4H7zm5 1h2v3h-2zM1 6h3v3H1zm4-1h6v5H5zm7 1h3v3h-3zM3 9h10v2H3z" fill="#22c55e"/>
+    <path d="M2 2h1v2H2zm5-1h2v2H7zm6 1h1v2h-1zM1 6h1v2H1zm5-1h1v2H6zm3 0h1v2H9zm5 1h1v2h-1z" fill="#86efac"/>
   </svg>`;
 
-  const SVG_SHINY_STAR = `<svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 1 L14.6 9.4 L23 12 L14.6 14.6 L12 23 L9.4 14.6 L1 12 L9.4 9.4 Z" fill="#fef08a" stroke="#f59e0b" stroke-width="1.4" stroke-linejoin="round"/></svg>`;
-  const SVG_SHINY_DIAMOND = `<svg viewBox="0 0 18 18" width="14" height="14"><path d="M9 1 L11.5 6.5 L17 9 L11.5 11.5 L9 17 L6.5 11.5 L1 9 L6.5 6.5 Z" fill="#ffffff" stroke="#fbbf24" stroke-width="1.2"/></svg>`;
+  const SVG_PIXEL_LEAF_CHIP = `<svg viewBox="0 0 6 5" width="16" height="14" shape-rendering="crispEdges">
+    <rect x="1" y="2" width="4" height="2" fill="#14532d"/>
+    <rect x="1" y="1" width="3" height="2" fill="#22c55e"/>
+    <rect x="3" y="0" width="2" height="1" fill="#86efac"/>
+  </svg>`;
+
+  const SVG_SHINY_STAR = `<svg viewBox="0 0 7 7" width="20" height="20" shape-rendering="crispEdges">
+    <path d="M3 0h1v1H3zm0 6h1v1H3zM0 3h1v1H0zm6 0h1v1H6zM2 2h1v1H2zm2 0h1v1H4zM2 4h1v1H2zm2 0h1v1H4z" fill="#f59e0b"/>
+    <path d="M3 1h1v5H3zM1 3h5v1H1z" fill="#fef08a"/>
+    <rect x="3" y="3" width="1" height="1" fill="#ffffff"/>
+  </svg>`;
+  const SVG_SHINY_DIAMOND = `<svg viewBox="0 0 5 5" width="14" height="14" shape-rendering="crispEdges">
+    <path d="M2 0h1v1H2zm0 4h1v1H2zM0 2h1v1H0zm4 0h1v1H4z" fill="#f59e0b"/>
+    <path d="M1 1h1v1H1zm2 0h1v1H3zM1 3h1v1H1zm2 0h1v1H3z" fill="#fef08a"/>
+    <rect x="2" y="2" width="1" height="1" fill="#ffffff"/>
+  </svg>`;
 
   function renderShinyBurstHtml(isZh) {
     const rays = [
@@ -655,7 +669,7 @@
           <div class="enc-grass-patch ${isShiny ? 'is-shiny' : isLeg ? 'is-leg' : ''}" id="enc-patch">
             <div class="enc-grass-grid">${grassRow}</div>
             <div class="enc-leaves" id="enc-leaves"></div>
-            ${isShiny ? '<div class="enc-shiny-aura"><span>✨</span><span>⭐</span><span>✨</span></div>' : ''}
+            ${isShiny ? `<div class="enc-shiny-aura"><span>${SVG_SHINY_STAR}</span><span>${SVG_SHINY_DIAMOND}</span><span>${SVG_SHINY_STAR}</span></div>` : ''}
           </div>
           <div class="enc-trainer-wrap" id="enc-trainer">
             <div class="enc-excl" id="enc-excl">!</div>
@@ -709,7 +723,8 @@
     after(320, () => {
       Sfx.rustle();
       patch.classList.add('rustling');
-      leaves.innerHTML = '<span class="lf l1">🍃</span><span class="lf l2">🌿</span><span class="lf l3">🍃</span><span class="lf l4">🌿</span>';
+      const burstIcon = isShiny ? SVG_SHINY_STAR : SVG_PIXEL_LEAF_CHIP;
+      leaves.innerHTML = `<span class="lf l1">${SVG_PIXEL_LEAF_CHIP}</span><span class="lf l2">${burstIcon}</span><span class="lf l3">${SVG_PIXEL_LEAF_CHIP}</span><span class="lf l4">${burstIcon}</span>`;
     });
     // Step 2: Classic "!" exclamation alert!
     after(640, () => {
