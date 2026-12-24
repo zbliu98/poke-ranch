@@ -30,26 +30,36 @@
   <table>
     <tr>
       <td align="center">
-        <img src="./docs/demo-ranch-en.png" width="420" alt="PokéRanch English UI (2x Retina)" /><br/>
-        <sub><b>🇺🇸 English UI</b> (Auto-detected from prompt / locale)</sub>
+        <img src="./docs/demo-ranch-en.png" width="420" alt="PokéRanch 16-Bit Mystery Dungeon & Living Pasture (English 2x Retina)" /><br/>
+        <sub><b>🇺🇸 46×28 BSP Mystery Dungeon & A* Pasture</b> (Mini-Map · Trainers · Poké Radar Grass)</sub>
       </td>
       <td align="center">
-        <img src="./docs/demo-ranch-zh.png" width="420" alt="PokéRanch Chinese UI (2x Retina)" /><br/>
-        <sub><b>🇨🇳 简体中文界面</b> (1-click <code>EN / 中文</code> toggle)</sub>
+        <img src="./docs/demo-ranch-zh.png" width="420" alt="PokéRanch 16-Bit Mystery Dungeon & Living Pasture (Chinese 2x Retina)" /><br/>
+        <sub><b>🇨🇳 简体中文不可思议迷宫与同行牧场</b> (1-click <code>EN / 中文</code> toggle)</sub>
       </td>
     </tr>
     <tr>
       <td align="center">
-        <img src="./docs/demo-battle-root.png" width="420" alt="Authentic Pokémon Battle Screen (FIGHT/BAG/POKÉMON/RUN)" /><br/>
-        <sub><b>⚔️ Classic Battle Console</b> (Back Sprites · FIGHT / BAG / POKÉMON / RUN)</sub>
+        <img src="./docs/demo-battle-root.png" width="420" alt="GBA/NDS Battle Console with Trainer 2x EXP & Weather HUD" /><br/>
+        <sub><b>⚔️ GBA/NDS Battle Console</b> (Trainer Duels <code>2× EXP</code> · Weather · Back Sprites)</sub>
       </td>
       <td align="center">
-        <img src="./docs/demo-battle-fight.png" width="420" alt="4-Move Battle Selector with PP & Effectiveness" /><br/>
-        <sub><b>🔥 4-Move Turn-Based Combat</b> (Speed Order · Priority · PP · Type Matchup)</sub>
+        <img src="./docs/demo-battle-fight.png" width="420" alt="Official @pkmn/sim 4-Move Selector with PP & Move Lore" /><br/>
+        <sub><b>🔥 Official <code>@pkmn/sim</code> Gen 9 Combat</b> (4 Moves · Persistent PP · Move Lore)</sub>
+      </td>
+    </tr>
+    <tr>
+      <td align="center">
+        <img src="./docs/demo-party-en.png" width="420" alt="NDS Party Summary with Real 6 Battle Stats & Move Descriptions" /><br/>
+        <sub><b>🐾 NDS Party & Real 6 Battle Stats</b> (Nature <code>▲/▼</code> · Held Items · Clickable Move Lore)</sub>
+      </td>
+      <td align="center">
+        <img src="./docs/demo-pokedex-en.png" width="420" alt="255-Species Interactive Pokédex Entry Modal" /><br/>
+        <sub><b>📖 255-Species Interactive Pokédex</b> (Lore Entries · Base Stats · Evolution Chains)</sub>
       </td>
     </tr>
   </table>
-  <sub><i>Catch wild ✨ Shinies & 👑 Legendaries, level up your 6-Pokémon party, evolve starters & pseudo-legendaries, and hatch 5V/Shiny eggs while your AI coding agent runs builds and tests.</i></sub>
+  <sub><i>Explore procedural 16-bit BSP Mystery Dungeons, duel floor NPC Trainers for 2× EXP, hunt Poké Radar ✨ Shinies & 👑 Legendaries across 255 Gen 1–9 species, and hatch 5V/Shiny eggs while your AI coding agent runs builds and tests.</i></sub>
 </div>
 
 ---
@@ -71,11 +81,10 @@ We spend hours every week watching **Codex**, **Gemini (Antigravity)**, and **Cl
 
 | Mechanic | Details |
 | :--- | :--- |
-| **🌿 Wild Encounters, Turn-Based Battle & Catching** | Authentic **turn-based Pokémon combat** with official 6-stat formulas (Nature + IVs), **Speed turn order**, **Priority moves** (`Quick Attack +1`, `Bullet Punch +1`, `Extreme Speed +2`), and live opponent counterattacks every turn! Pick any of your Lead's **4 moves** to chip wild HP down for higher catch rates (up to **+45%** at 1 HP!), or KO for **`2.2×` massive EXP**. Trade **🍬 Rare Candies** for **16 classic TMs** (including **TM54 False Swipe**) with **strict main-series species compatibility**! |
-| **🗺️ 4 Exploration Zones (Scaling EXP)** | Switch anytime between **Viridian Forest (`1.0×` EXP)**, **Cerulean Cave (`1.5×`)**, **Victory Road (`2.0×`)**, and **Area Zero Crater (`2.8×`)** — higher zones skyrocket training EXP & coin gains so early-zone catches catch up fast! |
-| **🐾 Leveling & Multi-Path Evolution** | Lead Pokémon earns 100% EXP; remaining party (up to 6) gets 60% Exp. Share. Full **67-Pokémon Pokédex** with starters, **5 Eevee evolutions**, pseudo-legendary lines (Dragonite, Garchomp, Tyranitar, Metagross, Dragapult), and Evolution Stones. |
-| **🥚 Daycare Breeding & Genetics** | Pair compatible Egg Groups or use **Ditto** as a universal breeder! Every 4 prompts lays an egg. Supports **Destiny Knot (5-IV inheritance)**, **Everstone (Nature inheritance)**, **Shiny Charm (3× Shiny rate)**, and **Flame Body (Larvesta / Volcarona = 2× egg hatch speed!)**. |
-| **🎨 Real PokéAPI Artwork & Live Battle/Catch Animations** | Official artwork + animated Showdown GIFs (including **✨ Shiny sprites**), plus built-in **18-type signature skill VFX** (Flamethrower, Thunderbolt, Hydro Pump, Psychic, Earthquake…), **Poké Ball throw / absorb / wobble / starburst** catching sequences, **white-glow evolution morphs**, and **egg hatching animations**! |
+| **🏛️ 46×28 BSP Mystery Dungeon, Mini-Map & Floor Trainers (`2× EXP`)** | Every manual prompt unlocks **+1 new procedural dungeon floor** (`46×28` multi-loop rooms with pillared halls, courtyard groves, `rot.js` shadowcasting FOV, PixiJS WebGL lighting, and a clickable **Mini-Map Radar** toggling handheld camera follow vs. full-floor tactical view). Hunt **16-bit Poké Radar shaking & sparkling shiny grass**, loot Item / Golden Balls, and duel **floor NPC Trainers** for **authentic `2×` Battle EXP**! |
+| **⚔️ Official `@pkmn/sim` Gen 9 Turn-Based Battle Engine** | Powered by Pokémon Showdown's **`@pkmn/sim`** engine: authentic **6 Battle Stats** (Nature `▲/▼` + IVs), **Speed & Priority turn order**, **Gen 9 Abilities** (*Intimidate, Drought, Sand Stream, Disguise, Flame Body* with strict contact vs. non-contact checks), **Competitive Held Items** (*Leftovers, Life Orb, Focus Sash, Choice Band/Specs, Sitrus Berry*), **persistent cross-battle PP & Elixirs**, **tactical opponent AI**, and **in-battle Party Switch 4-move previews**! |
+| **📖 255-Species Pokédex & Full Move Descriptions** | **255 iconic Gen 1–9 Pokémon** across **4 scaling Exploration Zones** (*Viridian Forest `1.0×`, Cerulean Cave `1.5×`, Victory Road `2.0×`, Area Zero Crater `2.8×`*). Click any Pokédex card for **lore descriptions, height/weight, habitat clues, 6 base-stat bars & evolution chains**; inspect full **move descriptions** across Party summary, Level-Up learn prompts, Battle inspector, and **21 single-use TMs**! |
+| **🏡 Autonomous A* Living Pasture & Daycare Genetics** | Watch your 6 party Pokémon roam, hop, nap, and emote around ponds and fences via 2D A* pathfinding! Pair compatible Egg Groups or **Ditto** in the Nursery (1 egg per 4 prompts) with **Destiny Knot (5-IV)**, **Everstone (Nature)**, **Shiny Charm (3× Shiny odds)**, and **Flame Body (2× hatch speed)**. |
 
 ---
 
@@ -155,6 +164,10 @@ PokéRanch is **100% free, local, and open-source**. If it made waiting for buil
 </div>
 
 <p align="center">
+  <a href="https://github.com/sponsors/zbliu98">
+    <img src="https://img.shields.io/badge/💖_GitHub_Sponsors-zbliu98-ea4aaa?style=for-the-badge" alt="GitHub Sponsors" />
+  </a>
+  &nbsp;
   <a href="https://github.com/zbliu98/poke-ranch">
     <img src="https://img.shields.io/badge/⭐_Star_this_Repo-Share_your_Shinies-f59e0b?style=for-the-badge" alt="Star this repo" />
   </a>
