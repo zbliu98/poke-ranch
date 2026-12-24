@@ -770,6 +770,121 @@ function rpc(method, params = {}) {
       }
     }
 
+    // 13. Persistent Cross-Battle PP, Pressure, Struggle, Elixir & Tactical Wild Battle AI Suite
+    {
+      const battleAi = require('./core/battle-ai.js');
+      // 13a. Cross-battle persistent PP + Pressure 2-PP drain + Poké Center refill
+      const ppState = core.createInitialSave(1);
+      const char = core.createPokemonInstance(6, { level: 35, nature: 'timid', minIv: 20 });
+      char.moves = ['flamethrower', 'air_slash'];
+      core.ensurePokemonPp(char);
+      assert.strictEqual(char.movePp.flamethrower, 15);
+      ppState.party = [char];
+      ppState.wildQueue = [
+        { id: 'w_pp_1', speciesId: 143, level: 30, gender: 'M', nature: 'careful', ivs: { hp: 20, atk: 20, def: 20, spa: 20, spd: 20, spe: 20 }, moves: ['splash'], shiny: false, fedBerry: false, weakened: false, throws: 0, zoneId: 'victory_road' },
+        { id: 'w_pp_2', speciesId: 150, level: 30, gender: 'N', nature: 'timid', ivs: { hp: 20, atk: 20, def: 20, spa: 20, spd: 20, spe: 20 }, moves: ['splash'], shiny: false, fedBerry: false, weakened: false, throws: 0, zoneId: 'cerulean_cave' },
+      ];
+      const t1 = core.battleWild(ppState, 'w_pp_1', 'weaken', 'flamethrower');
+      assert.strictEqual(t1.ok, true);
+      assert.strictEqual(char.movePp.flamethrower, 14, 'PP must persist on lead after Encounter #1');
+      assert.strictEqual(core.enrichStateForClient(ppState).partyNeedsHeal, true, 'Depleted PP must light up Poké Center heal');
+      // Encounter #2 vs Mewtwo (Pressure) must deduct 2 PP (14 -> 12)!
+      const t2 = core.battleWild(ppState, 'w_pp_2', 'weaken', 'flamethrower');
+      assert.strictEqual(t2.ok, true);
+      assert.strictEqual(char.movePp.flamethrower, 12, 'Mewtwo Pressure must deduct 2 PP persistently (14 -> 12)!');
+
+      // 13b. Elixir (+10 PP) & Max Elixir (full PP) + Struggle at 0 PP
+      char.movePp.flamethrower = 0;
+      char.movePp.air_slash = 0;
+      ppState.wildQueue[0].activeBattle = null;
+      const stg = core.battleWild(ppState, 'w_pp_1', 'weaken', 'struggle');
+      assert.strictEqual(stg.ok, true, '0-PP Struggle must execute cleanly');
+      assert.strictEqual(stg.engine, '@pkmn/sim');
+      assert(stg.turnAnim.actions.some((a) => a.side === 'lead' && a.move.id === 'struggle'), 'Lead action must be Struggle');
+      assert(stg.turnAnim.statusTicks.some((tk) => tk.side === 'lead' && tk.status === 'RECOIL'), 'Struggle must incur recoil');
+
+      ppState.bag.elixir = 1;
+      ppState.bag.max_elixir = 1;
+      const elxRes = core.useMedicine(ppState, char.uid, 'elixir', 'w_pp_1');
+      assert.strictEqual(elxRes.ok, true, 'In-battle Elixir must succeed');
+      assert.strictEqual(elxRes.engine, '@pkmn/sim');
+      assert.strictEqual(char.movePp.flamethrower, 10, 'Elixir must restore +10 PP');
+      const maxElxRes = core.useMedicine(ppState, char.uid, 'max_elixir');
+      assert.strictEqual(maxElxRes.ok, true, 'Out-of-battle Max Elixir must succeed');
+      assert.strictEqual(char.movePp.flamethrower, 15, 'Max Elixir must restore full PP');
+      assert.strictEqual(char.movePp.air_slash, 15);
+
+      // Poké Center restores depleted PP
+      char.movePp.flamethrower = 3;
+      const healRes = core.healParty(ppState);
+      assert.strictEqual(healRes.ok, true);
+      assert.strictEqual(char.movePp.flamethrower, 15, 'Poké Center must restore full PP');
+
+      // 13c. Tactical Wild Battle AI (Levitate, Water Absorb, Flash Fire, Priority KO, Recover, Solar Beam Sun, Out-of-PP Struggle)
+      const { SPECIES_BY_ID } = require('./core/species-data.js');
+      const garchomp = { speciesId: 445, level: 45, hp: 160, maxHp: 160, moves: ['earthquake', 'dragon_claw'], movePp: { earthquake: 10, dragon_claw: 15 } };
+      const gengar = core.createPokemonInstance(92, { level: 35, nature: 'timid', minIv: 20 }); // Levitate
+      const aiLev = battleAi.chooseWildMove({
+        wild: garchomp, wildSp: SPECIES_BY_ID.get(445), wildStats: { maxHp: 160, atk: 130, def: 95, spa: 80, spd: 85, spe: 102 },
+        wildMoves: garchomp.moves, wildMovePp: garchomp.movePp,
+        lead: gengar, leadSp: SPECIES_BY_ID.get(92), leadStats: core.calcBattleStats(gengar),
+        deterministic: true,
+      });
+      assert.strictEqual(aiLev.moveId, 'dragon_claw', 'Wild AI must avoid Earthquake into Levitate!');
+
+      const vap = core.createPokemonInstance(134, { level: 35, nature: 'calm', minIv: 20 }); // Water Absorb
+      const blastoise = { speciesId: 9, level: 40, hp: 130, maxHp: 130, moves: ['surf', 'bite'], movePp: { surf: 15, bite: 25 } };
+      const aiWa = battleAi.chooseWildMove({
+        wild: blastoise, wildSp: SPECIES_BY_ID.get(9), wildStats: { maxHp: 130, atk: 83, def: 100, spa: 85, spd: 105, spe: 78 },
+        wildMoves: blastoise.moves, wildMovePp: blastoise.movePp,
+        lead: vap, leadSp: SPECIES_BY_ID.get(134), leadStats: core.calcBattleStats(vap),
+        deterministic: true,
+      });
+      assert.strictEqual(aiWa.moveId, 'bite', 'Wild AI must avoid Water moves into Water Absorb!');
+
+      // Priority KO finish
+      const lowLead = core.createPokemonInstance(25, { level: 35, nature: 'timid', minIv: 20 });
+      core.ensurePokemonHp(lowLead);
+      lowLead.hp = 12;
+      const scizor = { speciesId: 212, level: 35, hp: 100, maxHp: 100, moves: ['bullet_punch', 'x_scissor'], movePp: { bullet_punch: 30, x_scissor: 15 } };
+      const aiPrio = battleAi.chooseWildMove({
+        wild: scizor, wildSp: SPECIES_BY_ID.get(212), wildStats: { maxHp: 100, atk: 120, def: 90, spa: 50, spd: 70, spe: 55 },
+        wildMoves: scizor.moves, wildMovePp: scizor.movePp,
+        lead: lowLead, leadSp: SPECIES_BY_ID.get(25), leadStats: core.calcBattleStats(lowLead),
+        deterministic: true,
+      });
+      assert.strictEqual(aiPrio.moveId, 'bullet_punch', 'Wild AI must use Priority Bullet Punch to secure KO against faster low-HP foe!');
+
+      // Solar Beam in Sun vs Non-Sun
+      const venu = { speciesId: 3, level: 40, hp: 120, maxHp: 120, moves: ['solar_beam', 'energy_ball'], movePp: { solar_beam: 10, energy_ball: 10 } };
+      const snor = core.createPokemonInstance(143, { level: 40, nature: 'careful', minIv: 20 });
+      const aiSun = battleAi.chooseWildMove({
+        wild: venu, wildSp: SPECIES_BY_ID.get(3), wildStats: { maxHp: 120, atk: 82, def: 83, spa: 100, spd: 100, spe: 80 },
+        wildMoves: venu.moves, wildMovePp: venu.movePp,
+        lead: snor, leadSp: SPECIES_BY_ID.get(143), leadStats: core.calcBattleStats(snor),
+        weather: 'SunnyDay', deterministic: true,
+      });
+      const aiNoSun = battleAi.chooseWildMove({
+        wild: venu, wildSp: SPECIES_BY_ID.get(3), wildStats: { maxHp: 120, atk: 82, def: 83, spa: 100, spd: 100, spe: 80 },
+        wildMoves: venu.moves, wildMovePp: venu.movePp,
+        lead: snor, leadSp: SPECIES_BY_ID.get(143), leadStats: core.calcBattleStats(snor),
+        weather: null, deterministic: true,
+      });
+      assert.strictEqual(aiSun.moveId, 'solar_beam', 'Wild AI must favor instant Solar Beam in Sun!');
+      assert.strictEqual(aiNoSun.moveId, 'energy_ball', 'Wild AI must favor Energy Ball over 2-turn Solar Beam outside Sun!');
+
+      // Out-of-PP Wild -> Struggle
+      const dryWild = { speciesId: 143, level: 30, hp: 100, maxHp: 100, moves: ['body_slam'], movePp: { body_slam: 0 } };
+      const aiDry = battleAi.chooseWildMove({
+        wild: dryWild, wildSp: SPECIES_BY_ID.get(143), wildStats: { maxHp: 100, atk: 90, def: 60, spa: 50, spd: 90, spe: 30 },
+        wildMoves: dryWild.moves, wildMovePp: dryWild.movePp,
+        lead: snor, leadSp: SPECIES_BY_ID.get(143), leadStats: core.calcBattleStats(snor),
+        deterministic: true,
+      });
+      assert.strictEqual(aiDry.allOutOfPp, true);
+      assert.strictEqual(aiDry.moveId, 'struggle', 'Wild AI with 0 PP must return Struggle!');
+    }
+
     console.log('ALL POKE-RANCH PLUGIN & MCP APP TESTS PASSED!');
   } finally {
     child.kill('SIGTERM');

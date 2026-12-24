@@ -79,6 +79,21 @@ const STATUS_FROM_SIM = { brn: 'BRN', par: 'PAR', psn: 'PSN', tox: 'TOX', slp: '
 const STATUS_ZH_LABEL = { BRN: '灼伤', PAR: '麻痹', PSN: '中毒', TOX: '剧毒', SLP: '睡眠', FRZ: '冰冻' };
 const STATUS_EN_LABEL = { BRN: 'burned', PAR: 'paralyzed', PSN: 'poisoned', TOX: 'badly poisoned', SLP: 'asleep', FRZ: 'frozen' };
 
+const STRUGGLE_MOVE = {
+  id: 'struggle',
+  zh: '挣扎',
+  en: 'Struggle',
+  type: 'normal',
+  cat: 'phys',
+  power: 50,
+  pp: 1,
+  priority: 0,
+  contact: true,
+  icon: '💢',
+  color: '#dc2626',
+  vfx: 'orb',
+};
+
 const SIM_ID_TO_MOVE_ID = new Map();
 for (const mv of Object.values(MOVES)) {
   const norm = String(mv.en || mv.id).toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -105,6 +120,7 @@ function weatherIdFromSim(simWeather) {
 
 function getMoveBySimName(simMoveName) {
   const norm = normSimId(simMoveName);
+  if (norm === 'struggle') return { ...STRUGGLE_MOVE };
   const localId = SIM_ID_TO_MOVE_ID.get(norm);
   if (localId) return getMove(localId);
   const dexMv = sim?.Dex?.moves?.get(simMoveName);
@@ -301,7 +317,7 @@ function buildOrderedPartyList(party, lead) {
   return [lead, ...rest].slice(0, 6);
 }
 
-function getOrInitBattle({ party, lead, leadSp, leadMoves, wild, wildSp, wildMoves, activeBattle }) {
+function getOrInitBattle({ party, lead, leadSp, leadMoves, wild, wildSp, wildMoves, activeBattle, bagEffect = null }) {
   const partyList = buildOrderedPartyList(party, lead);
   const leadNameZh = lead.nickname || leadSp.zh;
   const leadNameEn = lead.nickname || leadSp.en;
@@ -327,7 +343,11 @@ function getOrInitBattle({ party, lead, leadSp, leadMoves, wild, wildSp, wildMov
   }
 
   if (restored && battle) {
-    // 1. Sync external HP / status / revives across the entire party before any switch or move!
+    // 1. Sync external HP / status / revives / healed PP across the entire party before any switch or move!
+    const skipPpSyncUid = (bagEffect && (bagEffect.type === 'elixir' || bagEffect.type === 'max_elixir'))
+      ? bagEffect.uid
+      : null;
+    let ppChanged = false;
     for (const simMon of battle.p1.pokemon) {
       const poke = partyList.find((p) => p.uid === simMon.m?.uid);
       if (!poke) continue;
@@ -341,6 +361,32 @@ function getOrInitBattle({ party, lead, leadSp, leadMoves, wild, wildSp, wildMov
       }
       if (!poke.status && simMon.status) {
         applyStatusToSimMon(simMon, null);
+      }
+      // Sync upward PP if healed externally (e.g., Elixir used out-of-battle while simState persisted)
+      if (poke.uid !== skipPpSyncUid && poke.movePp && Array.isArray(simMon.moveSlots) && !simMon.transformed) {
+        for (const slot of simMon.moveSlots) {
+          const mid = getMoveBySimName(slot.move || slot.id).id;
+          if (poke.movePp[mid] !== undefined) {
+            const extPp = Math.max(0, Math.min(slot.maxpp, Number(poke.movePp[mid])));
+            if (extPp > slot.pp) {
+              slot.pp = extPp;
+              ppChanged = true;
+            }
+          }
+        }
+      }
+    }
+    const p2Active = battle.p2.active[0];
+    if (p2Active && wild?.movePp && Array.isArray(p2Active.moveSlots) && !p2Active.transformed) {
+      for (const slot of p2Active.moveSlots) {
+        const mid = getMoveBySimName(slot.move || slot.id).id;
+        if (wild.movePp[mid] !== undefined) {
+          const extPp = Math.max(0, Math.min(slot.maxpp, Number(wild.movePp[mid])));
+          if (extPp > slot.pp) {
+            slot.pp = extPp;
+            ppChanged = true;
+          }
+        }
       }
     }
     battle.p1.pokemonLeft = battle.p1.pokemon.filter((p) => !p.fainted && p.hp > 0).length;
@@ -379,6 +425,8 @@ function getOrInitBattle({ party, lead, leadSp, leadMoves, wild, wildSp, wildMov
       if (!activeP1.fainted && activeP1.hp > 0) {
         battle.makeRequest('move');
       }
+    } else if (ppChanged && battle.requestState === 'move') {
+      battle.makeRequest('move');
     }
 
     return { battle, restored: true, initAbilityEvents };
@@ -432,7 +480,7 @@ function getOrInitBattle({ party, lead, leadSp, leadMoves, wild, wildSp, wildMov
     initAbilityEvents.push(...swEvs);
   }
 
-  // Restore persistent party HP / status / fainted counts
+  // Restore persistent party HP / status / fainted counts & exact persistent PP
   for (const simMon of battle.p1.pokemon) {
     const poke = partyList.find((p) => p.uid === simMon.m?.uid);
     if (!poke) continue;
@@ -450,24 +498,33 @@ function getOrInitBattle({ party, lead, leadSp, leadMoves, wild, wildSp, wildMov
     if (!simMon.fainted && poke.status) {
       applyStatusToSimMon(simMon, poke.status);
     }
-    // Restore persisted PP for this mon if re-initializing
+    // Initialize exact persistent PP from poke.movePp (falling back to activeBattle.ppByMon)
     const ppByMon = activeBattle?.ppByMon;
-    if (ppByMon && simMon.moveSlots) {
+    if (Array.isArray(simMon.moveSlots) && !simMon.transformed) {
       for (const slot of simMon.moveSlots) {
-        const localId = mapSimMoveIdToLocal(slot.id);
-        const key = `${poke.uid}:${localId}`;
-        if (ppByMon[key] !== undefined) {
-          slot.pp = Math.max(0, Math.min(slot.maxpp, Number(ppByMon[key])));
+        const localId = getMoveBySimName(slot.move || slot.id).id;
+        if (poke.movePp && poke.movePp[localId] !== undefined) {
+          slot.pp = Math.max(0, Math.min(slot.maxpp, Number(poke.movePp[localId])));
+        } else if (ppByMon && ppByMon[`${poke.uid}:${localId}`] !== undefined) {
+          slot.pp = Math.max(0, Math.min(slot.maxpp, Number(ppByMon[`${poke.uid}:${localId}`])));
         }
       }
     }
   }
   battle.p1.pokemonLeft = battle.p1.pokemon.filter((p) => !p.fainted && p.hp > 0).length;
 
-  // Restore persistent wild HP, status, boosts, weather & disguise
+  // Restore persistent wild HP, status, exact persistent PP, boosts, weather & disguise
   p2.hp = Math.max(1, Math.min(p2.maxhp, Math.round(wild.hp ?? p2.maxhp)));
   if (wild.status) {
     applyStatusToSimMon(p2, wild.status);
+  }
+  if (wild.movePp && Array.isArray(p2.moveSlots) && !p2.transformed) {
+    for (const slot of p2.moveSlots) {
+      const localId = getMoveBySimName(slot.move || slot.id).id;
+      if (wild.movePp[localId] !== undefined) {
+        slot.pp = Math.max(0, Math.min(slot.maxpp, Number(wild.movePp[localId])));
+      }
+    }
   }
   if (activeBattle) {
     if (!isFirstTurn && activeBattle.leadUid === lead.uid && activeBattle.leadBoosts) {
@@ -493,17 +550,28 @@ function getOrInitBattle({ party, lead, leadSp, leadMoves, wild, wildSp, wildMov
     try { p2.formeChange('Mimikyu-Busted', null, true); } catch {}
   }
 
+  // Refresh Showdown move requests so 0-PP moves disable cleanly and all-0-PP becomes Struggle!
+  if (battle.requestState === 'move') {
+    battle.makeRequest('move');
+  }
+
   return { battle, restored: false, initAbilityEvents };
 }
 
 function resolveMoveChoice(side, movesList, requestedMoveId) {
+  const activeMon = side?.active?.[0];
+  const slots = activeMon?.moveSlots;
+  const allZeroPp = Array.isArray(slots) && slots.length > 0 && slots.every((s) => (s.pp ?? 0) <= 0);
+  if (requestedMoveId === 'struggle' || allZeroPp) {
+    return 'move 1';
+  }
   const reqMoves = side?.activeRequest?.active?.[0]?.moves;
   if (!Array.isArray(reqMoves) || reqMoves.length === 0) {
     const idx = Math.max(1, (movesList || []).indexOf(requestedMoveId) + 1);
     return `move ${idx}`;
   }
   // Forced single choice (2-turn Solar Beam / Dig, Hyper Beam recharge, Outrage lock, Struggle)
-  if (reqMoves.length === 1) {
+  if (reqMoves.length === 1 || reqMoves.every((m) => m.disabled)) {
     return 'move 1';
   }
   const reqNorm = requestedMoveId ? normSimId(getMove(requestedMoveId).en) : '';
@@ -516,12 +584,14 @@ function resolveMoveChoice(side, movesList, requestedMoveId) {
   if (reqMoves[chosenIdx]?.disabled) {
     const fallbackIdx = reqMoves.findIndex((m) => !m.disabled);
     if (fallbackIdx >= 0) chosenIdx = fallbackIdx;
+    else return 'move 1';
   }
   return `move ${chosenIdx + 1}`;
 }
 
 function extractPostTurnMoveState(battle) {
   const p1 = battle.p1?.active?.[0];
+  const p2 = battle.p2?.active?.[0] || battle.p2?.pokemon?.[0];
   const reqMoves = battle.p1?.activeRequest?.active?.[0]?.moves;
   let lockedMoveId = null;
   const disabledMoveIds = [];
@@ -540,14 +610,37 @@ function extractPostTurnMoveState(battle) {
   }
 
   const ppByMoveId = {};
-  if (p1 && Array.isArray(p1.moveSlots)) {
-    for (const slot of p1.moveSlots) {
-      const localId = mapSimMoveIdToLocal(slot.id);
-      ppByMoveId[localId] = slot.pp;
+  const p1Slots = p1 && p1.transformed && Array.isArray(p1.baseMoveSlots) ? p1.baseMoveSlots : p1?.moveSlots;
+  if (Array.isArray(p1Slots)) {
+    for (const slot of p1Slots) {
+      const localId = getMoveBySimName(slot.move || slot.id).id;
+      ppByMoveId[localId] = Math.max(0, Math.min(slot.maxpp, Number(slot.pp) || 0));
     }
   }
 
-  return { lockedMoveId, disabledMoveIds, ppByMoveId };
+  const partyPpByUid = {};
+  for (const simMon of battle.p1?.pokemon || []) {
+    const monUid = simMon?.m?.uid;
+    const slots = simMon?.transformed && Array.isArray(simMon.baseMoveSlots) ? simMon.baseMoveSlots : simMon?.moveSlots;
+    if (!monUid || !Array.isArray(slots)) continue;
+    const monMap = {};
+    for (const slot of slots) {
+      const localId = getMoveBySimName(slot.move || slot.id).id;
+      monMap[localId] = Math.max(0, Math.min(slot.maxpp, Number(slot.pp) || 0));
+    }
+    partyPpByUid[monUid] = monMap;
+  }
+
+  const wildPpByMoveId = {};
+  const p2Slots = p2 && p2.transformed && Array.isArray(p2.baseMoveSlots) ? p2.baseMoveSlots : p2?.moveSlots;
+  if (Array.isArray(p2Slots)) {
+    for (const slot of p2Slots) {
+      const localId = getMoveBySimName(slot.move || slot.id).id;
+      wildPpByMoveId[localId] = Math.max(0, Math.min(slot.maxpp, Number(slot.pp) || 0));
+    }
+  }
+
+  return { lockedMoveId, disabledMoveIds, ppByMoveId, partyPpByUid, wildPpByMoveId };
 }
 
 function parseTurnLog(turnLines, ctx) {
@@ -1250,12 +1343,13 @@ function parseTurnLog(turnLines, ctx) {
       }
 
       // 4. Residual / Life Orb / Recoil damage -> statusTicks with explicit subjectZh / subjectEn
+      const isRecoil = /\[from\]\s*recoil/i.test(from);
       if (
         from.includes('[from] brn') ||
         from.includes('[from] psn') ||
         from.includes('[from] Sandstorm') ||
         from.includes('[from] item: Life Orb') ||
-        from.includes('[from] Recoil') ||
+        isRecoil ||
         from.includes('[from] ability: Rough Skin')
       ) {
         const curSt = targetSide === 'lead' ? leadStatusTrack : wildStatusTrack;
@@ -1267,7 +1361,7 @@ function parseTurnLog(turnLines, ctx) {
               ? 'ORB'
               : from.includes('Rough Skin')
                 ? 'ROUGH'
-                : from.includes('Recoil')
+                : isRecoil
                   ? 'RECOIL'
                   : 'SAND';
         if (dmg > 0) {
@@ -1430,7 +1524,7 @@ function buildTurnResult(battle, parsed, ctx) {
   const weatherTurns = weatherId ? (battle.field.weatherState?.duration || 0) : 0;
   const leadHadItem = Boolean(resolveHeldItemName(lead?.heldItem));
   const leadItemConsumed = leadHadItem && !p1.item;
-  const { lockedMoveId, disabledMoveIds, ppByMoveId } = extractPostTurnMoveState(battle);
+  const { lockedMoveId, disabledMoveIds, ppByMoveId, partyPpByUid, wildPpByMoveId } = extractPostTurnMoveState(battle);
 
   // Clear battle.log before toJSON() so serialized simState stays flat ~10-13 KB forever!
   battle.log = [];
@@ -1472,6 +1566,8 @@ function buildTurnResult(battle, parsed, ctx) {
     lockedMoveId,
     disabledMoveIds,
     ppByMoveId,
+    partyPpByUid,
+    wildPpByMoveId,
     actions: parsed.actions,
     statusTicks: parsed.statusTicks,
     abilityEvents: parsed.abilityEvents,
@@ -1568,7 +1664,7 @@ function simulateTurn({ party = null, lead, leadSp, leadMoves, leadMoveId, wild,
 function simulateWildCounterattack({ party = null, lead, leadSp, leadMoves, wild, wildSp, wildMoves, wildMoveId, activeBattle = null, bagEffect = null }) {
   if (!sim || !sim.Battle) return null;
 
-  const { battle, initAbilityEvents } = getOrInitBattle({
+  const { battle, restored, initAbilityEvents } = getOrInitBattle({
     party,
     lead,
     leadSp,
@@ -1577,9 +1673,10 @@ function simulateWildCounterattack({ party = null, lead, leadSp, leadMoves, wild
     wildSp,
     wildMoves,
     activeBattle,
+    bagEffect,
   });
 
-  // Apply bagEffect (Potion / Full Restore / Revive) directly onto the matching sim Pokémon!
+  // Apply bagEffect (Potion / Full Restore / Revive / Elixir / Max Elixir) directly onto the matching sim Pokémon!
   if (bagEffect && bagEffect.uid) {
     const targetSimMon = battle.p1.pokemon.find((p) => p?.m?.uid === bagEffect.uid);
     if (targetSimMon) {
@@ -1595,6 +1692,26 @@ function simulateWildCounterattack({ party = null, lead, leadSp, leadMoves, wild
       } else if (bagEffect.type === 'potion') {
         const targetHp = bagEffect.hpAfter ?? targetSimMon.maxhp;
         targetSimMon.hp = Math.max(targetSimMon.hp, Math.min(targetSimMon.maxhp, Math.round(targetHp)));
+      } else if (bagEffect.type === 'elixir') {
+        const amount = Math.max(0, Number(bagEffect.amount ?? 10));
+        if (Array.isArray(targetSimMon.moveSlots) && !targetSimMon.transformed) {
+          for (const slot of targetSimMon.moveSlots) {
+            const mid = getMoveBySimName(slot.move || slot.id).id;
+            if (!restored && bagEffect.movePpAfter && bagEffect.movePpAfter[mid] !== undefined) {
+              slot.pp = Math.max(0, Math.min(slot.maxpp, Number(bagEffect.movePpAfter[mid])));
+            } else {
+              slot.pp = Math.min(slot.maxpp, slot.pp + amount);
+            }
+          }
+        }
+        if (battle.requestState === 'move') battle.makeRequest('move');
+      } else if (bagEffect.type === 'max_elixir') {
+        if (Array.isArray(targetSimMon.moveSlots) && !targetSimMon.transformed) {
+          for (const slot of targetSimMon.moveSlots) {
+            slot.pp = slot.maxpp;
+          }
+        }
+        if (battle.requestState === 'move') battle.makeRequest('move');
       }
     }
   }
@@ -1648,6 +1765,7 @@ function simulateWildCounterattack({ party = null, lead, leadSp, leadMoves, wild
 
 module.exports = {
   isAvailable: Boolean(sim && sim.Battle),
+  STRUGGLE_MOVE,
   ABILITY_ZH_MAP,
   WEATHER_LABELS,
   STATUS_TO_SIM,

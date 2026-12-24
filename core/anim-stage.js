@@ -1069,6 +1069,7 @@
           if (eff < 1) return isZh ? '效果不好' : 'Not very effective';
           return isZh ? '效果一般' : 'Effective';
         };
+        const allOutOfPp = Boolean(wild.allOutOfPp) || (moves.length > 0 && moves.every((m) => (m.pp ?? 15) <= 0));
         const slotHtml = [];
         for (let idx = 0; idx < 4; idx++) {
           const m = moves[idx];
@@ -1077,14 +1078,17 @@
             continue;
           }
           const effCls = m.cat === 'status' ? 'eff-status' : m.eff === 0 ? 'eff-zero' : m.eff >= 2 ? 'eff-super' : m.eff < 1 ? 'eff-weak' : 'eff-norm';
-          const outOfPp = (m.pp ?? 15) <= 0;
+          const curPp = m.pp ?? m.maxPp ?? 15;
+          const maxPp = m.maxPp || 15;
+          const ppCls = curPp <= 0 ? 'pp-zero' : (curPp > 0 && curPp <= Math.ceil(maxPp * 0.25) ? 'pp-low' : '');
+          const outOfPp = curPp <= 0;
           const isLocked = disabledSet.has(m.id) || Boolean(m.disabled);
           const isDisabled = outOfPp || isLocked;
           const tInfo = TYPE_LABELS[m.type] || [m.type, String(m.type).toUpperCase(), '#64748b'];
           slotHtml.push(`<button class="pk-move-btn ${effCls}${isLocked ? ' is-locked' : ''}" style="--mv-c:${tInfo[2]}" data-pick-move="${m.id}" ${isDisabled ? 'disabled' : ''}>
             <div class="pk-mv-r1">
               <span class="pk-mv-name"><kbd class="pk-kbd">${idx + 1}</kbd>${esc(isZh ? m.zh : m.en)}</span>
-              <span class="pk-mv-pp"><small>PP</small> ${m.pp ?? m.maxPp}/${m.maxPp || 15}</span>
+              <span class="pk-mv-pp ${ppCls}"><small>PP</small> ${curPp}/${maxPp}</span>
             </div>
             <div class="pk-mv-r2">
               ${typeLabelHtml(m.type, isZh)}
@@ -1097,7 +1101,11 @@
           </button>`);
         }
 
-        bottomEl.innerHTML = `<div class="pk-fight-grid">
+        const struggleBtnHtml = allOutOfPp
+          ? `<button class="pk-struggle-btn" data-pick-move="struggle">💢 ${isZh ? '招式 PP 全部耗尽！使用 挣扎 (反伤1/4)' : 'All PP depleted! Use Struggle (¼ recoil)'}</button>`
+          : '';
+
+        bottomEl.innerHTML = `${struggleBtnHtml}<div class="pk-fight-grid">
           <div class="pk-moves-2x2">${slotHtml.join('')}</div>
           <div class="pk-move-side">
             <div class="pk-side-info" id="pk-side-info">
@@ -1133,6 +1141,8 @@
         const leadHp = lead.hp ?? lead.maxHp ?? 1;
         const leadMax = lead.maxHp || 1;
         const leadNeedsMed = leadHp > 0 && (leadHp < leadMax || Boolean(lead.status));
+        const leadNeedsPp = (lead.moveDetails || []).some((m) => (m.curPp ?? m.pp ?? 15) < (m.maxPp ?? m.pp ?? 15))
+          || (wild.moveMatchups || []).some((m) => (m.curPp ?? m.pp ?? 15) < (m.maxPp ?? m.pp ?? 15));
         const faintedMate = (st?.party || []).find((p) => (p.hp ?? p.maxHp ?? 1) <= 0);
         const medBtns = [];
         if ((bag.potion || 0) > 0 && leadNeedsMed && catalog.items.potion) {
@@ -1142,6 +1152,14 @@
         if ((bag.full_restore || 0) > 0 && leadNeedsMed && catalog.items.full_restore) {
           const it = catalog.items.full_restore;
           medBtns.push(`<button class="pk-ds-bag-btn is-med" data-pk-med="full_restore" data-pk-target="${lead.uid}"><span class="pk-ds-item-ico med">★</span><span class="pk-ds-bag-info"><b>${esc(isZh ? it.zh : it.en)}</b><small>×${bag.full_restore}</small></span><span class="pk-chance-tag">MAX</span></button>`);
+        }
+        if ((bag.elixir || 0) > 0 && leadNeedsPp && catalog.items.elixir) {
+          const it = catalog.items.elixir;
+          medBtns.push(`<button class="pk-ds-bag-btn is-med" data-pk-med="elixir" data-pk-target="${lead.uid}"><span class="pk-ds-item-ico pp">PP</span><span class="pk-ds-bag-info"><b>${esc(isZh ? it.zh : it.en)}</b><small>×${bag.elixir}</small></span><span class="pk-chance-tag">+10 PP</span></button>`);
+        }
+        if ((bag.max_elixir || 0) > 0 && leadNeedsPp && catalog.items.max_elixir) {
+          const it = catalog.items.max_elixir;
+          medBtns.push(`<button class="pk-ds-bag-btn is-med" data-pk-med="max_elixir" data-pk-target="${lead.uid}"><span class="pk-ds-item-ico pp">MAX</span><span class="pk-ds-bag-info"><b>${esc(isZh ? it.zh : it.en)}</b><small>×${bag.max_elixir}</small></span><span class="pk-chance-tag">${isZh ? 'PP满' : 'FULL'}</span></button>`);
         }
         if ((bag.revive || 0) > 0 && faintedMate && catalog.items.revive) {
           const it = catalog.items.revive;
@@ -1245,9 +1263,12 @@
             const tInfo = TYPE_LABELS[mv.type] || [mv.type, String(mv.type).toUpperCase(), '#64748b'];
             const eff = getMoveEff(mv);
             const pwrLabel = mv.cat === 'status' ? (isZh ? '变化' : 'STAT') : mv.power;
+            const curPp = mv.curPp ?? selMon.movePp?.[mv.id] ?? mv.pp ?? 15;
+            const maxPp = mv.maxPp ?? mv.pp ?? 15;
+            const ppCls = curPp <= 0 ? 'pp-zero' : (curPp > 0 && curPp <= Math.ceil(maxPp * 0.25) ? 'pp-low' : '');
             movePills.push(`<div class="pk-sw-mv" style="--mv-c:${tInfo[2]}">
               <span class="pk-sw-mv-name">${esc(isZh ? mv.zh : mv.en)}</span>
-              <span class="pk-sw-mv-meta">${catIconHtml(mv.cat)}<b>${pwrLabel}</b>${effShortHtml(eff)}</span>
+              <span class="pk-sw-mv-meta">${catIconHtml(mv.cat)}<b>${pwrLabel}</b><span class="pk-sw-pp ${ppCls}">${curPp}/${maxPp}</span>${effShortHtml(eff)}</span>
             </div>`);
           }
           const abName = sp.ability ? (isZh ? sp.ability.zh : (sp.ability.en || sp.ability.zh)) : '';
@@ -1777,8 +1798,12 @@
         else if (e.key === '3' || e.key.toLowerCase() === 'p') { Sfx.blip(); menu = 'party'; renderBottom(); }
       } else if (menu === 'fight' && ['1', '2', '3', '4'].includes(e.key)) {
         const idx = Number(e.key) - 1;
-        const btns = el.querySelectorAll('[data-pick-move]');
+        const btns = el.querySelectorAll('.pk-move-btn[data-pick-move]');
         if (btns[idx] && !btns[idx].disabled) btns[idx].click();
+        else if (e.key === '1') {
+          const struggleBtn = el.querySelector('.pk-struggle-btn[data-pick-move="struggle"]');
+          if (struggleBtn && !struggleBtn.disabled) struggleBtn.click();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -1920,7 +1945,7 @@
           renderBottom();
           return;
         }
-        if (targetUid === lead.uid) {
+        if (targetUid === lead.uid && res.hpAfterHeal != null) {
           setHpUi('lead', res.hpAfterHeal, res.maxHp);
           if (itemId === 'full_restore') {
             const leadStEl = el.querySelector('#pk-lead-status');
@@ -2100,9 +2125,9 @@
       if (!mvBtn || mvBtn.disabled || ended) return;
       const pickedId = mvBtn.dataset.pickMove;
       const pickedObj = (wild.moveMatchups || []).find((x) => x.id === pickedId);
-      const effectiveMode = (pickedObj?.falseSwipe || holdBack) ? 'weaken' : 'ko';
+      const effectiveMode = pickedId === 'struggle' ? 'ko' : ((pickedObj?.falseSwipe || holdBack) ? 'weaken' : 'ko');
 
-      if (isRareWild() && effectiveMode === 'ko' && !rareKoArmed) {
+      if (pickedId !== 'struggle' && isRareWild() && effectiveMode === 'ko' && !rareKoArmed) {
         rareKoArmed = true;
         const tip = el.querySelector('#pk-rare-tip');
         if (tip) {

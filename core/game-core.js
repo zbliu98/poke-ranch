@@ -14,6 +14,34 @@ function getPkmnBattle() {
   return _pkmnBattle;
 }
 
+let _battleAi = null;
+function getBattleAi() {
+  if (_battleAi === null) {
+    try {
+      const mod = require('./battle-ai.js');
+      if (mod && typeof mod.chooseWildMove === 'function') _battleAi = mod;
+    } catch {
+      return null;
+    }
+  }
+  return _battleAi;
+}
+
+const STRUGGLE_MOVE = {
+  id: 'struggle',
+  zh: '挣扎',
+  en: 'Struggle',
+  type: 'normal',
+  cat: 'phys',
+  power: 50,
+  pp: 1,
+  priority: 0,
+  contact: true,
+  icon: '💢',
+  color: '#dc2626',
+  vfx: 'orb',
+};
+
 const SAVE_PATH = process.env.POKE_RANCH_SAVE || path.join(os.homedir(), '.poke-ranch', 'save.json');
 const SAVE_DIR = path.dirname(SAVE_PATH);
 const STAT_KEYS = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
@@ -96,7 +124,7 @@ function createPokemonInstance(speciesId, opts = {}) {
   if (!sp) throw new Error(`Unknown species ${speciesId}`);
   const level = opts.level ?? 5;
   const ivs = opts.ivs || rollIvs(opts.minIv || 0);
-  return {
+  const poke = {
     uid: uid('pk'),
     speciesId: sp.id,
     nickname: opts.nickname || '',
@@ -110,6 +138,8 @@ function createPokemonInstance(speciesId, opts = {}) {
     metSource: opts.metSource || 'starter',
     metAt: new Date().toISOString(),
   };
+  ensurePokemonPp(poke);
+  return poke;
 }
 
 function createInitialSave(starterId = 4) {
@@ -150,6 +180,8 @@ function createInitialSave(starterId = 4) {
       potion: 2,
       full_restore: 0,
       revive: 1,
+      elixir: 0,
+      max_elixir: 0,
       rare_candy: 2,
       destiny_knot: 0,
       everstone: 0,
@@ -204,6 +236,65 @@ function ensurePokemonMoves(poke) {
   return poke.moves;
 }
 
+function ensurePokemonPp(poke) {
+  if (!poke) return {};
+  const moves = ensurePokemonMoves(poke);
+  const raw = (poke.movePp && typeof poke.movePp === 'object') ? poke.movePp : {};
+  const next = {};
+  for (const mid of moves) {
+    const maxPp = getMove(mid).pp || 15;
+    const val = raw[mid];
+    next[mid] = (val !== undefined && val !== null && Number.isFinite(Number(val)))
+      ? Math.max(0, Math.min(maxPp, Math.floor(Number(val))))
+      : maxPp;
+  }
+  poke.movePp = next;
+  return poke.movePp;
+}
+
+function restorePokemonPp(poke, amount = Infinity) {
+  if (!poke) return 0;
+  const moves = ensurePokemonMoves(poke);
+  const ppMap = ensurePokemonPp(poke);
+  let totalRestored = 0;
+  for (const mid of moves) {
+    const maxPp = getMove(mid).pp || 15;
+    const before = ppMap[mid] ?? maxPp;
+    const after = amount === Infinity ? maxPp : Math.min(maxPp, before + Math.max(0, Number(amount) || 0));
+    ppMap[mid] = after;
+    totalRestored += Math.max(0, after - before);
+  }
+  return totalRestored;
+}
+
+function pokemonNeedsPp(poke) {
+  if (!poke) return false;
+  const moves = ensurePokemonMoves(poke);
+  const ppMap = ensurePokemonPp(poke);
+  return moves.some((mid) => {
+    const maxPp = getMove(mid).pp || 15;
+    return (ppMap[mid] ?? maxPp) < maxPp;
+  });
+}
+
+function ensureWildPp(wild) {
+  if (!wild) return {};
+  if (!Array.isArray(wild.moves) || wild.moves.length === 0) {
+    wild.moves = getMovesAtLevel(wild.speciesId, wild.level || 5);
+  }
+  const raw = (wild.movePp && typeof wild.movePp === 'object') ? wild.movePp : {};
+  const next = {};
+  for (const mid of wild.moves) {
+    const maxPp = getMove(mid).pp || 15;
+    const val = raw[mid];
+    next[mid] = (val !== undefined && val !== null && Number.isFinite(Number(val)))
+      ? Math.max(0, Math.min(maxPp, Math.floor(Number(val))))
+      : maxPp;
+  }
+  wild.movePp = next;
+  return wild.movePp;
+}
+
 function ensurePokemonHp(poke) {
   if (!poke) return 0;
   const stats = calcBattleStats(poke);
@@ -229,8 +320,9 @@ function getPokeCenterStatus(state) {
   let injuredCount = 0;
   for (const p of state.party || []) {
     const hp = ensurePokemonHp(p);
+    ensurePokemonPp(p);
     if (hp <= 0) faintedCount += 1;
-    else if (hp < p.maxHp || p.status) injuredCount += 1;
+    else if (hp < p.maxHp || p.status || pokemonNeedsPp(p)) injuredCount += 1;
   }
   const needsHeal = faintedCount > 0 || injuredCount > 0;
   const totalPrompts = state.stats?.totalPrompts || 0;
@@ -261,6 +353,7 @@ function applyWhiteout(state) {
     p.maxHp = st.maxHp;
     p.hp = st.maxHp;
     p.status = null;
+    restorePokemonPp(p, Infinity);
   }
   for (const w of state.wildQueue || []) {
     if (w.activeBattle) w.activeBattle = null;
@@ -306,7 +399,8 @@ function healParty(state, opts = {}) {
   let healed = 0;
   for (const p of state.party) {
     const stats = calcBattleStats(p);
-    if (p.hp !== stats.maxHp || p.status) healed += 1;
+    const ppRestored = restorePokemonPp(p, Infinity);
+    if (p.hp !== stats.maxHp || p.status || ppRestored > 0) healed += 1;
     p.maxHp = stats.maxHp;
     p.hp = stats.maxHp;
     p.status = null;
@@ -367,7 +461,7 @@ function ensureActiveBattleState(wild, lead) {
   return wild.activeBattle;
 }
 
-function syncSimResultToState(wild, lead, simRes) {
+function syncSimResultToState(wild, lead, simRes, party = null) {
   lead.hp = simRes.leadEndHp;
   lead.maxHp = simRes.leadMaxHp;
   lead.status = simRes.leadStatus;
@@ -384,6 +478,38 @@ function syncSimResultToState(wild, lead, simRes) {
   wild.activeBattle.lockedMoveId = simRes.lockedMoveId || null;
   wild.activeBattle.disabledMoveIds = Array.isArray(simRes.disabledMoveIds) ? simRes.disabledMoveIds : [];
   wild.activeBattle.simState = simRes.simState || null;
+  if (simRes.partyPpByUid && typeof simRes.partyPpByUid === 'object') {
+    const partyArr = Array.isArray(party) && party.length ? party : [lead];
+    for (const p of partyArr) {
+      const ppMap = simRes.partyPpByUid[p.uid];
+      if (!ppMap) continue;
+      const moves = ensurePokemonMoves(p);
+      ensurePokemonPp(p);
+      for (const mid of moves) {
+        if (ppMap[mid] !== undefined) {
+          const maxPp = getMove(mid).pp || 15;
+          p.movePp[mid] = Math.max(0, Math.min(maxPp, Number(ppMap[mid])));
+        }
+      }
+    }
+  } else if (simRes.ppByMoveId && typeof simRes.ppByMoveId === 'object') {
+    ensurePokemonPp(lead);
+    for (const [mid, ppVal] of Object.entries(simRes.ppByMoveId)) {
+      if (lead.movePp[mid] !== undefined) {
+        const maxPp = getMove(mid).pp || 15;
+        lead.movePp[mid] = Math.max(0, Math.min(maxPp, Number(ppVal)));
+      }
+    }
+  }
+  if (simRes.wildPpByMoveId && typeof simRes.wildPpByMoveId === 'object') {
+    ensureWildPp(wild);
+    for (const mid of wild.moves || []) {
+      if (simRes.wildPpByMoveId[mid] !== undefined) {
+        const maxPp = getMove(mid).pp || 15;
+        wild.movePp[mid] = Math.max(0, Math.min(maxPp, Number(simRes.wildPpByMoveId[mid])));
+      }
+    }
+  }
   if (simRes.ppByMoveId && typeof simRes.ppByMoveId === 'object') {
     if (!wild.activeBattle.pp) wild.activeBattle.pp = {};
     if (!wild.activeBattle.ppByMon) wild.activeBattle.ppByMon = {};
@@ -420,10 +546,17 @@ function runWildCounterattack(state, wild, bagEffect = null) {
   const leadStats = calcBattleStats(lead);
   const wildStats = ensureWildBattleState(wild);
   const leadMoves = ensurePokemonMoves(lead);
+  ensurePokemonPp(lead);
+  ensureWildPp(wild);
   const wildMoves = wild.moves && wild.moves.length ? wild.moves : getMovesAtLevel(wild.speciesId, wild.level || 5);
-  const wildMove = pickWildMove(wild, wildStats, lead, leadStats);
 
   ensureActiveBattleState(wild, lead);
+  const wildMove = pickWildMove(wild, wildStats, lead, leadStats, {
+    activeBattle: wild.activeBattle,
+    disguiseBroken: Boolean(wild.disguiseBroken || wild.activeBattle?.wildDisguiseBroken),
+    brokenLeadUids: wild.brokenLeadUids || {},
+    leadMoves,
+  });
   wild.battleStarted = true;
   const prevTurn = wild.activeBattle.turn || 0;
   wild.activeBattle.turn = prevTurn + 1;
@@ -455,7 +588,7 @@ function runWildCounterattack(state, wild, bagEffect = null) {
 
   if (simRes) {
     engine = simRes.engine;
-    syncSimResultToState(wild, lead, simRes);
+    syncSimResultToState(wild, lead, simRes, state.party);
     counterAction = (simRes.actions || []).find((a) => a.side === 'wild') || (simRes.actions || [])[0] || null;
     counterAnim = {
       engine: simRes.engine,
@@ -477,6 +610,10 @@ function runWildCounterattack(state, wild, bagEffect = null) {
       wildMaxHp: simRes.wildMaxHp,
     };
   } else {
+    if (wildMove.id !== 'struggle' && wild.movePp && wild.movePp[wildMove.id] !== undefined) {
+      const leadHasPressure = leadSp?.ability?.id === 'pressure' || /pressure/i.test(leadSp?.ability?.en || '');
+      wild.movePp[wildMove.id] = Math.max(0, wild.movePp[wildMove.id] - (leadHasPressure ? 2 : 1));
+    }
     const res = calcTurnDamage(wild, wildStats, lead, leadStats, wildMove);
     const hpBefore = lead.hp;
     const hpAfter = Math.max(0, hpBefore - res.damage);
@@ -553,7 +690,25 @@ function useMedicine(state, targetUid, itemId, inBattleWildId = null) {
   const pNameEn = poke.nickname || sp.en;
 
   let bagEffect = null;
-  if (item.revive) {
+  let ppRestored = 0;
+  if (item.restorePp || item.restoreAllPp) {
+    ensurePokemonPp(poke);
+    if (!pokemonNeedsPp(poke)) {
+      return {
+        ok: false,
+        error: `${pNameZh} 所有招式的 PP 都已满`,
+        errorEn: `${pNameEn}'s move PP is already full`,
+      };
+    }
+    state.bag[itemId] -= 1;
+    ppRestored = restorePokemonPp(poke, item.restoreAllPp ? Infinity : item.restorePp);
+    bagEffect = {
+      type: item.restoreAllPp ? 'max_elixir' : 'elixir',
+      uid: poke.uid,
+      amount: item.restorePp || 999,
+      movePpAfter: { ...poke.movePp },
+    };
+  } else if (item.revive) {
     if (hpBefore > 0) {
       return { ok: false, error: `${pNameZh} 尚未濒死，无需使用活力碎片`, errorEn: `${pNameEn} hasn't fainted — Revive isn't needed` };
     }
@@ -601,18 +756,23 @@ function useMedicine(state, targetUid, itemId, inBattleWildId = null) {
     }
   }
 
-  const msg = item.revive
-    ? `💎 对 ${pNameZh} 使用了${item.zh}，恢复活力（HP ${poke.hp}/${poke.maxHp}）！`
-    : `${item.icon} 对 ${pNameZh} 使用了${item.zh}，回复 +${healedAmount} HP（${poke.hp}/${poke.maxHp}）！`;
-  const msgEn = item.revive
-    ? `💎 Used ${item.en} on ${pNameEn} (revived with ${poke.hp}/${poke.maxHp} HP)!`
-    : `${item.icon} Used ${item.en} on ${pNameEn} (+${healedAmount} HP → ${poke.hp}/${poke.maxHp})!`;
+  const msg = (item.restorePp || item.restoreAllPp)
+    ? `${item.icon} 对 ${pNameZh} 使用了${item.zh}，回复了 ${ppRestored} 点招式 PP！`
+    : item.revive
+      ? `💎 对 ${pNameZh} 使用了${item.zh}，恢复活力（HP ${poke.hp}/${poke.maxHp}）！`
+      : `${item.icon} 对 ${pNameZh} 使用了${item.zh}，回复 +${healedAmount} HP（${poke.hp}/${poke.maxHp}）！`;
+  const msgEn = (item.restorePp || item.restoreAllPp)
+    ? `${item.icon} Used ${item.en} on ${pNameEn} (restored ${ppRestored} move PP)!`
+    : item.revive
+      ? `💎 Used ${item.en} on ${pNameEn} (revived with ${poke.hp}/${poke.maxHp} HP)!`
+      : `${item.icon} Used ${item.en} on ${pNameEn} (+${healedAmount} HP → ${poke.hp}/${poke.maxHp})!`;
   pushLog(state, 'item', msg, msgEn);
   return {
     ok: true,
     engine,
     pokemon: poke,
     healedAmount,
+    ppRestored,
     hpAfterHeal: hpBefore + healedAmount,
     maxHp: poke.maxHp,
     counterAction,
@@ -630,8 +790,8 @@ function loadSave(customPath = SAVE_PATH) {
     if (fs.existsSync(customPath)) {
       const raw = JSON.parse(fs.readFileSync(customPath, 'utf8'));
       if (raw && raw.version === 1 && Array.isArray(raw.party)) {
-        for (const p of raw.party) { ensurePokemonMoves(p); ensurePokemonHp(p); }
-        if (Array.isArray(raw.box)) for (const p of raw.box) { ensurePokemonMoves(p); ensurePokemonHp(p); }
+        for (const p of raw.party) { ensurePokemonMoves(p); ensurePokemonHp(p); ensurePokemonPp(p); }
+        if (Array.isArray(raw.box)) for (const p of raw.box) { ensurePokemonMoves(p); ensurePokemonHp(p); ensurePokemonPp(p); }
         if (!Array.isArray(raw.mapPickups)) raw.mapPickups = [];
         if (!raw.dungeon || typeof raw.dungeon !== 'object') {
           raw.dungeon = { floor: 1, maxFloor: 1, seed: 104729, floorCredits: 1 };
@@ -646,7 +806,7 @@ function loadSave(customPath = SAVE_PATH) {
     }
   } catch {}
   const init = createInitialSave(4);
-  for (const p of init.party) ensurePokemonHp(p);
+  for (const p of init.party) { ensurePokemonHp(p); ensurePokemonPp(p); }
   saveState(init, customPath);
   return init;
 }
@@ -898,6 +1058,8 @@ function collectMapPickup(state, pickupId) {
       { kind: 'item', id: 'rare_candy', qty: 1, w: 20 },
       { kind: 'item', id: 'ultra_ball', qty: 2, w: 16 },
       { kind: 'item', id: 'full_restore', qty: 1, w: 12 },
+      { kind: 'item', id: 'elixir', qty: 1, w: 8 },
+      { kind: 'item', id: 'max_elixir', qty: 1, w: 6 },
       { kind: 'coins', min: 110, max: 190, labelZh: '巨大金珠', labelEn: 'Big Nugget', w: 14 },
       { kind: 'item', id: 'thunder_stone', qty: 1, w: 4 },
       { kind: 'item', id: 'water_stone', qty: 1, w: 4 },
@@ -913,6 +1075,7 @@ function collectMapPickup(state, pickupId) {
       { kind: 'item', id: 'rare_candy', qty: 1, w: 18 },
       { kind: 'item', id: 'ultra_ball', qty: 1, w: 15 },
       { kind: 'item', id: 'revive', qty: 1, w: 11 },
+      { kind: 'item', id: 'elixir', qty: 1, w: 9 },
       { kind: 'item', id: 'full_restore', qty: 1, w: 9 },
       { kind: 'item', id: 'thunder_stone', qty: 1, w: 2.5 },
       { kind: 'item', id: 'water_stone', qty: 1, w: 2.5 },
@@ -926,6 +1089,7 @@ function collectMapPickup(state, pickupId) {
       { kind: 'item', id: 'great_ball', qty: 2, w: 18 },
       { kind: 'item', id: 'razz_berry', qty: 2, w: 15 },
       { kind: 'item', id: 'potion', qty: 1, w: 12 },
+      { kind: 'item', id: 'elixir', qty: 1, w: 7 },
       { kind: 'item', id: 'ultra_ball', qty: 1, w: 9 },
       { kind: 'item', id: 'revive', qty: 1, w: 6 },
       { kind: 'item', id: 'rare_candy', qty: 1, w: 5 },
@@ -1231,6 +1395,8 @@ function queueLevelUpMoves(state, poke, oldLevel, newLevel) {
     const mv = getMove(entry.moveId);
     if (moves.length < 4) {
       moves.push(entry.moveId);
+      ensurePokemonPp(poke);
+      poke.movePp[entry.moveId] = mv.pp || 15;
       const msg = `✨ ${poke.nickname || sp.zh} 升到 Lv.${entry.level}，学会了 ${mv.zh}！`;
       const msgEn = `✨ ${poke.nickname || sp.en} reached Lv.${entry.level} and learned ${mv.en}!`;
       pushLog(state, 'level', msg, msgEn);
@@ -1263,8 +1429,12 @@ function resolvePendingLearn(state, learnId, slotIndex = -1) {
   }
   const moves = ensurePokemonMoves(poke);
   if (moves.includes(req.moveId)) return { ok: true, learned: false };
-  const oldMv = getMove(moves[slot]);
+  const oldMoveId = moves[slot];
+  const oldMv = getMove(oldMoveId);
   moves[slot] = req.moveId;
+  if (poke.movePp && oldMoveId) delete poke.movePp[oldMoveId];
+  ensurePokemonPp(poke);
+  poke.movePp[req.moveId] = mv.pp || 15;
   const msg = `✨ ${poke.nickname || sp.zh} 忘记了 ${oldMv.zh}，学会了新招式 ${mv.zh}！`;
   const msgEn = `✨ ${poke.nickname || sp.en} forgot ${oldMv.en} and learned ${mv.en}!`;
   pushLog(state, 'level', msg, msgEn);
@@ -1376,12 +1546,63 @@ function rollMoveStatus(move, targetSp, currentStatus) {
   return null;
 }
 
-function pickWildMove(wild, wildStats, lead, leadStats) {
-  const moves = (wild.moves && wild.moves.length ? wild.moves : getMovesAtLevel(wild.speciesId, wild.level || 5)).map(getMove);
+function pickWildMove(wild, wildStats, lead, leadStats, ctx = {}) {
+  const wildMoves = (wild.moves && wild.moves.length ? wild.moves : getMovesAtLevel(wild.speciesId, wild.level || 5));
+  const wildMovePp = ensureWildPp(wild);
+  const wildSp = SPECIES_BY_ID.get(wild.speciesId);
   const leadSp = SPECIES_BY_ID.get(lead.speciesId);
+  const leadMoves = Array.isArray(ctx.leadMoves) ? ctx.leadMoves : ensurePokemonMoves(lead);
+  const ab = ctx.activeBattle || wild.activeBattle || null;
+  const isSameLead = Boolean(ab && ab.leadUid === lead.uid);
+  const wildBoosts = ab?.wildBoosts || wild.savedWildBoosts || { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
+  const leadBoosts = (isSameLead && ab?.leadBoosts) || { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
+  const wildDisguiseBroken = Boolean(ctx.disguiseBroken || wild.disguiseBroken || ab?.wildDisguiseBroken);
+  const brokenMap = ctx.brokenLeadUids || wild.brokenLeadUids || {};
+  const leadDisguiseBroken = Boolean(brokenMap[lead.uid] || (isSameLead && ab?.leadDisguiseBroken));
+  const weather = ab?.weather || wild.savedWeather || null;
+  const turn = ab?.turn || 1;
+
+  const battleAi = getBattleAi();
+  if (battleAi && typeof battleAi.chooseWildMove === 'function') {
+    try {
+      const picked = battleAi.chooseWildMove({
+        wild,
+        wildSp,
+        wildStats,
+        wildMoves,
+        wildMovePp,
+        wildBoosts,
+        wildDisguiseBroken,
+        lead,
+        leadSp,
+        leadStats,
+        leadMoves,
+        leadBoosts,
+        leadDisguiseBroken,
+        weather,
+        turn,
+      });
+      if (picked) {
+        if (typeof picked === 'string') {
+          return picked === 'struggle' ? { ...STRUGGLE_MOVE } : getMove(picked);
+        }
+        if (typeof picked === 'object' && picked.id) {
+          return picked.id === 'struggle' ? { ...STRUGGLE_MOVE } : (picked.zh ? picked : getMove(picked.id));
+        }
+        if (typeof picked === 'object' && picked.move) {
+          return typeof picked.move === 'string'
+            ? (picked.move === 'struggle' ? { ...STRUGGLE_MOVE } : getMove(picked.move))
+            : picked.move;
+        }
+      }
+    } catch {}
+  }
+
+  const usableMoveIds = wildMoves.filter((mid) => (wildMovePp[mid] ?? 1) > 0);
+  if (usableMoveIds.length === 0) return { ...STRUGGLE_MOVE };
+  const moves = usableMoveIds.map(getMove);
   const leadTypes = leadSp?.types || [];
   const wildHpRatio = (wild.hp ?? wildStats.maxHp) / Math.max(1, wild.maxHp || wildStats.maxHp);
-  const wildBoosts = wild.activeBattle?.wildBoosts || {};
 
   // Estimate best attacking damage as baseline so status/recovery/setup moves scale naturally
   let maxEstDmg = 10;
@@ -1506,6 +1727,8 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
     };
   }
   const wildStats = ensureWildBattleState(wild);
+  ensurePokemonPp(lead);
+  ensureWildPp(wild);
 
   // Resume or initialize persistent battle state (preserving simState & PP per Pokémon across switches!)
   ensureActiveBattleState(wild, lead);
@@ -1513,24 +1736,31 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
   const prevTurn = wild.activeBattle.turn || 0;
   wild.activeBattle.turn = prevTurn + 1;
 
-  // Pick player move (respecting locked 2-turn / recharge / Outrage moves cleanly)
+  // Pick player move (respecting locked 2-turn / recharge / Outrage moves & 0-PP Struggle cleanly)
   const lockedMoveId = wild.activeBattle.lockedMoveId || null;
-  let chosenMoveId = moveId && leadMoves.includes(moveId) ? moveId : null;
+  const allOutOfPp = leadMoves.every((mid) => (lead.movePp[mid] ?? 0) <= 0);
+  let chosenMoveId = null;
   if (lockedMoveId && leadMoves.includes(lockedMoveId)) {
     chosenMoveId = lockedMoveId;
-  }
-  if (!chosenMoveId) {
-    let best = null;
-    for (const mid of leadMoves) {
-      const sc = evaluateMoveScore(lead, wild, mid);
-      if (!best || sc.estDmg > best.estDmg) best = sc;
+  } else if (allOutOfPp) {
+    chosenMoveId = 'struggle';
+  } else {
+    chosenMoveId = moveId && leadMoves.includes(moveId) ? moveId : null;
+    if (!chosenMoveId) {
+      let best = null;
+      const usableMoves = leadMoves.filter((mid) => (lead.movePp[mid] ?? 0) > 0);
+      const pool = usableMoves.length ? usableMoves : leadMoves;
+      for (const mid of pool) {
+        const sc = evaluateMoveScore(lead, wild, mid);
+        if (!best || sc.estDmg > best.estDmg) best = sc;
+      }
+      chosenMoveId = best ? best.move.id : leadMoves[0];
     }
-    chosenMoveId = best ? best.move.id : leadMoves[0];
   }
-  const playerMove = getMove(chosenMoveId);
+  const playerMove = chosenMoveId === 'struggle' ? { ...STRUGGLE_MOVE } : getMove(chosenMoveId);
   const ppKey = `${lead.uid}:${playerMove.id}`;
-  const curPp = wild.activeBattle.ppByMon[ppKey] ?? wild.activeBattle.pp[playerMove.id] ?? playerMove.pp;
-  if (!lockedMoveId && curPp <= 0) {
+  const curPp = chosenMoveId === 'struggle' ? 1 : (lead.movePp[playerMove.id] ?? playerMove.pp);
+  if (!lockedMoveId && chosenMoveId !== 'struggle' && curPp <= 0) {
     wild.activeBattle.turn = prevTurn;
     return {
       ok: false,
@@ -1539,7 +1769,12 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
     };
   }
   const holdBack = Boolean(playerMove.falseSwipe || mode === 'weaken');
-  const wildMove = pickWildMove(wild, wildStats, lead, leadStats);
+  const wildMove = pickWildMove(wild, wildStats, lead, leadStats, {
+    activeBattle: wild.activeBattle,
+    disguiseBroken: Boolean(wild.disguiseBroken || wild.activeBattle?.wildDisguiseBroken),
+    brokenLeadUids: wild.brokenLeadUids || {},
+    leadMoves,
+  });
 
   const leadEffSpe = lead.status === 'PAR' ? Math.max(1, Math.floor(leadStats.spe * 0.5)) : leadStats.spe;
   const wildEffSpe = wild.status === 'PAR' ? Math.max(1, Math.floor(wildStats.spe * 0.5)) : wildStats.spe;
@@ -1591,15 +1826,24 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
     statusTicks = simRes.statusTicks;
     abilityEvents = simRes.abilityEvents || [];
     itemEvents = simRes.itemEvents || [];
-    syncSimResultToState(wild, lead, simRes);
+    syncSimResultToState(wild, lead, simRes, state.party);
     weather = simRes.weather;
     weatherInfo = simRes.weatherInfo;
     weatherTurns = simRes.weatherTurns || 0;
     weatherEnded = simRes.weatherEnded || null;
   } else {
     // Fallback local turn resolution
-    wild.activeBattle.pp[playerMove.id] = Math.max(0, curPp - 1);
-    wild.activeBattle.ppByMon[ppKey] = Math.max(0, curPp - 1);
+    const wildHasPressure = wildSp?.ability?.id === 'pressure' || /pressure/i.test(wildSp?.ability?.en || '');
+    const leadHasPressure = leadSp?.ability?.id === 'pressure' || /pressure/i.test(leadSp?.ability?.en || '');
+    if (playerMove.id !== 'struggle') {
+      const nextLeadPp = Math.max(0, curPp - (wildHasPressure ? 2 : 1));
+      lead.movePp[playerMove.id] = nextLeadPp;
+      wild.activeBattle.pp[playerMove.id] = nextLeadPp;
+      wild.activeBattle.ppByMon[ppKey] = nextLeadPp;
+    }
+    if (wildMove.id !== 'struggle' && wild.movePp && wild.movePp[wildMove.id] !== undefined) {
+      wild.movePp[wildMove.id] = Math.max(0, wild.movePp[wildMove.id] - (leadHasPressure ? 2 : 1));
+    }
     const pPrio = playerMove.priority || 0;
     const wPrio = wildMove.priority || 0;
     if (pPrio !== wPrio) {
@@ -2013,6 +2257,7 @@ function evolvePokemon(state, targetUid, targetSpeciesId) {
   const keptTms = oldMoves.filter((m) => tmMoveIds.has(m) && !newDefaults.includes(m));
   poke.moves = [...keptTms, ...newDefaults].slice(0, 4);
   ensurePokemonHp(poke);
+  ensurePokemonPp(poke);
   state.stats.totalEvolved += 1;
   markPokedex(state, newSp.id, { seen: true, caught: true, shiny: poke.shiny });
 
@@ -2168,11 +2413,15 @@ function teachTm(state, targetUid, tmId, slotIndex = 0) {
     moves.push(tm.moveId);
   } else {
     const idx = Math.max(0, Math.min(3, Number(slotIndex) || 0));
-    const oldMv = getMove(moves[idx]);
+    const oldMoveId = moves[idx];
+    const oldMv = getMove(oldMoveId);
     replacedZh = `（替换了 ${oldMv.zh}）`;
     replacedEn = ` (replaced ${oldMv.en})`;
     moves[idx] = tm.moveId;
+    if (poke.movePp && oldMoveId) delete poke.movePp[oldMoveId];
   }
+  ensurePokemonPp(poke);
+  poke.movePp[tm.moveId] = mv.pp || 15;
   const msg = `💿 ${poke.nickname || sp.zh} 学会了 ${mv.icon}${mv.zh}${replacedZh}！`;
   const msgEn = `💿 ${poke.nickname || sp.en} learned ${mv.icon}${mv.en}${replacedEn}!`;
   pushLog(state, 'item', msg, msgEn);
@@ -2259,6 +2508,7 @@ function enrichStateForClient(state) {
     const nat = NATURES.find((n) => n.id === p.nature) || NATURES[0];
     const moveIds = ensurePokemonMoves(p);
     ensurePokemonHp(p);
+    const movePp = ensurePokemonPp(p);
     const bStats = calcBattleStats(p);
     return {
       ...p,
@@ -2270,7 +2520,16 @@ function enrichStateForClient(state) {
       heldItemInfo: p.heldItem ? (BAG_ITEMS[p.heldItem] || null) : null,
       battleStats: bStats,
       moves: moveIds,
-      moveDetails: moveIds.map((id) => getMove(id)),
+      movePp,
+      moveDetails: moveIds.map((id) => {
+        const mv = getMove(id);
+        const maxPp = mv.pp || 15;
+        return {
+          ...mv,
+          curPp: movePp[id] ?? maxPp,
+          maxPp,
+        };
+      }),
       natureZh: nat.zh,
       natureEn: nat.en,
       natureShort: nat.short,
@@ -2321,19 +2580,18 @@ function enrichStateForClient(state) {
       const wildStats = ensureWildBattleState(w);
       const leadStats = lead ? calcBattleStats(lead) : null;
       const leadMoves = lead ? ensurePokemonMoves(lead) : [];
+      const leadPp = lead ? ensurePokemonPp(lead) : {};
       const activeLeadHp = lead ? ensurePokemonHp(lead) : 0;
       const isSameLead = Boolean(w.activeBattle && lead && w.activeBattle.leadUid === lead.uid);
       const lockedMoveId = isSameLead ? (w.activeBattle.lockedMoveId || null) : null;
       const disabledMoveIds = isSameLead && Array.isArray(w.activeBattle.disabledMoveIds) ? w.activeBattle.disabledMoveIds : [];
       const disabledSet = new Set(disabledMoveIds);
+      const allOutOfPp = Boolean(lead && leadMoves.length > 0 && leadMoves.every((mid) => (leadPp[mid] ?? 0) <= 0));
       const moveMatchups = lead
         ? leadMoves.map((mid) => {
             const ev = evaluateMoveScore(lead, w, mid);
-            const ppByMon = w.activeBattle?.ppByMon || {};
-            const ppMap = (isSameLead && w.activeBattle.pp) || {};
             const maxPp = ev.move.pp || 15;
-            const monPp = ppByMon[`${lead.uid}:${mid}`];
-            const curPp = monPp !== undefined ? monPp : (ppMap[mid] !== undefined ? ppMap[mid] : maxPp);
+            const curPp = leadPp[mid] !== undefined ? leadPp[mid] : maxPp;
             const isDisabled = disabledSet.has(mid) || (lockedMoveId && lockedMoveId !== 'recharge' && lockedMoveId !== mid);
             return {
               id: ev.move.id,
@@ -2390,6 +2648,7 @@ function enrichStateForClient(state) {
         leadLvBonus: Boolean(lead && lead.level >= w.level),
         battlePreview: evaluateBattleMatchup(lead, w),
         moveMatchups,
+        allOutOfPp,
         koExpPreview: Math.round(baseBattleExp * 1.5),
         chances: {
           poke_ball: Math.round(calcCatchChance(w, 'poke_ball', lead) * 100),
@@ -2401,7 +2660,7 @@ function enrichStateForClient(state) {
     }),
     daycareStatus: canBreedPair(pA, pB),
     pokeCenter: getPokeCenterStatus(state),
-    partyNeedsHeal: state.party.some((p) => ensurePokemonHp(p) < p.maxHp || Boolean(p.status)),
+    partyNeedsHeal: state.party.some((p) => ensurePokemonHp(p) < p.maxHp || Boolean(p.status) || pokemonNeedsPp(p)),
     hasFlameBody: state.party.some((p) => SPECIES_BY_ID.get(p.speciesId)?.ability?.flameBody),
     pokedexCount: Object.values(state.pokedex).filter((x) => x.caught > 0).length,
     pokedexSeenCount: Object.values(state.pokedex).filter((x) => x.seen > 0 || x.caught > 0).length,
@@ -2430,6 +2689,12 @@ module.exports = {
   useMedicine,
   getPokeCenterStatus,
   ensurePokemonHp,
+  ensurePokemonPp,
+  restorePokemonPp,
+  pokemonNeedsPp,
+  ensureWildPp,
+  STRUGGLE_MOVE,
+  pickWildMove,
   calcBattleStats,
   evaluateBattleMatchup,
   hatchEgg,

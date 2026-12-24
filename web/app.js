@@ -478,11 +478,15 @@
     const moveCarts = (p.moveDetails || []).map((m) => {
       const tInfo = TYPES[m.type] || { zh: m.type, color: '#64748b' };
       const pwrTxt = m.cat === 'status' ? (isZh() ? '变化' : 'STAT') : m.power;
+      const curPp = m.curPp ?? p.movePp?.[m.id] ?? m.maxPp ?? m.pp ?? 15;
+      const maxPp = m.maxPp ?? m.pp ?? 15;
+      const ppCls = curPp <= 0 ? 'pp-zero' : (curPp > 0 && curPp <= Math.ceil(maxPp * 0.25) ? 'pp-low' : '');
       return `<div class="ds-move-cart" style="--mv-c:${tInfo.color}">
         <span class="ds-mv-name">${esc(isZh() ? m.zh : m.en)}</span>
-        <span class="ds-mv-meta"><span class="ds-mv-type" style="background:${tInfo.color}">${isZh() ? tInfo.zh : (TYPES_EN[m.type] || m.type)}</span><b>${pwrTxt}</b></span>
+        <span class="ds-mv-meta"><span class="ds-mv-type" style="background:${tInfo.color}">${isZh() ? tInfo.zh : (TYPES_EN[m.type] || m.type)}</span><b>${pwrTxt}</b><span class="ds-mv-pp ${ppCls}">PP ${curPp}/${maxPp}</span></span>
       </div>`;
     }).join('');
+    const needsPp = (p.moveDetails || []).some((m) => (m.curPp ?? p.movePp?.[m.id] ?? m.maxPp ?? m.pp ?? 15) < (m.maxPp ?? m.pp ?? 15));
     const heldCatalog = Object.values(catalog.items || {}).filter((it) => it.cat === 'held');
     const heldOpts = heldCatalog
       .filter((it) => it.id === p.heldItem || (state.bag[it.id] || 0) > 0)
@@ -523,6 +527,8 @@
           ${fainted && (state.bag.revive || 0) > 0 ? `<button class="ds-cmd-btn gold" data-med="${p.uid}" data-item="revive">${L('useReviveBtn')} (${state.bag.revive})</button>` : ''}
           ${!fainted && (curHp < maxHp || p.status) && (state.bag.potion || 0) > 0 ? `<button class="ds-cmd-btn green" data-med="${p.uid}" data-item="potion">${L('usePotionBtn')} (${state.bag.potion})</button>` : ''}
           ${!fainted && (curHp < maxHp || p.status) && (state.bag.full_restore || 0) > 0 ? `<button class="ds-cmd-btn gold" data-med="${p.uid}" data-item="full_restore">${L('useFullRestoreBtn')} (${state.bag.full_restore})</button>` : ''}
+          ${needsPp && (state.bag.elixir || 0) > 0 ? `<button class="ds-cmd-btn purple" data-med="${p.uid}" data-item="elixir">💧 ${isZh() ? 'PP小补' : 'Elixir'}(${state.bag.elixir})</button>` : ''}
+          ${needsPp && (state.bag.max_elixir || 0) > 0 ? `<button class="ds-cmd-btn purple" data-med="${p.uid}" data-item="max_elixir">✨ ${isZh() ? 'PP全补' : 'MaxElx'}(${state.bag.max_elixir})</button>` : ''}
           ${readyEvos.map((e) => `<button class="ds-cmd-btn evo" data-evolve="${p.uid}" data-to="${e.to}">★ ${L('evoBtn')}${esc(isZh() ? e.toZh : (e.toEn || e.toZh))}</button>`).join('')}
           ${(state.bag.rare_candy || 0) > 0 && p.level < 100 ? `<button class="ds-cmd-btn teal" data-candy="${p.uid}">${L('candyBtn')} (${state.bag.rare_candy})</button>` : ''}
           <button class="ds-cmd-btn purple" data-open-tm="${p.uid}">${L('tmBtn')}</button>
@@ -619,6 +625,8 @@
       const col = id === 'revive' ? '#facc15' : id === 'full_restore' ? '#38bdf8' : id === 'rare_candy' ? '#60a5fa' : '#4ade80';
       if (id === 'revive') return `<svg viewBox="0 0 32 32" width="28" height="28"><polygon points="16,3 25,16 16,29 7,16" fill="#fde047" stroke="#0f172a" stroke-width="2.2"/><polygon points="16,7 21,16 16,25 11,16" fill="#fef9c3"/></svg>`;
       if (id === 'rare_candy') return `<svg viewBox="0 0 32 32" width="28" height="28"><path d="M5 10l6 6-6 6V10zm22 0l-6 6 6 6V10z" fill="#38bdf8" stroke="#0f172a" stroke-width="2"/><circle cx="16" cy="16" r="7.5" fill="#60a5fa" stroke="#0f172a" stroke-width="2"/><path d="M12.5 13.5a4.5 4.5 0 0 1 5.5-1" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>`;
+      if (id === 'elixir') return `<svg viewBox="0 0 32 32" width="28" height="28"><rect x="12" y="3.5" width="8" height="4.5" rx="1.5" fill="#cbd5e1" stroke="#0f172a" stroke-width="2"/><path d="M13 8h6v3.5l5.8 7.6A5.6 5.6 0 0 1 20.3 28H11.7a5.6 5.6 0 0 1-4.5-8.9L13 11.5V8z" fill="#e0f2fe" stroke="#0f172a" stroke-width="2.2" stroke-linejoin="round"/><path d="M9.6 18.2h12.8l1.2 1.6A4.2 4.2 0 0 1 20.2 26.5H11.8a4.2 4.2 0 0 1-3.4-6.7l1.2-1.6z" fill="#a855f7"/><path d="M10.5 18.2h11" stroke="#22d3ee" stroke-width="2" stroke-linecap="round"/><circle cx="13.5" cy="22.5" r="1.4" fill="#67e8f9"/><path d="M12 13.5l-2.5 3.4" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" opacity="0.85"/></svg>`;
+      if (id === 'max_elixir') return `<svg viewBox="0 0 32 32" width="28" height="28"><rect x="11.5" y="3" width="9" height="4.5" rx="1.6" fill="#fde047" stroke="#0f172a" stroke-width="2"/><path d="M12.5 7.5h7v3.2l5.6 6.8a5.8 5.8 0 0 1-4.5 9.5H11.4a5.8 5.8 0 0 1-4.5-9.5l5.6-6.8V7.5z" fill="#7c3aed" stroke="#0f172a" stroke-width="2.2" stroke-linejoin="round"/><path d="M9.2 18.6h13.6l1 1.3a4.3 4.3 0 0 1-3.4 6.9H11.6a4.3 4.3 0 0 1-3.4-6.9l1-1.3z" fill="#c084fc"/><path d="M10.2 18.6h11.6" stroke="#facc15" stroke-width="2.2" stroke-linecap="round"/><path d="M16 14.5l1.2 2.8 2.8 1.2-2.8 1.2L16 22.5l-1.2-2.8-2.8-1.2 2.8-1.2z" fill="#fef08a"/><circle cx="6" cy="9" r="1.3" fill="#fde047"/><circle cx="26.5" cy="10.5" r="1.5" fill="#fde047"/></svg>`;
       return `<svg viewBox="0 0 32 32" width="28" height="28"><rect x="11" y="5" width="10" height="5" rx="2" fill="#e2e8f0" stroke="#0f172a" stroke-width="2"/><rect x="8" y="10" width="16" height="17" rx="4" fill="${col}" stroke="#0f172a" stroke-width="2.2"/><path d="M16 14v9M11.5 18.5h9" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round"/></svg>`;
     }
     if (it.cat === 'stone') {
