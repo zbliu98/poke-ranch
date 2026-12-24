@@ -1011,6 +1011,85 @@ function rpc(method, params = {}) {
       assert.strictEqual(core.calcEffectiveSpeed(80, 0, null, 'chlorophyll', 'SunnyDay'), 160);
     }
 
+    // 15. Test 180+ Pokédex Lore, Move Descriptions, Large Complex Dungeon, NPC Trainer 2x EXP & 6-Stat Summary
+    {
+      const speciesData = require('./core/species-data.js');
+      assert(speciesData.SPECIES_LIST.length >= 160, `Expected >= 160 Pokémon species, got ${speciesData.SPECIES_LIST.length}`);
+      for (const sp of speciesData.SPECIES_LIST) {
+        assert(sp.dexZh && sp.dexZh.length >= 12, `Species #${sp.id} (${sp.zh}) must have Pokédex description dexZh`);
+        assert(sp.dexEn && sp.dexEn.length >= 15, `Species #${sp.id} (${sp.en}) must have Pokédex description dexEn`);
+        assert(sp.genusZh && sp.genusEn, `Species #${sp.id} must have genusZh and genusEn`);
+        assert(sp.baseStats && sp.baseStats.hp > 0 && sp.baseStats.spe > 0, `Species #${sp.id} must have valid 6 baseStats`);
+      }
+      for (const [mid, mv] of Object.entries(movesData.MOVES)) {
+        assert(mv.desc && mv.desc.length >= 6, `Move ${mid} must have Chinese description desc`);
+        assert(mv.descEn && mv.descEn.length >= 8, `Move ${mid} must have English description descEn`);
+        assert(mv.acc === true || (typeof mv.acc === 'number' && mv.acc > 0 && mv.acc <= 100), `Move ${mid} must have valid accuracy acc`);
+      }
+
+      // Large complex default BSP dungeon + non-blocking trainerSpots
+      const bigDg = dungeonGen.generateBspDungeon({ seed: 20261224, zoneId: 'viridian_forest', floor: 5 });
+      assert(bigDg.cols >= 44 && bigDg.rows >= 26, `Default dungeon must be large (>=44x26), got ${bigDg.cols}x${bigDg.rows}`);
+      assert(bigDg.rooms.length >= 8, `Complex BSP dungeon must carve >= 8 rooms, got ${bigDg.rooms.length}`);
+      assert(Array.isArray(bigDg.trainerSpots) && bigDg.trainerSpots.length >= 2, 'Complex dungeon must provide non-blocking trainerSpots');
+      for (const ts of bigDg.trainerSpots) {
+        const walkAround = (x, y) => !(x === ts.x && y === ts.y) && [0, 1, 2, 5].includes(bigDg.grid[y]?.[x]);
+        const detour = overworld.findPathAStar(walkAround, bigDg.cols, bigDg.rows, bigDg.spawn.x, bigDg.spawn.y, bigDg.stairs.x, bigDg.stairs.y, false);
+        assert(detour.length > 0, `Trainer at (${ts.x},${ts.y}) must never hard-block path from spawn to stairs!`);
+      }
+
+      // Every descended floor spawns at least 1 Dungeon NPC Trainer; Trainer awards exact 2.0x Wild Grass EXP & blocks balls/run!
+      const trnSt = core.createInitialSave(4);
+      trnSt.dungeon.floorCredits = 2;
+      const dFloor = core.descendDungeonFloor(trnSt);
+      assert.strictEqual(dFloor.ok, true);
+      assert(trnSt.wildQueue.some((w) => w.isTrainer), 'Descending to a new floor MUST spawn at least 1 Dungeon NPC Trainer');
+
+      // Exact 2x EXP verification (identical opponent species & level: wild vs trainer)
+      const expWildSt = core.createInitialSave(4);
+      const heroW = core.createPokemonInstance(6, { level: 45, nature: 'modest', minIv: 31 });
+      heroW.moves = ['flamethrower'];
+      expWildSt.party = [heroW];
+      expWildSt.wildQueue = [{
+        id: 'w_cmp_grass', speciesId: 25, level: 12, gender: 'M', nature: 'hardy',
+        ivs: { hp: 15, atk: 15, def: 15, spa: 15, spd: 15, spe: 15 },
+        moves: ['tackle'], shiny: false, zoneId: 'viridian_forest',
+      }];
+      const grassKo = core.battleWild(expWildSt, 'w_cmp_grass', 'ko', 'flamethrower');
+      assert.strictEqual(grassKo.outcome, 'ko');
+
+      const expTrnSt = core.createInitialSave(4);
+      const heroT = core.createPokemonInstance(6, { level: 45, nature: 'modest', minIv: 31 });
+      heroT.moves = ['flamethrower'];
+      expTrnSt.party = [heroT];
+      expTrnSt.wildQueue = [{
+        id: 'w_cmp_trn', isTrainer: true,
+        trainer: { classZh: '短裤小子', classEn: 'Youngster', nameZh: '阿弘', nameEn: 'Joey', titleZh: '短裤小子 阿弘', titleEn: 'Youngster Joey', variant: 'youngster' },
+        speciesId: 25, level: 12, gender: 'M', nature: 'hardy',
+        ivs: { hp: 15, atk: 15, def: 15, spa: 15, spd: 15, spe: 15 },
+        moves: ['tackle'], shiny: false, zoneId: 'viridian_forest',
+      }];
+      // Throwing ball or running in-battle against Trainer MUST be blocked!
+      const ballBlocked = core.throwBall(expTrnSt, 'w_cmp_trn', 'poke_ball', true);
+      assert.strictEqual(ballBlocked.ok, false, 'Cannot throw Poké Ball at Trainer Pokémon');
+      assert.strictEqual(ballBlocked.blockedTrainer, true);
+      const runBlocked = core.fleeWild(expTrnSt, 'w_cmp_trn', true);
+      assert.strictEqual(runBlocked.ok, false, 'Cannot flee from active Trainer Battle');
+      assert.strictEqual(runBlocked.blockedTrainer, true);
+
+      const trnKo = core.battleWild(expTrnSt, 'w_cmp_trn', 'ko', 'flamethrower');
+      assert.strictEqual(trnKo.outcome, 'ko');
+      assert.strictEqual(trnKo.expGain, grassKo.expGain * 2, `Trainer battle EXP (${trnKo.expGain}) MUST be exact 2x wild grass EXP (${grassKo.expGain})`);
+
+      // Enriched client state exposes 6 battleStats, natureUp/natureDown, and move descriptions
+      const clientEnriched = core.enrichStateForClient(expTrnSt);
+      const p0 = clientEnriched.party[0];
+      assert(p0.battleStats && p0.battleStats.maxHp > 50 && p0.battleStats.spa > 50, 'Enriched Pokémon must expose real 6 battleStats');
+      assert.strictEqual(p0.natureUp, 'spa');
+      assert.strictEqual(p0.natureDown, 'atk');
+      assert(p0.moveDetails[0].desc && p0.moveDetails[0].descEn, 'Enriched moveDetails must carry desc & descEn');
+    }
+
     console.log('ALL POKE-RANCH PLUGIN & MCP APP TESTS PASSED!');
   } finally {
     child.kill('SIGTERM');

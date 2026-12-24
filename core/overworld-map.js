@@ -343,7 +343,7 @@
     return visible;
   }
 
-  function renderDungeonTilemap(ctx, mapData, cw, ch, tSec, explored, visible, px, py, stairsUnlocked = true) {
+  function renderDungeonTilemap(ctx, mapData, cw, ch, tSec, explored, visible, px, py, stairsUnlocked = true, bounds = null) {
     const TS = (typeof global !== 'undefined' && global.RanchTileset)
       || (typeof require === 'function' ? (() => { try { return require('./tileset-16bit.js'); } catch { return null; } })() : null);
     const atlas = TS ? TS.getZoneTileset(mapData.zoneId) : null;
@@ -351,14 +351,17 @@
     const cols = mapData.cols;
     const rows = mapData.rows;
     const ts = cw / cols;
-    const grassFrameIdx = Math.floor(tSec * 2.2) % 2;
+    const xMin = bounds ? Math.max(0, bounds.xMin) : 0;
+    const xMax = bounds ? Math.min(cols - 1, bounds.xMax) : cols - 1;
+    const yMin = bounds ? Math.max(0, bounds.yMin) : 0;
+    const yMax = bounds ? Math.min(rows - 1, bounds.yMax) : rows - 1;
 
     ctx.imageSmoothingEnabled = false;
     ctx.fillStyle = pal.wallTopLo || pal.wallFace;
-    ctx.fillRect(0, 0, cw, ch);
+    ctx.fillRect(Math.floor(xMin * ts), Math.floor(yMin * ts), Math.ceil((xMax - xMin + 1) * ts) + 2, Math.ceil((yMax - yMin + 1) * ts) + 2);
 
-    for (let y = 0; y < rows; y++) {
-      for (let x = 0; x < cols; x++) {
+    for (let y = yMin; y <= yMax; y++) {
+      for (let x = xMin; x <= xMax; x++) {
         const t = mapData.grid[y][x];
         const rx = Math.floor(x * ts);
         const ry = Math.floor(y * ts);
@@ -445,8 +448,8 @@
 
     // Authentic rot.js PreciseShadowcasting 3-Tier Fog of War (Visible / Explored Memory / Unexplored Shroud!)
     if (explored) {
-      for (let y = 0; y < rows; y++) {
-        for (let x = 0; x < cols; x++) {
+      for (let y = yMin; y <= yMax; y++) {
+        for (let x = xMin; x <= xMax; x++) {
           const k = `${x},${y}`;
           if (visible && visible.has(k)) continue;
           const seen = explored.has(k);
@@ -916,6 +919,206 @@
     ctx.restore();
   }
 
+  // Authentic 16×22 GBA/NDS Dungeon NPC Trainer Pixel Palettes & Sprite Renderer (2× EXP Rivals!)
+  const NPC_TRAINER_PALS = {
+    youngster: {
+      K: '#161926', R: '#2563eb', r: '#1e3a8a', p: '#60a5fa', W: '#facc15', w: '#ca8a04',
+      H: '#422006', h: '#713f12', S: '#fde0be', s: '#e5b283', c: '#f9a8a8', E: '#141d2e',
+      B: '#1e293b', b: '#0f172a', Y: '#22c55e', y: '#15803d',
+    },
+    lass: {
+      K: '#161926', R: '#e11d48', r: '#9f1239', p: '#fda4af', W: '#fff1f2', w: '#fecdd3',
+      H: '#581c87', h: '#7e22ce', S: '#fde0be', s: '#e5b283', c: '#f9a8a8', E: '#141d2e',
+      B: '#0d9488', b: '#115e59', Y: '#fbbf24', y: '#b45309',
+    },
+    ace: {
+      K: '#161926', R: '#7c3aed', r: '#4c1d95', p: '#c4b5fd', W: '#fde047', w: '#eab308',
+      H: '#e2e8f0', h: '#ffffff', S: '#fde0be', s: '#e5b283', c: '#f9a8a8', E: '#991b1b',
+      B: '#1e1b4b', b: '#0f172a', Y: '#ef4444', y: '#991b1b',
+    },
+    scientist: {
+      K: '#161926', R: '#f1f5f9', r: '#cbd5e1', p: '#ffffff', W: '#38bdf8', w: '#0284c7',
+      H: '#334155', h: '#64748b', S: '#fde0be', s: '#e5b283', c: '#bae6fd', E: '#0369a1',
+      B: '#334155', b: '#1e293b', Y: '#0ea5e9', y: '#0369a1',
+    },
+    hiker: {
+      K: '#161926', R: '#d97706', r: '#92400e', p: '#fbbf24', W: '#fef3c7', w: '#fde68a',
+      H: '#451a03', h: '#78350f', S: '#f3c697', s: '#d69e68', c: '#e59866', E: '#141d2e',
+      B: '#3f6212', b: '#1a2e05', Y: '#78350f', y: '#451a03',
+    },
+  };
+  const npcSpriteCache = new Map();
+  function getNpcTrainerCanvas(variant, facing) {
+    const vKey = NPC_TRAINER_PALS[variant] ? variant : 'ace';
+    const dir = facing === 'up' || facing === 'left' || facing === 'right' ? facing : 'down';
+    const key = `${vKey}:${dir}`;
+    if (npcSpriteCache.has(key)) return npcSpriteCache.get(key);
+    if (typeof document === 'undefined') return null;
+
+    const pal = NPC_TRAINER_PALS[vKey];
+    const mirror = dir === 'right';
+    const head = dir === 'up' ? TRAINER_HEAD_UP : (dir === 'left' || dir === 'right') ? TRAINER_HEAD_LEFT : TRAINER_HEAD_DOWN;
+    const body = (dir === 'up' ? TRAINER_BODY_UP : (dir === 'left' || dir === 'right') ? TRAINER_BODY_LEFT : TRAINER_BODY_DOWN)[0];
+    const rows = [...head, ...body];
+
+    const c = document.createElement('canvas');
+    c.width = 16;
+    c.height = 22;
+    const g = c.getContext('2d');
+    for (let y = 0; y < rows.length; y++) {
+      const line = rows[y];
+      for (let x = 0; x < 16; x++) {
+        const ch = line[x];
+        if (!ch || ch === '.') continue;
+        const col = pal[ch];
+        if (!col) continue;
+        g.fillStyle = col;
+        g.fillRect(mirror ? 15 - x : x, y, 1, 1);
+      }
+    }
+    npcSpriteCache.set(key, c);
+    return c;
+  }
+
+  function drawNpcTrainer(ctx, cx, cy, tileSize, variant, facing, pxU, tSec, showCrest = true) {
+    const spr = getNpcTrainerCanvas(variant, facing);
+    const drawW = Math.round(tileSize * 0.96);
+    const drawH = Math.round(drawW * (22 / 16));
+    const bob = Math.round(Math.sin(tSec * 3.2 + cx * 0.05) * 0.8);
+
+    ctx.save();
+    // Crimson-amber duel aura shadow beneath NPC Trainer
+    ctx.fillStyle = 'rgba(249, 115, 22, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + tileSize * 0.28, drawW * 0.42, drawW * 0.16, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(8, 14, 22, 0.5)';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + tileSize * 0.30, drawW * 0.32, drawW * 0.11, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (spr) {
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(
+        spr,
+        Math.round(cx - drawW * 0.5),
+        Math.round(cy + tileSize * 0.34 - drawH + bob),
+        drawW,
+        drawH
+      );
+    }
+
+    // Crisp pixel crossed-sword duel emblem above NPC Trainer cap (signals 2x EXP Trainer Battle!)
+    if (showCrest) {
+      const u = Math.max(1, pxU);
+      const bx = Math.round(cx - 4 * u);
+      const by = Math.round(cy + tileSize * 0.34 - drawH - 6 * u + bob);
+      ctx.fillStyle = '#161926';
+      ctx.fillRect(bx, by, 8 * u, 5 * u);
+      ctx.fillStyle = '#9a3412';
+      ctx.fillRect(bx + u, by + u, 6 * u, 3 * u);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(bx + 2 * u, by + u, u, 3 * u);
+      ctx.fillRect(bx + 5 * u, by + u, u, 3 * u);
+      ctx.fillRect(bx + 3 * u, by + 2 * u, 2 * u, u);
+    }
+    ctx.restore();
+  }
+
+  function drawDungeonMinimap(ctx, mapData, cw, ch, owState, wildMons, npcTrainers, mapPickups, stairsUnlocked, viewCols, viewRows, isZh, tSec) {
+    const scale = cw < 440 ? 1.8 : 2.1;
+    const mw = Math.round(mapData.cols * scale);
+    const mh = Math.round(mapData.rows * scale);
+    const mx = cw - mw - 8;
+    const my = 8;
+    owState.minimapRect = { x: mx - 4, y: my - 4, w: mw + 8, h: mh + 18 };
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(8, 14, 24, 0.84)';
+    ctx.strokeStyle = owState.overviewMode ? '#fde047' : 'rgba(148, 163, 184, 0.55)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(mx - 3, my - 3, mw + 6, mh + 16, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    for (let y = 0; y < mapData.rows; y++) {
+      for (let x = 0; x < mapData.cols; x++) {
+        const k = `${x},${y}`;
+        if (!owState.explored.has(k)) continue;
+        const t = mapData.grid[y][x];
+        if (t === 3) continue;
+        const inVis = owState.visible && owState.visible.has(k);
+        ctx.fillStyle = t === 2
+          ? (inVis ? '#22c55e' : '#14532d')
+          : t === 0
+            ? (inVis ? '#94a3b8' : '#475569')
+            : (inVis ? '#64748b' : '#334155');
+        ctx.fillRect(Math.floor(mx + x * scale), Math.floor(my + y * scale), Math.ceil(scale), Math.ceil(scale));
+      }
+    }
+
+    // Discovered Stairs blip
+    if (mapData.stairs && owState.explored.has(`${mapData.stairs.x},${mapData.stairs.y}`)) {
+      ctx.fillStyle = stairsUnlocked ? '#fde047' : '#38bdf8';
+      ctx.fillRect(Math.round(mx + mapData.stairs.x * scale - 1), Math.round(my + mapData.stairs.y * scale - 1), 3, 3);
+    }
+    // Discovered Pickups blip
+    for (const pk of mapPickups || []) {
+      const pos = owState.pickupSpots.get(pk.id);
+      if (pos && owState.explored.has(`${pos.x},${pos.y}`)) {
+        ctx.fillStyle = pk.kind === 'gold_ball' ? '#facc15' : '#f87171';
+        ctx.fillRect(Math.round(mx + pos.x * scale), Math.round(my + pos.y * scale), 2.5, 2.5);
+      }
+    }
+    // Discovered Wild Grass blip
+    const blink = (Math.floor(tSec * 4) & 1) === 0;
+    for (const w of wildMons || []) {
+      const pos = owState.wildSpots.get(w.id);
+      if (pos && owState.explored.has(`${pos.x},${pos.y}`)) {
+        ctx.fillStyle = w.shiny ? (blink ? '#ffffff' : '#fde047') : (w.species?.rarity === 'legendary' ? '#c084fc' : '#4ade80');
+        ctx.fillRect(Math.round(mx + pos.x * scale - 0.5), Math.round(my + pos.y * scale - 0.5), 3, 3);
+      }
+    }
+    // Discovered NPC Trainers blip
+    for (const tr of npcTrainers || []) {
+      const pos = owState.trainerSpots.get(tr.id);
+      if (pos && owState.explored.has(`${pos.x},${pos.y}`)) {
+        ctx.fillStyle = blink ? '#fb923c' : '#ef4444';
+        ctx.fillRect(Math.round(mx + pos.x * scale - 1), Math.round(my + pos.y * scale - 1), 3.5, 3.5);
+      }
+    }
+    // Active camera viewport box when in handheld follow mode
+    if (!owState.overviewMode) {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(
+        Math.round(mx + owState.camX * scale),
+        Math.round(my + owState.camY * scale),
+        Math.round(viewCols * scale),
+        Math.round(viewRows * scale)
+      );
+    }
+    // Player Red beacon
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(Math.round(mx + owState.px * scale - 1.5), Math.round(my + owState.py * scale - 1.5), 4, 4);
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(Math.round(mx + owState.px * scale - 0.5), Math.round(my + owState.py * scale - 0.5), 2, 2);
+
+    // Mini-map mode toggle caption
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '800 8.5px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(
+      owState.overviewMode
+        ? (isZh ? '🗺️ 全图 (点击回跟随)' : '🗺️ FULL (Click: Follow)')
+        : (isZh ? '🗺️ 雷达 (点击看全图)' : '🗺️ MAP (Click: Full)'),
+      mx + mw * 0.5,
+      my + mh + 9.5
+    );
+    ctx.restore();
+  }
+
   // === 4. Walkable 2D Overworld & Mystery Dungeon Controller ===
   const ow = {
     mapKey: null,
@@ -936,8 +1139,14 @@
     stepProg: 0,
     stride: 0,
     wildSpots: new Map(), // wildId -> { x, y }
+    trainerSpots: new Map(), // trainerWildId -> { x, y, facing, sightTiles }
     pickupSpots: new Map(), // pickupId -> { x, y }
     collectingIds: new Set(),
+    camX: 0,
+    camY: 0,
+    snapCam: true,
+    overviewMode: false,
+    minimapRect: null,
     leaves: [],
     sparks: [],
     floaters: [], // { x, y, text, color, life }
@@ -1003,6 +1212,10 @@
 
     const occupied = new Set();
     for (const pos of ow.wildSpots.values()) occupied.add(`${pos.x},${pos.y}`);
+    for (const pos of ow.trainerSpots.values()) {
+      occupied.add(`${pos.x},${pos.y}`);
+      for (const st of pos.sightTiles || []) occupied.add(`${st.x},${st.y}`);
+    }
     for (const [id, pos] of ow.pickupSpots.entries()) {
       const t = mapData.grid[pos.y]?.[pos.x];
       if ((t === 0 || t === 1 || t === 2) && !occupied.has(`${pos.x},${pos.y}`)) {
@@ -1029,6 +1242,43 @@
         }
       }
       if (picked) ow.pickupSpots.set(pk.id, { x: picked.x, y: picked.y });
+    }
+  }
+
+  function syncTrainerSpots(mapData, npcTrainers) {
+    const aliveIds = new Set((npcTrainers || []).map((w) => w.id));
+    for (const k of Array.from(ow.trainerSpots.keys())) {
+      if (!aliveIds.has(k)) ow.trainerSpots.delete(k);
+    }
+    const used = new Set();
+    for (const [id, pos] of ow.trainerSpots.entries()) {
+      if (mapData.grid[pos.y]?.[pos.x] === 1) used.add(`${pos.x},${pos.y}`);
+      else ow.trainerSpots.delete(id);
+    }
+    const candidates = (mapData.trainerSpots || []).filter((c) => !(c.x === ow.tx && c.y === ow.ty));
+    for (const tr of npcTrainers || []) {
+      if (ow.trainerSpots.has(tr.id)) continue;
+      let hash = 0;
+      for (let i = 0; i < tr.id.length; i++) hash = ((hash << 5) - hash + tr.id.charCodeAt(i)) | 0;
+      const startIdx = Math.abs(hash) % Math.max(1, candidates.length);
+      let picked = null;
+      for (let step = 0; step < candidates.length; step++) {
+        const c = candidates[(startIdx + step) % candidates.length];
+        const ck = `${c.x},${c.y}`;
+        if (!used.has(ck)) {
+          picked = c;
+          used.add(ck);
+          break;
+        }
+      }
+      if (picked) {
+        ow.trainerSpots.set(tr.id, {
+          x: picked.x,
+          y: picked.y,
+          facing: picked.facing || 'down',
+          sightTiles: picked.sightTiles || [],
+        });
+      }
     }
   }
 
@@ -1062,7 +1312,7 @@
       if (ow.mapKey === mapKey && ow.dungeonData) {
         mapData = ow.dungeonData;
       } else {
-        const dg = DG.generateBspDungeon({ seed: dungeonSeed, cols: MAP_COLS, rows: MAP_ROWS, zoneId, floor: dungeonFloor });
+        const dg = DG.generateBspDungeon({ seed: dungeonSeed, cols: 46, rows: 28, zoneId, floor: dungeonFloor });
         mapData = { ...dg, theme: ZONE_THEMES[zoneId] || ZONE_THEMES.viridian_forest, mode: 'dungeon' };
         ow.dungeonData = mapData;
       }
@@ -1070,12 +1320,20 @@
       mapData = generateZoneMap(zoneId);
     }
 
+    const wildMons = (wildQueue || []).filter((w) => !w.isTrainer);
+    const npcTrainers = (wildQueue || []).filter((w) => w.isTrainer);
+
     const isWalkable = (x, y) => {
       const t = mapData.grid[y]?.[x];
       return t === 0 || t === 1 || t === 2 || t === 5;
     };
     const tileCost = (x, y, gx, gy) => {
       if (x === gx && y === gy) return 0.9;
+      for (const pos of ow.trainerSpots.values()) {
+        if (pos.x === gx && pos.y === gy) continue;
+        if (pos.x === x && pos.y === y) return 12.0;
+        if ((pos.sightTiles || []).some((st) => st.x === x && st.y === y)) return 9.0;
+      }
       const t = mapData.grid[y]?.[x];
       if (t === 5) return 1.45; // Route around stairs when heading elsewhere!
       if (t === 0) return 0.85; // Prefer stone corridors between BSP rooms!
@@ -1094,18 +1352,21 @@
       ow.facing = 'down';
       ow.path = [];
       ow.moving = false;
+      ow.snapCam = true;
       ow.wildSpots.clear();
+      ow.trainerSpots.clear();
       ow.pickupSpots.clear();
       ow.collectingIds.clear();
       ow.explored = new Set();
       ow.visible = new Set();
       ow.busyEncounter = false;
       ow.alertSpot = null;
-      revealAround(ow.tx, ow.ty, mapData, 7);
+      revealAround(ow.tx, ow.ty, mapData, 8);
     }
     ow.busyEncounter = false;
     ow.alertSpot = null;
-    syncWildSpots(mapData, wildQueue);
+    syncWildSpots(mapData, wildMons);
+    syncTrainerSpots(mapData, npcTrainers);
     syncPickupSpots(mapData, mapPickups);
 
     const ctx = canvas.getContext('2d');
@@ -1206,12 +1467,34 @@
     }
 
     function checkWildAt(tx, ty) {
-      for (const w of wildQueue || []) {
+      // 1. Check NPC Trainer direct contact or 1-2 tile line-of-sight challenge ("Eyes met!")
+      for (const tr of npcTrainers) {
+        const pos = ow.trainerSpots.get(tr.id);
+        if (!pos) continue;
+        const onTile = pos.x === tx && pos.y === ty;
+        const inSight = !onTile && (pos.sightTiles || []).some((st) => st.x === tx && st.y === ty);
+        if (onTile || inSight) {
+          ow.path = [];
+          ow.busyEncounter = true;
+          if (!onTile) {
+            if (tx < pos.x) { pos.facing = 'left'; ow.facing = 'right'; }
+            else if (tx > pos.x) { pos.facing = 'right'; ow.facing = 'left'; }
+            else if (ty < pos.y) { pos.facing = 'up'; ow.facing = 'down'; }
+            else if (ty > pos.y) { pos.facing = 'down'; ow.facing = 'up'; }
+          }
+          ow.alertSpot = { x: pos.x, y: pos.y, wild: tr, onNpc: true };
+          ow.alertTimer = 26;
+          if (sfx?.alert) sfx.alert();
+          return true;
+        }
+      }
+      // 2. Check wild tall-grass encounters
+      for (const w of wildMons) {
         const pos = ow.wildSpots.get(w.id);
         if (pos && pos.x === tx && pos.y === ty) {
           ow.path = [];
           ow.busyEncounter = true;
-          ow.alertSpot = { x: tx, y: ty, wild: w };
+          ow.alertSpot = { x: tx, y: ty, wild: w, onNpc: false };
           ow.alertTimer = 24;
           if (sfx?.alert) sfx.alert();
           return true;
@@ -1262,8 +1545,26 @@
 
     const onCanvasClick = (e) => {
       const rect = canvas.getBoundingClientRect();
-      const fx = ((e.clientX - rect.left) / rect.width) * mapData.cols;
-      const fy = ((e.clientY - rect.top) / rect.height) * mapData.rows;
+      const sx = ((e.clientX - rect.left) / rect.width) * (canvas.clientWidth || 560);
+      const sy = ((e.clientY - rect.top) / rect.height) * (canvas.clientHeight || 340);
+      if (ow.minimapRect && sx >= ow.minimapRect.x && sx <= ow.minimapRect.x + ow.minimapRect.w && sy >= ow.minimapRect.y && sy <= ow.minimapRect.y + ow.minimapRect.h) {
+        ow.overviewMode = !ow.overviewMode;
+        ow.snapCam = true;
+        if (sfx?.blip) sfx.blip();
+        return;
+      }
+      const viewCols = ow.overviewMode ? mapData.cols : Math.min(mapData.cols, 24);
+      const viewRows = ow.overviewMode ? mapData.rows : Math.min(mapData.rows, 15);
+      const fx = ow.camX + ((e.clientX - rect.left) / rect.width) * viewCols;
+      const fy = ow.camY + ((e.clientY - rect.top) / rect.height) * viewRows;
+      // Forgiving click hit-target on NPC Trainers!
+      for (const tr of npcTrainers) {
+        const pos = ow.trainerSpots.get(tr.id);
+        if (pos && Math.hypot(fx - (pos.x + 0.5), fy - (pos.y + 0.35)) <= 1.3) {
+          walkToTile(pos.x, pos.y);
+          return;
+        }
+      }
       // Forgiving click hit-target on maze item pickups!
       for (const pk of mapPickups || []) {
         const pos = ow.pickupSpots.get(pk.id);
@@ -1273,7 +1574,7 @@
         }
       }
       // Forgiving click hit-target on rustling/sparkling grass encounter patches
-      for (const w of wildQueue || []) {
+      for (const w of wildMons) {
         const pos = ow.wildSpots.get(w.id);
         if (pos && Math.hypot(fx - (pos.x + 0.5), fy - (pos.y + 0.5)) <= 1.25) {
           walkToTile(pos.x, pos.y);
@@ -1305,7 +1606,7 @@
 
     canvas._owMove = (dx, dy) => { ow.path = []; tryStartStep(dx, dy); };
     canvas._owWalkToWild = (wildId) => {
-      const pos = ow.wildSpots.get(wildId);
+      const pos = ow.wildSpots.get(wildId) || ow.trainerSpots.get(wildId);
       if (pos) walkToTile(pos.x, pos.y);
     };
     canvas._owWalkToPickup = (pickupId) => {
@@ -1340,7 +1641,7 @@
           ow.px = ow.tx;
           ow.py = ow.ty;
           ow.moving = false;
-          revealAround(ow.tx, ow.ty, mapData, 7);
+          revealAround(ow.tx, ow.ty, mapData, 8);
           const arrivedDest = ow.path.length === 0;
           const hitSpecial = checkPickupAt(ow.tx, ow.ty)
             || (arrivedDest && checkStairsAt(ow.tx, ow.ty))
@@ -1371,21 +1672,48 @@
 
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const cw = canvas.clientWidth || 560;
-      const ch = Math.round((cw * mapData.rows) / mapData.cols);
+      const viewCols = ow.overviewMode ? mapData.cols : Math.min(mapData.cols, 24);
+      const viewRows = ow.overviewMode ? mapData.rows : Math.min(mapData.rows, 15);
+      const ch = Math.round((cw * viewRows) / viewCols);
       if (canvas.width !== Math.round(cw * dpr) || canvas.height !== Math.round(ch * dpr)) {
         canvas.width = Math.round(cw * dpr);
         canvas.height = Math.round(ch * dpr);
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const ts = cw / mapData.cols;
+
+      const targetCamX = ow.overviewMode ? 0 : Math.max(0, Math.min(mapData.cols - viewCols, ow.px + 0.5 - viewCols * 0.5));
+      const targetCamY = ow.overviewMode ? 0 : Math.max(0, Math.min(mapData.rows - viewRows, ow.py + 0.5 - viewRows * 0.5));
+      if (!Number.isFinite(ow.camX) || ow.snapCam) {
+        ow.camX = targetCamX;
+        ow.camY = targetCamY;
+        ow.snapCam = false;
+      } else {
+        ow.camX += (targetCamX - ow.camX) * 0.2;
+        ow.camY += (targetCamY - ow.camY) * 0.2;
+      }
+
+      const ts = cw / viewCols;
+      const worldW = mapData.cols * ts;
+      const worldH = mapData.rows * ts;
+      const camPxX = Math.round(ow.camX * ts);
+      const camPxY = Math.round(ow.camY * ts);
       const spriteSize = ts * 1.92;
       const th = mapData.theme;
       const tSec = now * 0.001;
+      const visBounds = {
+        xMin: Math.floor(ow.camX) - 1,
+        xMax: Math.ceil(ow.camX + viewCols) + 1,
+        yMin: Math.floor(ow.camY) - 1,
+        yMax: Math.ceil(ow.camY + viewRows) + 1,
+      };
+
+      ctx.save();
+      ctx.translate(-camPxX, -camPxY);
 
       // 1. Render 16-bit Auto-Tiled BSP Room Mystery Dungeon with rot.js Shadowcasting FOV!
-      renderDungeonTilemap(ctx, mapData, cw, ch, tSec, ow.explored, ow.visible, ow.px, ow.py, floorCredits > 0);
+      renderDungeonTilemap(ctx, mapData, worldW, worldH, tSec, ow.explored, ow.visible, ow.px, ow.py, floorCredits > 0, visBounds);
 
-      // 1b. Optional PixiJS v8 WebGL Additive GPU Lighting & Atmospheric Motes overlay (zero-overhead fallback when unavailable)
+      // 1b. Optional PixiJS v8 WebGL Additive GPU Lighting & Atmospheric Motes overlay (camera-synced!)
       const pixiEngine = (typeof window !== 'undefined' && window.RanchPixiDungeon) || global.RanchPixiDungeon;
       if (pixiEngine && typeof pixiEngine.renderLightingFrame === 'function') {
         pixiEngine.renderLightingFrame(canvas, {
@@ -1402,7 +1730,12 @@
           pickupSpots: ow.pickupSpots,
           mapPickups,
           wildSpots: ow.wildSpots,
+          trainerSpots: ow.trainerSpots,
           wildQueue,
+          camX: ow.camX,
+          camY: ow.camY,
+          viewCols,
+          viewRows,
         });
       }
 
@@ -1441,7 +1774,7 @@
       const tilesetApi = (typeof window !== 'undefined' && window.RanchTileset) || global.RanchTileset;
       const zoneAtlas = tilesetApi ? tilesetApi.getZoneTileset(mapData.zoneId) : null;
       const pxU = Math.max(1, Math.round(ts / 16));
-      for (const w of wildQueue || []) {
+      for (const w of wildMons) {
         const pos = ow.wildSpots.get(w.id);
         if (!pos) continue;
         const tileKey = `${pos.x},${pos.y}`;
@@ -1562,16 +1895,53 @@
         ctx.restore();
       }
 
+      // 4b. Draw 16-Bit Pixel-Art Dungeon NPC Trainers + Tactical 1-2 Tile Sightlines (2x EXP Battles!)
+      for (const tr of npcTrainers) {
+        const pos = ow.trainerSpots.get(tr.id);
+        if (!pos) continue;
+        const tKey = `${pos.x},${pos.y}`;
+        if (!ow.explored.has(tKey)) continue;
+        const pulse = 0.55 + 0.45 * Math.sin(tSec * 4.5 + pos.x);
+        for (const st of pos.sightTiles || []) {
+          if (!ow.explored.has(`${st.x},${st.y}`)) continue;
+          const srx = Math.floor(st.x * ts);
+          const sry = Math.floor(st.y * ts);
+          ctx.save();
+          ctx.fillStyle = `rgba(249, 115, 22, ${(0.12 + 0.08 * pulse).toFixed(2)})`;
+          ctx.fillRect(srx + 2, sry + 2, Math.max(4, ts - 4), Math.max(4, ts - 4));
+          ctx.fillStyle = `rgba(253, 224, 71, ${(0.45 + 0.35 * pulse).toFixed(2)})`;
+          ctx.fillRect(srx + 2, sry + 2, 3, 2);
+          ctx.fillRect(srx + ts - 5, sry + 2, 3, 2);
+          ctx.fillRect(srx + 2, sry + ts - 4, 3, 2);
+          ctx.fillRect(srx + ts - 5, sry + ts - 4, 3, 2);
+          ctx.restore();
+        }
+        const hideCrest = Boolean(ow.alertSpot && ow.alertSpot.onNpc && ow.alertSpot.wild?.id === tr.id);
+        drawNpcTrainer(
+          ctx,
+          (pos.x + 0.5) * ts,
+          (pos.y + 0.5) * ts,
+          spriteSize,
+          tr.trainer?.variant || 'ace',
+          pos.facing || 'down',
+          pxU,
+          tSec,
+          !hideCrest
+        );
+      }
+
       // 5. Draw Authentic 16×22 GBA/NDS Red Trainer (zone-tinted grass occlusion when in tall grass!)
       const standingInGrass = mapData.grid[Math.round(ow.py)]?.[Math.round(ow.px)] === 2;
       drawPixelTrainer(ctx, (ow.px + 0.5) * ts, (ow.py + 0.5) * ts, spriteSize, ow.facing, ow.moving ? ow.stride : 0, standingInGrass, th, tSec);
 
-      // 6. Crisp 16-Bit Pixel "!" Emote Balloon above Trainer on encounter trigger!
+      // 6. Crisp 16-Bit Pixel "!" Emote Balloon above NPC Trainer ("Eyes met!") or Red Trainer!
       if (ow.alertSpot) {
-        const txPx = (ow.px + 0.5) * ts;
-        const tyPx = (ow.py + 0.5) * ts - spriteSize * 0.56;
+        const ax = ow.alertSpot.onNpc ? ow.alertSpot.x : ow.px;
+        const ay = ow.alertSpot.onNpc ? ow.alertSpot.y : ow.py;
+        const txPx = (ax + 0.5) * ts;
+        const tyPx = (ay + 0.5) * ts - spriteSize * 0.56;
         const hitW = ow.alertSpot.wild;
-        drawPixelAlertBalloon(ctx, txPx, tyPx, pxU, ow.alertTimer, Boolean(hitW?.shiny), hitW?.species?.rarity === 'legendary');
+        drawPixelAlertBalloon(ctx, txPx, tyPx, pxU, ow.alertTimer, Boolean(hitW?.shiny || ow.alertSpot.onNpc), hitW?.species?.rarity === 'legendary');
       }
 
       // 7. Crisp 16-bit pixel flying grass-step leaves
@@ -1619,8 +1989,8 @@
         if (fl.life <= 0) { ow.floaters.splice(i, 1); continue; }
         ctx.save();
         ctx.globalAlpha = Math.min(1, fl.life * 1.6);
-        const fx = Math.max(56, Math.min(cw - 56, fl.x * ts));
-        const fy = Math.max(18, fl.y * ts);
+        const fx = fl.x * ts;
+        const fy = fl.y * ts;
         ctx.font = '900 12px system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -1631,6 +2001,11 @@
         ctx.fillText(fl.text, fx, fy);
         ctx.restore();
       }
+
+      ctx.restore(); // End world-camera transform
+
+      // 10. Top-Right Translucent NDS Dungeon Mini-Map Radar (Click to toggle Follow vs Full-Floor Tactical Map!)
+      drawDungeonMinimap(ctx, mapData, cw, ch, ow, wildMons, npcTrainers, mapPickups, floorCredits > 0, viewCols, viewRows, isZh, tSec);
 
       if (!cancelled) {
         myRafId = requestAnimationFrame(drawFrame);

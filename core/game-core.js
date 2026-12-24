@@ -34,12 +34,37 @@ const STRUGGLE_MOVE = {
   type: 'normal',
   cat: 'phys',
   power: 50,
+  acc: true,
   pp: 1,
   priority: 0,
   contact: true,
   icon: '💢',
   color: '#dc2626',
   vfx: 'orb',
+  desc: '招式 PP 耗尽时拼尽全力冲撞对手，自身也会受到最大 HP 1/4 的反作用力伤害。',
+  descEn: 'An attack used only when all PP are exhausted. Also hurts the user by 1/4 max HP.',
+};
+
+const TRAINER_ROSTER_BY_ZONE = {
+  viridian_forest: [
+    { classZh: '捕虫少年', classEn: 'Bug Catcher', names: [['阿良', 'Rick'], ['小武', 'Doug'], ['阿满', 'Sammy']], variant: 'youngster', quoteZh: '眼神对上了！看看我在常磐森林锻炼的搭档！', quoteEn: 'Our eyes met! Meet my pride of Viridian Forest!' },
+    { classZh: '短裤小子', classEn: 'Youngster', names: [['阿弘', 'Joey'], ['阿健', 'Calvin'], ['小刚', 'Ben']], variant: 'youngster', quoteZh: '我的宝可梦可是顶尖实力！来一场正面对决吧！', quoteEn: 'My partner is top percentage! Let’s battle!' },
+    { classZh: '迷你裙', classEn: 'Lass', names: [['小茜', 'Janice'], ['美咲', 'Sally'], ['小遥', 'Robin']], variant: 'lass', quoteZh: '迷宫探险途中遇到训练家，当然要先切磋一场啦！', quoteEn: 'When Trainers cross paths in a dungeon, we battle!' },
+  ],
+  cerulean_cave: [
+    { classZh: '宝可梦研究员', classEn: 'Scientist', names: [['佐藤', 'Connor'], ['神谷', 'Parker'], ['木下', 'Ted']], variant: 'scientist', quoteZh: '水洞深处的能量读数飙升了…让我测试一下你的队伍！', quoteEn: 'Cave energy readings are spiking — show me your team!' },
+    { classZh: '灵异迷', classEn: 'Hex Maniac', names: [['紫苑', 'Helena'], ['小夜', 'Valerie'], ['幽兰', 'Tasha']], variant: 'lass', quoteZh: '嘻嘻…幽暗的迷宫里最适合试胆对战了…', quoteEn: 'Hehehe… the dark dungeon shadows crave a battle…' },
+    { classZh: '精英泳者', classEn: 'Ace Swimmer', names: [['海音', 'Diana'], ['苍波', ' Spencer']], variant: 'ace', quoteZh: '华蓝水洞的激流可不会对挑战者手下留情！', quoteEn: 'The currents of Cerulean Cave show no mercy!' },
+  ],
+  victory_road: [
+    { classZh: '精英训练家', classEn: 'Ace Trainer', names: [['龙司', 'Paul'], ['苍真', 'Gaven'], ['剑心', 'Blake']], variant: 'ace', quoteZh: '踏上冠军之路的训练家，绝不会逃避任何一场强敌对决！', quoteEn: 'No one on Victory Road backs down from a real duel!' },
+    { classZh: '精英少女', classEn: 'Ace Trainer', names: [['千鹤', 'Reena'], ['凛音', 'Kelly'], ['明日香', 'Beth']], variant: 'lass', quoteZh: '想通往下一层？先击败我精心培育的王牌再说！', quoteEn: 'Want to descend further? Get past my ace first!' },
+    { classZh: '登山男', classEn: 'Hiker', names: [['岩藏', 'Marcos'], ['大山', 'Nob'], ['铁平', 'Bruce']], variant: 'hiker', quoteZh: '哈哈哈！像岩石一样坚毅的斗志，放马过来吧！', quoteEn: 'Bwahahaha! Grit as tough as bedrock — bring it on!' },
+  ],
+  paldea_crater: [
+    { classZh: '第零区调查员', classEn: 'Zero Researcher', names: [['零号员', 'Turo-Lab'], ['时渡', 'Sada-Lab'], ['星野', 'Raifort']], variant: 'scientist', quoteZh: '第零区深层警报：唯有顶级训练家才能继续下潜！', quoteEn: 'Area Zero protocol: prove your strength to descend!' },
+    { classZh: '龙之使者', classEn: 'Dragon Tamer', names: [['御龙彻', 'Lance-Ace'], ['黑羽', 'Raihan'], ['苍龙', 'Drayton']], variant: 'ace', quoteZh: '在太晶巨坑的龙脉前，展现你与宝可梦的全部羁绊吧！', quoteEn: 'Unleash your full bond in the heart of Area Zero!' },
+  ],
 };
 
 const SAVE_PATH = process.env.POKE_RANCH_SAVE || path.join(os.homedir(), '.poke-ranch', 'save.json');
@@ -148,7 +173,7 @@ function createInitialSave(starterId = 4) {
     minIv: 18,
     metSource: 'starter',
   });
-  return {
+  const init = {
     version: 1,
     lang: 'auto',
     starterPicked: false,
@@ -163,6 +188,7 @@ function createInitialSave(starterId = 4) {
       maxFloor: 1,
       seed: 104729,
       floorCredits: 1,
+      trainerSeededFloor: 0,
     },
     eggs: [],
     daycare: {
@@ -221,6 +247,8 @@ function createInitialSave(starterId = 4) {
       },
     ],
   };
+  ensureFloorTrainer(init);
+  return init;
 }
 
 function todayKey() {
@@ -847,6 +875,7 @@ function loadSave(customPath = SAVE_PATH) {
           raw.dungeon.seed = (Number(raw.dungeon.seed) >>> 0) || 104729;
           raw.dungeon.floorCredits = Math.max(0, Math.min(10, Number(raw.dungeon.floorCredits ?? 1)));
         }
+        ensureFloorTrainer(raw);
         return raw;
       }
     }
@@ -1025,17 +1054,102 @@ function spawnWildEncounter(state) {
 
   markPokedex(state, sp.id, { seen: true });
 
-  // Keep up to 3 wild encounters; never auto-evict shiny or legendary
-  if (state.wildQueue.length >= 3) {
+  // Keep up to 3 wild grass encounters independently of Dungeon NPC Trainers; never auto-evict shiny or legendary
+  const wildOnlyCount = state.wildQueue.filter((w) => !w.isTrainer).length;
+  if (wildOnlyCount >= 3) {
     const evictIdx = state.wildQueue.findIndex((w) => {
+      if (w.isTrainer) return false;
       const wsp = SPECIES_BY_ID.get(w.speciesId);
       return !w.shiny && wsp?.rarity !== 'legendary';
     });
     if (evictIdx >= 0) state.wildQueue.splice(evictIdx, 1);
-    else state.wildQueue.shift();
+    else {
+      const anyWildIdx = state.wildQueue.findIndex((w) => !w.isTrainer);
+      if (anyWildIdx >= 0) state.wildQueue.splice(anyWildIdx, 1);
+    }
   }
   state.wildQueue.push(wild);
   return wild;
+}
+
+function promoteTrainerSpeciesForLevel(baseSpId, level) {
+  let curId = baseSpId;
+  for (let step = 0; step < 2; step++) {
+    const sp = SPECIES_BY_ID.get(curId);
+    if (!sp || !sp.evo) break;
+    const evos = Array.isArray(sp.evo) ? sp.evo : [sp.evo];
+    const lvEvo = evos.find((e) => e.level && level >= e.level && SPECIES_BY_ID.has(e.to));
+    if (lvEvo) curId = lvEvo.to;
+    else break;
+  }
+  return curId;
+}
+
+function spawnFloorTrainer(state) {
+  const zone = ZONES.find((z) => z.id === state.zoneId) || ZONES[0];
+  const roster = TRAINER_ROSTER_BY_ZONE[zone.id] || TRAINER_ROSTER_BY_ZONE.viridian_forest;
+  const archetype = roster[randInt(0, roster.length - 1)];
+  const [nameZh, nameEn] = archetype.names[randInt(0, archetype.names.length - 1)];
+  const minTrainerLv = Math.max(zone.minLv + 1, Math.round(zone.minLv * 0.6 + zone.maxLv * 0.4));
+  const level = randInt(minTrainerLv, zone.maxLv + 1);
+
+  const validPool = zone.pool.filter((entry) => {
+    const sp = SPECIES_BY_ID.get(entry.id);
+    return sp && sp.rarity !== 'legendary' && entry.id !== 129 && entry.id !== 132;
+  });
+  const picked = pickWeighted(validPool.length ? validPool : zone.pool);
+  const speciesId = promoteTrainerSpeciesForLevel(picked.id, level);
+  const sp = SPECIES_BY_ID.get(speciesId) || SPECIES_BY_ID.get(picked.id);
+  const ivs = rollIvs(15);
+
+  const trainerEnc = {
+    id: uid('trn'),
+    isTrainer: true,
+    trainer: {
+      classZh: archetype.classZh,
+      classEn: archetype.classEn,
+      nameZh: nameZh.trim(),
+      nameEn: nameEn.trim(),
+      titleZh: `${archetype.classZh} ${nameZh.trim()}`,
+      titleEn: `${archetype.classEn} ${nameEn.trim()}`,
+      variant: archetype.variant || 'ace',
+      quoteZh: archetype.quoteZh,
+      quoteEn: archetype.quoteEn,
+    },
+    speciesId: sp.id,
+    level,
+    gender: rollGender(sp),
+    nature: rollNature(),
+    ivs,
+    shiny: false,
+    fedBerry: false,
+    weakened: false,
+    triedLeads: [],
+    throws: 0,
+    zoneId: zone.id,
+    appearedAt: new Date().toISOString(),
+  };
+
+  markPokedex(state, sp.id, { seen: true });
+
+  const trainerCount = state.wildQueue.filter((w) => w.isTrainer).length;
+  if (trainerCount >= 2) {
+    const oldIdx = state.wildQueue.findIndex((w) => w.isTrainer);
+    if (oldIdx >= 0) state.wildQueue.splice(oldIdx, 1);
+  }
+  state.wildQueue.push(trainerEnc);
+  return trainerEnc;
+}
+
+function ensureFloorTrainer(state) {
+  const dg = ensureDungeonState(state);
+  if (!Array.isArray(state.wildQueue)) state.wildQueue = [];
+  if (dg.trainerSeededFloor !== dg.floor) {
+    dg.trainerSeededFloor = dg.floor;
+    if (!state.wildQueue.some((w) => w.isTrainer)) {
+      spawnFloorTrainer(state);
+    }
+  }
 }
 
 function rollItemDrop(state) {
@@ -1207,27 +1321,38 @@ function descendDungeonFloor(state) {
 
   // Populate the brand-new BSP floor with fresh wild Pokémon (preserve any uncaught Shiny/Legendary!)
   const preservedWilds = (state.wildQueue || []).filter((w) => {
+    if (w.isTrainer) return false;
     const sp = SPECIES_BY_ID.get(w.speciesId);
     return w.shiny || sp?.rarity === 'legendary';
   });
   state.wildQueue = preservedWilds.slice(0, 2);
-  const targetWilds = Math.random() < 0.6 ? 2 : 1;
+  const targetWilds = Math.random() < 0.65 ? 2 : 3;
   const spawnedWilds = [];
-  while (state.wildQueue.length < targetWilds) {
+  while (state.wildQueue.filter((w) => !w.isTrainer).length < targetWilds) {
     spawnedWilds.push(spawnWildEncounter(state));
   }
+
+  // Spawn 1–2 Dungeon NPC Trainers on EVERY floor (2x EXP battles!)
+  const targetTrainers = (dg.floor >= 4 && Math.random() < 0.45) ? 2 : 1;
+  const spawnedTrainers = [];
+  for (let ti = 0; ti < targetTrainers; ti++) {
+    spawnedTrainers.push(spawnFloorTrainer(state));
+  }
+  dg.trainerSeededFloor = dg.floor;
 
   // Populate the brand-new BSP floor with 1–2 fresh maze item pickups!
   const preservedGold = (state.mapPickups || []).filter((p) => p.kind === 'gold_ball').slice(0, 1);
   state.mapPickups = preservedGold;
-  const targetPickups = Math.random() < 0.62 ? 2 : 1;
+  const targetPickups = Math.random() < 0.65 ? 2 : 1;
   const spawnedPickups = [];
   while (state.mapPickups.length < targetPickups) {
     spawnedPickups.push(spawnMapPickup(state));
   }
 
-  const msg = `🪜 踏入 BSP 迷宫 B${dg.floor}F！刷新 ${state.wildQueue.length} 只野生宝可梦 · ${state.mapPickups.length} 个地图道具（探索奖励 +🪙${bonusCoins}）`;
-  const msgEn = `🪜 Entered BSP Dungeon B${dg.floor}F! ${state.wildQueue.length} wild Pokémon & ${state.mapPickups.length} floor treasures (+🪙${bonusCoins})`;
+  const wildCntNow = state.wildQueue.filter((w) => !w.isTrainer).length;
+  const trnCntNow = state.wildQueue.filter((w) => w.isTrainer).length;
+  const msg = `🪜 踏入迷宫 B${dg.floor}F！发现 ${trnCntNow} 位地牢训练家(EXP×2) · ${wildCntNow} 处野生草丛 · ${state.mapPickups.length} 个道具（+🪙${bonusCoins}）`;
+  const msgEn = `🪜 Entered Dungeon B${dg.floor}F! ${trnCntNow} Dungeon Trainer(s) (2× EXP), ${wildCntNow} wild grass & ${state.mapPickups.length} treasures (+🪙${bonusCoins})`;
   pushLog(state, 'explore', msg, msgEn);
   return {
     ok: true,
@@ -1236,6 +1361,7 @@ function descendDungeonFloor(state) {
     floorCredits: dg.floorCredits,
     bonusCoins,
     spawnedWilds,
+    spawnedTrainers,
     spawnedPickups,
     message: msg,
     messageEn: msgEn,
@@ -1828,7 +1954,7 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
       errorEn: `${playerMove.en} has no PP left — pick another move!`,
     };
   }
-  const holdBack = Boolean(playerMove.falseSwipe || mode === 'weaken');
+  const holdBack = Boolean(playerMove.falseSwipe || (!wild.isTrainer && mode === 'weaken'));
   const wildMove = pickWildMove(wild, wildStats, lead, leadStats, {
     activeBattle: wild.activeBattle,
     disguiseBroken: Boolean(wild.disguiseBroken || wild.activeBattle?.wildDisguiseBroken),
@@ -1999,14 +2125,17 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
   if (newlyWeakened) wild.weakened = true;
 
   if (wild.hp <= 0) {
-    // WILD FAINTED -> KO VICTORY! (Full battle EXP!)
+    // FOE FAINTED -> KO VICTORY! (Trainer Battle awards authentic 2.0x Wild Grass Battle EXP!)
     outcome = 'ko';
     const koTurn = wild.activeBattle?.turn || 1;
+    const isTrn = Boolean(wild.isTrainer);
+    const trnTitleZh = wild.trainer?.titleZh || '地牢训练家';
+    const trnTitleEn = wild.trainer?.titleEn || 'Dungeon Trainer';
     wild.activeBattle = null;
     state.wildQueue.splice(wildIdx, 1);
     state.stats.totalDefeated = (state.stats.totalDefeated || 0) + 1;
-    expGain = Math.round(baseBattleExp * 1.5);
-    coinBonus = Math.round(baseCoin * 1.4);
+    expGain = Math.round(baseBattleExp * 1.5) * (isTrn ? 2 : 1);
+    coinBonus = Math.round(baseCoin * (isTrn ? 2.8 : 1.4));
     state.coins += coinBonus;
     const lvRes = awardPartyExp(state, expGain, 0.45);
     levelUps = lvRes.levelUps;
@@ -2014,8 +2143,12 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
     for (const p of state.party) ensurePokemonHp(p);
     const lvNoteZh = levelUps.length ? ` · 🎉 ${levelUps.map((x) => `${x.zh}→Lv.${x.level}`).join('、')}` : '';
     const lvNoteEn = levelUps.length ? ` · 🎉 ${levelUps.map((x) => `${x.en}→Lv.${x.level}`).join(', ')}` : '';
-    msg = `💥 第${koTurn}回合：${leadZh} 使出${playerMove.zh}击倒了 野生 ${wildSp.zh} Lv.${wild.level}！获 +${expGain} EXP · +${coinBonus} 金币${lvNoteZh}`;
-    msgEn = `💥 Turn ${koTurn}: ${leadEn} KO'd Wild ${wildSp.en} Lv.${wild.level} with ${playerMove.en}! +${expGain} EXP · +${coinBonus} Coins${lvNoteEn}`;
+    msg = isTrn
+      ? `🏆 第${koTurn}回合：${leadZh} 使出${playerMove.zh}击败了 ${trnTitleZh} 的 ${wildSp.zh} Lv.${wild.level}！获双倍经验 +${expGain} EXP · 赏金 +${coinBonus} 金币${lvNoteZh}`
+      : `💥 第${koTurn}回合：${leadZh} 使出${playerMove.zh}击倒了 野生 ${wildSp.zh} Lv.${wild.level}！获 +${expGain} EXP · +${coinBonus} 金币${lvNoteZh}`;
+    msgEn = isTrn
+      ? `🏆 Turn ${koTurn}: ${leadEn} defeated ${trnTitleEn}'s ${wildSp.en} Lv.${wild.level} with ${playerMove.en}! 2× EXP +${expGain} · Prize +${coinBonus} Coins${lvNoteEn}`
+      : `💥 Turn ${koTurn}: ${leadEn} KO'd Wild ${wildSp.en} Lv.${wild.level} with ${playerMove.en}! +${expGain} EXP · +${coinBonus} Coins${lvNoteEn}`;
     pushLog(state, 'battle', msg, msgEn);
   } else if (lead.hp <= 0) {
     // LEAD FAINTED -> Persistent 0 HP, 0 EXP! Keep activeBattle.simState if healthy teammates remain!
@@ -2157,6 +2290,14 @@ function throwBall(state, wildId, ballId, inBattle = false) {
   const idx = state.wildQueue.findIndex((w) => w.id === wildId);
   if (idx < 0) return { ok: false, error: '该野生宝可梦已经离开', errorEn: 'That wild Pokémon already left' };
   const wildCheck = state.wildQueue[idx];
+  if (wildCheck.isTrainer) {
+    return {
+      ok: false,
+      blockedTrainer: true,
+      error: '🚫 不能向其他训练家的宝可梦投掷精灵球！',
+      errorEn: "🚫 You can't throw a Poké Ball at another Trainer's Pokémon!",
+    };
+  }
   if (inBattle) {
     const leadCheck = state.party[0];
     if (!leadCheck || ensurePokemonHp(leadCheck) <= 0 || wildCheck.activeBattle?.pendingSwitch) {
@@ -2251,6 +2392,14 @@ function throwBall(state, wildId, ballId, inBattle = false) {
 function feedBerry(state, wildId, inBattle = false) {
   const wild = state.wildQueue.find((w) => w.id === wildId);
   if (!wild) return { ok: false, error: '目标不存在', errorEn: 'Wild Pokémon not found' };
+  if (wild.isTrainer) {
+    return {
+      ok: false,
+      blockedTrainer: true,
+      error: '🚫 训练家对战中不能给对方宝可梦喂树果！',
+      errorEn: "🚫 Can't feed berries to another Trainer's Pokémon!",
+    };
+  }
   if (inBattle) {
     const lead = state.party[0];
     if (!lead || ensurePokemonHp(lead) <= 0 || wild.activeBattle?.pendingSwitch) {
@@ -2279,10 +2428,19 @@ function feedBerry(state, wildId, inBattle = false) {
   };
 }
 
-function fleeWild(state, wildId) {
+function fleeWild(state, wildId, inBattle = false) {
   const idx = state.wildQueue.findIndex((w) => w.id === wildId);
   if (idx >= 0) {
-    markPokedex(state, state.wildQueue[idx].speciesId, { seen: true });
+    const w = state.wildQueue[idx];
+    if (w.isTrainer && inBattle) {
+      return {
+        ok: false,
+        blockedTrainer: true,
+        error: '🚫 在训练家对战中不能逃跑！',
+        errorEn: "🚫 No! There's no running from a Trainer battle!",
+      };
+    }
+    markPokedex(state, w.speciesId, { seen: true });
     state.wildQueue.splice(idx, 1);
   }
   return { ok: true };
@@ -2572,13 +2730,14 @@ function switchBattlePokemon(state, wildId, targetUid) {
 
   if (wild.hp <= 0) {
     outcome = 'ko';
+    const isTrn = Boolean(wild.isTrainer);
     wild.activeBattle = null;
     const curWIdx = state.wildQueue.findIndex((w) => w.id === wild.id);
     if (curWIdx >= 0) state.wildQueue.splice(curWIdx, 1);
     state.stats.totalDefeated = (state.stats.totalDefeated || 0) + 1;
     const zone = ZONES.find((z) => z.id === (wild.zoneId || state.zoneId)) || ZONES[0];
-    expGain = Math.round(calcBaseBattleExp(wild, wildSp, zone) * 1.5);
-    coinBonus = Math.round((8 + wild.level * 0.9) * (zone.coinMult || 1.0) * 1.4);
+    expGain = Math.round(calcBaseBattleExp(wild, wildSp, zone) * 1.5) * (isTrn ? 2 : 1);
+    coinBonus = Math.round((8 + wild.level * 0.9) * (zone.coinMult || 1.0) * (isTrn ? 2.8 : 1.4));
     state.coins += coinBonus;
     const lvRes = awardPartyExp(state, expGain, 0.45);
     levelUps = lvRes.levelUps;
@@ -2896,6 +3055,8 @@ function enrichStateForClient(state) {
       }),
       natureZh: nat.zh,
       natureEn: nat.en,
+      natureUp: nat.up || null,
+      natureDown: nat.down || null,
       natureShort: nat.short,
       natureShortEn: nat.shortEn,
       expNext: expToNext(p.level),
@@ -2965,6 +3126,9 @@ function enrichStateForClient(state) {
               cat: ev.move.cat || 'phys',
               contact: Boolean(ev.move.contact),
               power: ev.move.power,
+              acc: ev.move.acc ?? 100,
+              desc: ev.move.desc || '',
+              descEn: ev.move.descEn || '',
               pp: curPp,
               maxPp,
               disabled: Boolean(isDisabled),
@@ -3023,7 +3187,7 @@ function enrichStateForClient(state) {
         battlePreview: evaluateBattleMatchup(lead, w),
         moveMatchups,
         allOutOfPp,
-        koExpPreview: Math.round(baseBattleExp * 1.5),
+        koExpPreview: Math.round(baseBattleExp * 1.5) * (w.isTrainer ? 2 : 1),
         chances: {
           poke_ball: Math.round(calcCatchChance(w, 'poke_ball', lead) * 100),
           great_ball: Math.round(calcCatchChance(w, 'great_ball', lead) * 100),
@@ -3052,6 +3216,8 @@ module.exports = {
   saveState,
   processPromptTick,
   spawnMapPickup,
+  spawnFloorTrainer,
+  ensureFloorTrainer,
   collectMapPickup,
   descendDungeonFloor,
   throwBall,

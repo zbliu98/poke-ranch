@@ -84,7 +84,7 @@ function runAction(args = {}) {
       result = core.feedBerry(state, args.wildId, Boolean(args.inBattle));
       break;
     case 'flee_wild':
-      result = core.fleeWild(state, args.wildId);
+      result = core.fleeWild(state, args.wildId, Boolean(args.inBattle));
       break;
     case 'mark_seen':
       result = core.markSpeciesSeen(state, args.speciesId);
@@ -133,6 +133,8 @@ function runAction(args = {}) {
     case 'set_zone':
       if (ZONES.some((z) => z.id === args.zoneId)) {
         state.zoneId = args.zoneId;
+        state.wildQueue = (state.wildQueue || []).filter((w) => !w.isTrainer || w.battleStarted);
+        if (!state.wildQueue.some((w) => w.isTrainer)) core.spawnFloorTrainer(state);
         result = { ok: true };
       }
       break;

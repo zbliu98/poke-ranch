@@ -2,10 +2,10 @@
 // Gracefully no-ops when WebGL or window.RanchPixi is unavailable (2D Canvas remains 100% functional).
 (function (global) {
   const ZONE_ATMOSPHERE = {
-    viridian_forest: { torchHex: 0xa3e635, lanternHex: 0xfef08a, moteHex: 0xbef264, speedY: -0.18, drift: 0.45, count: 22 },
-    cerulean_cave:   { torchHex: 0x38bdf8, lanternHex: 0xbae6fd, moteHex: 0x7dd3fc, speedY: -0.12, drift: 0.35, count: 24 },
-    victory_road:    { torchHex: 0xfb923c, lanternHex: 0xfde047, moteHex: 0xf97316, speedY: -0.42, drift: 0.55, count: 28 },
-    paldea_crater:   { torchHex: 0xc084fc, lanternHex: 0xe0e7ff, moteHex: 0x818cf8, speedY: -0.24, drift: 0.60, count: 26 },
+    viridian_forest: { torchHex: 0xa3e635, lanternHex: 0xfef08a, moteHex: 0xbef264, speedY: -0.18, drift: 0.45, count: 24 },
+    cerulean_cave:   { torchHex: 0x38bdf8, lanternHex: 0xbae6fd, moteHex: 0x7dd3fc, speedY: -0.12, drift: 0.35, count: 26 },
+    victory_road:    { torchHex: 0xfb923c, lanternHex: 0xfde047, moteHex: 0xf97316, speedY: -0.42, drift: 0.55, count: 30 },
+    paldea_crater:   { torchHex: 0xc084fc, lanternHex: 0xe0e7ff, moteHex: 0x818cf8, speedY: -0.24, drift: 0.60, count: 28 },
   };
 
   let shared = null; // Singleton PIXI.Application to avoid WebGL context exhaustion across DOM re-renders!
@@ -54,7 +54,7 @@
         const app = new PIXI.Application();
         await app.init({
           width: Math.max(64, Math.round(width || 560)),
-          height: Math.max(64, Math.round(height || 315)),
+          height: Math.max(64, Math.round(height || 350)),
           backgroundAlpha: 0,
           antialias: false,
           resolution: Math.min(2, window.devicePixelRatio || 1),
@@ -72,9 +72,9 @@
         app.stage.addChild(lightLayer);
         app.stage.addChild(moteLayer);
 
-        // Pre-allocate reusable GPU light sprites (lantern + stairs + up to 24 torches/pickups)
+        // Pre-allocate 64 reusable GPU light sprites (lantern + stairs + torches + pickups + NPC trainers)
         const lightPool = [];
-        for (let i = 0; i < 32; i++) {
+        for (let i = 0; i < 64; i++) {
           const sp = new PIXI.Sprite(glowTex);
           sp.anchor.set(0.5);
           sp.blendMode = 'add';
@@ -83,9 +83,9 @@
           lightPool.push(sp);
         }
 
-        // Pre-allocate 30 floating ambient motes (fireflies / embers / crystal sparks)
+        // Pre-allocate 36 floating ambient motes (fireflies / embers / crystal sparks)
         const motes = [];
-        for (let i = 0; i < 30; i++) {
+        for (let i = 0; i < 36; i++) {
           const sp = new PIXI.Sprite(sparkTex);
           sp.anchor.set(0.5);
           sp.blendMode = 'add';
@@ -121,7 +121,7 @@
     if (!baseCanvas || !baseCanvas.parentElement) return null;
     const wrap = baseCanvas.parentElement;
     const cw = baseCanvas.clientWidth || 560;
-    const ch = baseCanvas.clientHeight || Math.round((cw * 18) / 32);
+    const ch = baseCanvas.clientHeight || Math.round((cw * 15) / 24);
 
     if (shared && shared.ready) {
       if (shared.app.canvas.parentElement !== wrap) {
@@ -140,7 +140,27 @@
     return null;
   }
 
-  function renderLightingFrame(baseCanvas, { mapData, cw, ch, ts, tSec, explored, visible, px, py, stairsUnlocked, pickupSpots, mapPickups, wildSpots, wildQueue }) {
+  function renderLightingFrame(baseCanvas, {
+    mapData,
+    cw,
+    ch,
+    ts,
+    tSec,
+    explored,
+    visible,
+    px,
+    py,
+    stairsUnlocked,
+    pickupSpots,
+    mapPickups,
+    wildSpots,
+    trainerSpots,
+    wildQueue,
+    camX = 0,
+    camY = 0,
+    viewCols = mapData ? mapData.cols : 32,
+    viewRows = mapData ? mapData.rows : 18,
+  }) {
     const inst = attachToWrap(baseCanvas);
     if (!inst || !inst.ready || !mapData) return false;
 
@@ -154,30 +174,34 @@
     const pool = inst.lightPool;
     let idx = 0;
 
-    const placeLight = (x, y, radiusPx, tint, alpha) => {
+    const placeWorldLight = (wx, wy, radiusPx, tint, alpha) => {
       if (idx >= pool.length) return;
+      const sx = (wx - camX) * ts;
+      const sy = (wy - camY) * ts;
+      if (sx < -radiusPx || sy < -radiusPx || sx > cw + radiusPx || sy > ch + radiusPx) return;
       const sp = pool[idx++];
       sp.visible = true;
-      sp.x = x;
-      sp.y = y;
+      sp.x = sx;
+      sp.y = sy;
       sp.width = radiusPx * 2;
       sp.height = radiusPx * 2;
       sp.tint = tint;
       sp.alpha = alpha;
     };
 
-    // 1. Warm flickering Trainer Adventurer Lantern
+    // 1. Warm flickering Red Adventurer Lantern
     const lanternFlicker = 0.24 + 0.05 * Math.sin(tSec * 7.5);
-    placeLight((px + 0.5) * ts, (py + 0.45) * ts, ts * 4.4, atm.lanternHex, lanternFlicker);
+    placeWorldLight(px + 0.5, py + 0.45, ts * 4.4, atm.lanternHex, lanternFlicker);
 
     // 2. Wall-mounted flickering torches / crystal sconces (only in FOV/explored rooms)
     if (Array.isArray(mapData.props)) {
       for (const pr of mapData.props) {
+        if (pr.x < camX - 3 || pr.x > camX + viewCols + 3 || pr.y < camY - 3 || pr.y > camY + viewRows + 3) continue;
         const k = `${pr.x},${pr.y}`;
         if (explored && !explored.has(k) && (!visible || !visible.has(k))) continue;
         const inVis = !visible || visible.has(k);
         const flick = (inVis ? 0.34 : 0.14) + 0.08 * Math.sin(tSec * 9.2 + pr.x * 2.7 + pr.y);
-        placeLight((pr.x + 0.5) * ts, (pr.y + 0.62) * ts, ts * (inVis ? 2.15 : 1.5), atm.torchHex, flick);
+        placeWorldLight(pr.x + 0.5, pr.y + 0.62, ts * (inVis ? 2.15 : 1.5), atm.torchHex, flick);
       }
     }
 
@@ -186,7 +210,7 @@
       const sk = `${mapData.stairs.x},${mapData.stairs.y}`;
       if (!explored || explored.has(sk)) {
         const pulse = 0.30 + 0.12 * Math.sin(tSec * 4.5);
-        placeLight((mapData.stairs.x + 0.5) * ts, (mapData.stairs.y + 0.5) * ts, ts * 2.4, 0xfef08a, pulse);
+        placeWorldLight(mapData.stairs.x + 0.5, mapData.stairs.y + 0.5, ts * 2.4, 0xfef08a, pulse);
       }
     }
 
@@ -199,14 +223,22 @@
         if (explored && !explored.has(`${pos.x},${pos.y}`)) continue;
         const tint = pk.kind === 'gold_ball' ? 0xfde047 : 0x7dd3fc;
         const pulse = 0.28 + 0.12 * Math.sin(tSec * 6.0 + pos.x);
-        placeLight((pos.x + 0.5) * ts, (pos.y + 0.5) * ts, ts * 1.75, tint, pulse);
+        placeWorldLight(pos.x + 0.5, pos.y + 0.5, ts * 1.75, tint, pulse);
       }
     }
 
-    // 4b. Discovered Poké Radar Shiny & Legendary Grass GPU Halos
-    if (wildSpots && Array.isArray(wildQueue)) {
+    // 4b. Discovered Poké Radar Shiny & Legendary Grass GPU Halos + NPC Trainer Lantern Halos
+    if (Array.isArray(wildQueue)) {
       for (const w of wildQueue) {
-        const pos = wildSpots.get(w.id);
+        if (w.isTrainer) {
+          const tPos = trainerSpots && trainerSpots.get(w.id);
+          if (!tPos) continue;
+          if (explored && !explored.has(`${tPos.x},${tPos.y}`)) continue;
+          const pulse = 0.23 + 0.08 * Math.sin(tSec * 5.2 + tPos.x * 1.3 + tPos.y);
+          placeWorldLight(tPos.x + 0.5, tPos.y + 0.48, ts * 1.95, 0xfb923c, pulse);
+          continue;
+        }
+        const pos = wildSpots && wildSpots.get(w.id);
         if (!pos) continue;
         if (explored && !explored.has(`${pos.x},${pos.y}`)) continue;
         const isShiny = Boolean(w.shiny);
@@ -214,7 +246,7 @@
         if (isShiny || isLeg) {
           const tint = isShiny ? 0xfde047 : 0xc084fc;
           const pulse = 0.28 + 0.13 * Math.sin(tSec * 5.4 + pos.x * 1.7 + pos.y);
-          placeLight((pos.x + 0.5) * ts, (pos.y + 0.5) * ts, ts * 1.85, tint, pulse);
+          placeWorldLight(pos.x + 0.5, pos.y + 0.5, ts * 1.85, tint, pulse);
         }
       }
     }
@@ -224,7 +256,7 @@
       pool[i].visible = false;
     }
 
-    // 5. Floating Zone Atmospheric Motes (only brightly lit inside Shadowcasting FOV!)
+    // 5. Floating Zone Atmospheric Motes anchored in world coordinates (only lit inside discovered FOV!)
     const activeCount = Math.min(inst.motes.length, atm.count);
     for (let i = 0; i < inst.motes.length; i++) {
       const m = inst.motes[i];
@@ -238,18 +270,22 @@
       if (m.nx < -0.02) m.nx = 1.02;
       if (m.nx > 1.02) m.nx = -0.02;
 
-      const gx = Math.floor(m.nx * mapData.cols);
-      const gy = Math.floor(m.ny * mapData.rows);
+      const worldX = m.nx * mapData.cols;
+      const worldY = m.ny * mapData.rows;
+      const gx = Math.floor(worldX);
+      const gy = Math.floor(worldY);
       const tileK = `${gx},${gy}`;
       const isLit = !visible || visible.has(tileK);
       const isSeen = !explored || explored.has(tileK);
-      if (!isSeen) {
+      const sx = (worldX - camX) * ts;
+      const sy = (worldY - camY) * ts;
+      if (!isSeen || sx < -8 || sy < -8 || sx > cw + 8 || sy > ch + 8) {
         m.sp.visible = false;
         continue;
       }
       m.sp.visible = true;
-      m.sp.x = m.nx * cw;
-      m.sp.y = m.ny * ch;
+      m.sp.x = sx;
+      m.sp.y = sy;
       m.sp.tint = atm.moteHex;
       m.sp.scale.set(m.scale);
       const twinkle = 0.45 + 0.55 * Math.sin(tSec * 3.8 + m.phase);

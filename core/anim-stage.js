@@ -625,9 +625,11 @@
         </div>
         <div class="pkmn-bottom">
           <div class="pk-dialogue full">
-            <div class="pk-dial-text">${wild.shiny
-              ? (isZh ? '✨ <b>草丛中闪过异色光芒！野生的宝可梦跳出来了！</b>' : '✨ <b>A dazzling glint! A Shiny wild Pokémon jumped out!</b>')
-              : (isZh ? '❗ <b>野生的宝可梦从草丛中跳出来了！</b>' : '❗ <b>A wild Pokémon jumped out of the tall grass!</b>')}</div>
+            <div class="pk-dial-text">${wild.isTrainer
+              ? (isZh ? `⚔️ <b>${esc(wild.trainer?.titleZh || '地牢训练家')} 向你发起了宝可梦对战！（经验值 ×2）</b>` : `⚔️ <b>${esc(wild.trainer?.titleEn || 'Dungeon Trainer')} wants to battle! (2× EXP)</b>`)
+              : wild.shiny
+                ? (isZh ? '✨ <b>草丛中闪过异色光芒！野生的宝可梦跳出来了！</b>' : '✨ <b>A dazzling glint! A Shiny wild Pokémon jumped out!</b>')
+                : (isZh ? '❗ <b>野生的宝可梦从草丛中跳出来了！</b>' : '❗ <b>A wild Pokémon jumped out of the tall grass!</b>')}</div>
             <span class="pk-blink-tri">▼</span>
           </div>
         </div>
@@ -765,7 +767,9 @@
     const getWildSp = () => wild.species || findSpecies(catalog, wild.speciesId);
     const getLeadName = () => lead.nickname || (isZh ? getLeadSp().zh : getLeadSp().en);
     const getWildName = () => isZh ? getWildSp().zh : getWildSp().en;
-    const isRareWild = () => Boolean(wild.shiny || getWildSp().rarity === 'legendary');
+    const isTrainerBattle = () => Boolean(wild.isTrainer);
+    const getTrainerTitle = () => isZh ? (wild.trainer?.titleZh || '地牢训练家') : (wild.trainer?.titleEn || 'Dungeon Trainer');
+    const isRareWild = () => Boolean(!wild.isTrainer && (wild.shiny || getWildSp().rarity === 'legendary'));
 
     const zoneId = wild.zoneId || 'viridian_forest';
     const leadInitHp = wild.leadHp ?? wild.leadMaxHp ?? 50;
@@ -785,9 +789,10 @@
           <div id="pk-ability-banner" class="pk-ability-banner"></div>
 
           <div class="pkmn-hud enemy-hud pk-slide-l" id="pk-enemy-hud">
+            ${wild.isTrainer ? `<div class="pk-trainer-tag">⚔️ ${esc(getTrainerTitle())} · <b>EXP ×2</b></div>` : ''}
             <div class="pk-hud-inner">
               <div class="pk-hud-row1">
-                <span class="pk-name">${wild.inPokedex ? SVG_POKEBALL_MINI : ''}${wild.shiny ? '<span class="pk-shiny-star">★</span>' : ''}${esc(getWildName())} ${genderHtml(wild.gender)}</span>
+                <span class="pk-name">${(!wild.isTrainer && wild.inPokedex) ? SVG_POKEBALL_MINI : ''}${wild.shiny ? '<span class="pk-shiny-star">★</span>' : ''}${esc(getWildName())} ${genderHtml(wild.gender)}</span>
                 <span class="pk-lv"><small>Lv.</small>${wild.level}</span>
               </div>
               <div class="pk-hp-wrap">
@@ -915,14 +920,17 @@
 
     function renderMoveInspectorHtml(mv) {
       if (!mv) return '';
+      const accTxt = mv.acc === true ? '—' : `${mv.acc ?? 100}%`;
+      const descTxt = isZh ? (mv.desc || '') : (mv.descEn || mv.desc || '');
       const contactRow = mv.cat !== 'status' && mv.contact !== undefined
         ? `<div class="pk-side-row"><span>${isZh ? '接触' : 'CONTACT'}</span><b>${mv.contact ? (isZh ? '接触' : 'Contact') : (isZh ? '非接触' : 'Non-contact')}</b></div>`
         : '';
       return `
         <div class="pk-side-row"><span>${isZh ? '属性' : 'TYPE'}</span>${typeLabelHtml(mv.type, isZh)}</div>
         <div class="pk-side-row"><span>${isZh ? '分类' : 'CAT'}</span>${catIconHtml(mv.cat)}</div>
-        <div class="pk-side-row"><span>${isZh ? '威力' : 'PWR'}</span><b>${mv.cat === 'status' ? '—' : mv.power}</b></div>
+        <div class="pk-side-row"><span>${isZh ? '威力/命中' : 'PWR/ACC'}</span><b>${mv.cat === 'status' ? '—' : mv.power} / ${accTxt}</b></div>
         ${contactRow}
+        ${descTxt ? `<div class="pk-side-desc">${esc(descTxt)}</div>` : ''}
       `;
     }
 
@@ -1134,10 +1142,12 @@
             <div class="pk-side-info" id="pk-side-info">
               ${renderMoveInspectorHtml(activeMv)}
             </div>
-            <label class="pk-hold-toggle" title="${isZh ? '开启后攻击必留 1 HP 方便丢球抓怪' : 'Leave 1 HP for catching'}">
-              <input type="checkbox" id="pk-hold-chk" ${holdBack ? 'checked' : ''} />
-              <span>${isZh ? '手下留情(留1HP)' : 'Hold Back (1HP)'}</span>
-            </label>
+            ${isTrainerBattle()
+              ? `<div class="pk-hold-toggle is-trainer-badge">🏆 ${isZh ? '训练家对战 · 经验 ×2' : 'Trainer Battle · 2× EXP'}</div>`
+              : `<label class="pk-hold-toggle" title="${isZh ? '开启后攻击必留 1 HP 方便丢球抓怪' : 'Leave 1 HP for catching'}">
+                  <input type="checkbox" id="pk-hold-chk" ${holdBack ? 'checked' : ''} />
+                  <span>${isZh ? '手下留情(留1HP)' : 'Hold Back (1HP)'}</span>
+                </label>`}
             <button class="pk-back-btn" data-pk-menu="root">← ${isZh ? '返回' : 'BACK'}</button>
           </div>
         </div>
@@ -1192,13 +1202,15 @@
         }
         bottomEl.innerHTML = `<div class="pk-sub-panel pk-ds-bag-screen">
           <div class="pk-sub-head">
-            <span class="pk-ds-pocket-tag">${isZh ? '战斗背包 · 精灵球 / 伤药' : 'BATTLE BAG · BALLS & MEDICINE'}</span>
+            <span class="pk-ds-pocket-tag">${isTrainerBattle() ? (isZh ? '战斗背包 · 回复药剂（训练家战不可投球）' : 'BATTLE BAG · MEDICINE ONLY') : (isZh ? '战斗背包 · 精灵球 / 伤药' : 'BATTLE BAG · BALLS & MEDICINE')}</span>
             <button class="pk-back-btn sm" data-pk-menu="root">← ${isZh ? '返回' : 'BACK'}</button>
           </div>
           <div class="pk-bag-grid">
-            ${berryBtn}
+            ${isTrainerBattle() ? '' : berryBtn}
             ${medBtns.join('')}
-            ${balls || `<div class="pk-sub-empty">${isZh ? '背包里没有精灵球了，去友好商店补货吧！' : 'Out of Poké Balls! Restock at Poké Mart.'}</div>`}
+            ${isTrainerBattle()
+              ? (medBtns.length ? '' : `<div class="pk-sub-empty">${isZh ? '当前无需使用回复药剂（训练家对战无法投掷精灵球）' : 'No medicine needed right now (Poké Balls blocked in Trainer Battles).'}</div>`)
+              : (balls || `<div class="pk-sub-empty">${isZh ? '背包里没有精灵球了，去友好商店补货吧！' : 'Out of Poké Balls! Restock at Poké Mart.'}</div>`)}
           </div>
         </div>`;
         return;
@@ -1909,9 +1921,21 @@
         return;
       }
 
-      // IN-BATTLE RUN AWAY (Flees encounter & clears the rustling grass spot!)
+      // IN-BATTLE RUN AWAY (Blocked in authentic Trainer Battles!)
       const runBtn = e.target.closest('[data-pk-run]');
       if (runBtn && !ended) {
+        if (isTrainerBattle()) {
+          Sfx.back();
+          animating = true;
+          menu = 'anim';
+          setNarration(isZh ? '🚫 <b>不行！在训练家对战中是不能逃跑的！</b>' : "🚫 <b>No! There's no running from a Trainer battle!</b>");
+          after(950, () => {
+            animating = false;
+            menu = 'root';
+            renderBottom();
+          });
+          return;
+        }
         animating = true;
         ended = true;
         menu = 'anim';
@@ -2065,9 +2089,9 @@
                   if (res.coinBonus > 0) koChips.push(isZh ? `金币 +${res.coinBonus}` : `Coins +${res.coinBonus}`);
                   for (const x of (res.levelUps || [])) koChips.push(isZh ? `${x.zh} → Lv.${x.level}` : `${x.en} → Lv.${x.level}`);
                   setNarration(
-                    isZh
-                      ? `野生的 <span class="pk-hl">${esc(getWildName())}</span> 倒下了！`
-                      : `Wild <span class="pk-hl">${esc(getWildName())}</span> fainted!`,
+                    isTrainerBattle()
+                      ? (isZh ? `🏆 战胜了 <b>${esc(getTrainerTitle())}</b>！<span class="pk-hl">${esc(getWildName())}</span> 倒下了！` : `🏆 Defeated <b>${esc(getTrainerTitle())}</b>! <span class="pk-hl">${esc(getWildName())}</span> fainted!`)
+                      : (isZh ? `野生的 <span class="pk-hl">${esc(getWildName())}</span> 倒下了！` : `Wild <span class="pk-hl">${esc(getWildName())}</span> fainted!`),
                     true,
                     isZh ? '继续 ▶' : 'Continue ▶',
                     koChips
@@ -2471,14 +2495,17 @@
             wildImg.classList.add('anim-faint');
             popSlot.innerHTML = `<div class="reward-pop">+${ta.expGain} EXP · +${ta.coinBonus} Coins</div>`;
             const koChips = [
+              ...(isTrainerBattle() ? [isZh ? '🏆 训练家双倍经验 ×2' : '🏆 Trainer 2× EXP'] : []),
               isZh ? `经验 +${ta.expGain}` : `EXP +${ta.expGain}`,
               isZh ? `金币 +${ta.coinBonus}` : `Coins +${ta.coinBonus}`,
               ...(ta.levelUps || []).map((x) => isZh ? `${x.zh} → Lv.${x.level}` : `${x.en} → Lv.${x.level}`),
             ];
             setNarration(
-              isZh
-                ? `野生的 <span class="pk-hl">${esc(getWildName())}</span> 倒下了！`
-                : `Wild <span class="pk-hl">${esc(getWildName())}</span> fainted!`,
+              isTrainerBattle()
+                ? (isZh ? `🏆 战胜了 <b>${esc(getTrainerTitle())}</b>！对方的 <span class="pk-hl">${esc(getWildName())}</span> 倒下了！` : `🏆 Defeated <b>${esc(getTrainerTitle())}</b>! Foe <span class="pk-hl">${esc(getWildName())}</span> fainted!`)
+                : (isZh
+                  ? `野生的 <span class="pk-hl">${esc(getWildName())}</span> 倒下了！`
+                  : `Wild <span class="pk-hl">${esc(getWildName())}</span> fainted!`),
               true,
               isZh ? '继续 ▶' : 'Continue ▶',
               koChips
@@ -2523,10 +2550,22 @@
     if (introReveal) {
       animating = true;
       menu = 'anim';
-      const wildTitle = wild.shiny
-        ? (isZh ? `✨ 闪光的野生 <b>${esc(getWildName())}</b>` : `✨ A Shiny wild <b>${esc(getWildName())}</b>`)
-        : (isZh ? `野生的 <b>${esc(getWildName())}</b>` : `A wild <b>${esc(getWildName())}</b>`);
-      setNarration(isZh ? `${wildTitle} (Lv.${wild.level}) 跳出来了！` : `${wildTitle} (Lv.${wild.level}) appeared!`);
+      if (isTrainerBattle()) {
+        const quote = isZh ? (wild.trainer?.quoteZh || '') : (wild.trainer?.quoteEn || '');
+        setNarration(
+          isZh
+            ? `⚔️ <b>${esc(getTrainerTitle())}</b> 派出了 <span class="pk-hl">${esc(getWildName())}</span> (Lv.${wild.level})！`
+            : `⚔️ <b>${esc(getTrainerTitle())}</b> sent out <span class="pk-hl">${esc(getWildName())}</span> (Lv.${wild.level})!`,
+          false,
+          '',
+          quote ? [quote] : []
+        );
+      } else {
+        const wildTitle = wild.shiny
+          ? (isZh ? `✨ 闪光的野生 <b>${esc(getWildName())}</b>` : `✨ A Shiny wild <b>${esc(getWildName())}</b>`)
+          : (isZh ? `野生的 <b>${esc(getWildName())}</b>` : `A wild <b>${esc(getWildName())}</b>`);
+        setNarration(isZh ? `${wildTitle} (Lv.${wild.level}) 跳出来了！` : `${wildTitle} (Lv.${wild.level}) appeared!`);
+      }
 
       const sendOutLead = () => {
         setNarration(isZh ? `去吧！<b>${esc(getLeadName())}</b>！` : `Go! <b>${esc(getLeadName())}</b>!`);

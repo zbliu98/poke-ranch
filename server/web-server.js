@@ -213,7 +213,7 @@ const server = http.createServer(async (req, res) => {
       switch (body.type) {
         case 'throw_ball': result = core.throwBall(state, body.wildId, body.ballId, Boolean(body.inBattle)); break;
         case 'feed_berry': result = core.feedBerry(state, body.wildId, Boolean(body.inBattle)); break;
-        case 'flee_wild': result = core.fleeWild(state, body.wildId); break;
+        case 'flee_wild': result = core.fleeWild(state, body.wildId, Boolean(body.inBattle)); break;
         case 'mark_seen': result = core.markSpeciesSeen(state, body.speciesId); break;
         case 'collect_pickup': result = core.collectMapPickup(state, body.pickupId); break;
         case 'descend_dungeon': result = core.descendDungeonFloor(state); break;
@@ -233,7 +233,12 @@ const server = http.createServer(async (req, res) => {
           result = { ok: true };
           break;
         case 'set_zone':
-          if (ZONES.some((z) => z.id === body.zoneId)) { state.zoneId = body.zoneId; result = { ok: true }; }
+          if (ZONES.some((z) => z.id === body.zoneId)) {
+            state.zoneId = body.zoneId;
+            state.wildQueue = (state.wildQueue || []).filter((w) => !w.isTrainer || w.battleStarted);
+            if (!state.wildQueue.some((w) => w.isTrainer)) core.spawnFloorTrainer(state);
+            result = { ok: true };
+          }
           break;
         case 'buy_item': result = core.buyItem(state, body.itemId); break;
         case 'buy_tm': result = core.buyTm(state, body.tmId); break;

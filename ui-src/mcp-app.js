@@ -38,6 +38,7 @@ let activeTab = 'wild';
 let shopPocket = 'supply';
 let dexFilter = 'all';
 let selectedMonUid = null;
+let selectedMoveId = null;
 let lastToast = '';
 let flashTicker = false;
 let modal = null;
@@ -251,6 +252,7 @@ const SVG_SPOT_TUFT = `<svg class="spot-tuft-svg" viewBox="0 0 64 48" width="60"
 </svg>`;
 
 const OW_ICONS = {
+  trainer: `<svg class="ow-ico" viewBox="0 0 12 12" width="14" height="14" shape-rendering="crispEdges"><path d="M9 1h2v2H9zM8 2h2v2H8zM7 3h2v2H7zM5 5h2v2H5zM4 6h2v2H4zM1 1h2v2H1zm1 1h2v2H2zm1 1h2v2H3zm4 4h2v2H7zm1 1h2v2H8z" fill="#fef08a"/><path d="M2 8h2v2H2zM1 9h2v2H1zm7-1h2v2H8zm1 1h2v2H9z" fill="#f97316"/><rect x="5" y="5" width="2" height="2" fill="#ffffff"/></svg>`,
   grass: `<svg class="ow-ico" viewBox="0 0 12 12" width="14" height="14" shape-rendering="crispEdges"><path d="M1 2h1v2H1zm9 0h1v2h-1zM2 1h1v1H2zm7 0h1v1H9z" fill="#bbf7d0"/><path d="M5 2h2v3H5zM2 4h2v3H2zm6 0h2v3H8zM1 6h10v4H1z" fill="#14532d"/><path d="M5 3h2v4H5zM2 5h2v3H2zm6 0h2v3H8zM3 7h6v3H3z" fill="#22c55e"/><path d="M5 2h1v2H5zM2 4h1v2H2zm7 0h1v2H9z" fill="#86efac"/></svg>`,
   shiny: `<svg class="ow-ico" viewBox="0 0 12 12" width="14" height="14" shape-rendering="crispEdges"><path d="M6 0h1v1H6zm0 6h1v1H6zM3 3h1v1H3zm6 0h1v1H9zM5 2h1v1H5zm2 0h1v1H7zM5 4h1v1H5zm2 0h1v1H7z" fill="#f59e0b"/><path d="M6 1h1v5H6zM4 3h5v1H4z" fill="#fef08a"/><rect x="6" y="3" width="1" height="1" fill="#ffffff"/><path d="M1 8h10v3H1z" fill="#15803d"/><path d="M2 7h2v3H2zm3 1h3v3H5zm4-1h2v3H9z" fill="#84cc16"/><path d="M2 7h1v1H2zm8 0h1v1h-1z" fill="#fde047"/></svg>`,
   legend: `<svg class="ow-ico" viewBox="0 0 12 12" width="14" height="14" shape-rendering="crispEdges"><path d="M5 0h2v1H5zm0 10h2v1H5zM0 5h1v2H0zm11 0h1v2h-1zM3 3h6v5H3z" fill="#a855f7"/><path d="M5 1h2v9H5zM1 5h10v2H1z" fill="#e9d5ff"/><rect x="5" y="5" width="2" height="2" fill="#ffffff"/></svg>`,
@@ -270,7 +272,17 @@ function renderWildTab() {
   const leadHpPct = Math.max(0, Math.min(100, Math.round((leadHp / leadMax) * 100)));
   const leadHpCls = leadHpPct <= 25 ? 'hp-low' : leadHpPct <= 55 ? 'hp-mid' : '';
 
-  const spotPills = state.wildQueue.slice().reverse().map((w, idx) => {
+  const floorTrainers = state.wildQueue.filter((w) => w.isTrainer);
+  const wildMons = state.wildQueue.filter((w) => !w.isTrainer);
+
+  const trainerPills = floorTrainers.map((w) => {
+    const tName = isZh() ? (w.trainer?.titleZh || '地牢训练家') : (w.trainer?.titleEn || 'Dungeon Trainer');
+    return `<span class="ow-spot-chip trainer">
+      <button class="ow-spot-go" data-walk-wild="${w.id}">${OW_ICONS.trainer}<span>${esc(tName)} (×2)</span></button>
+    </span>`;
+  }).join('');
+
+  const spotPills = wildMons.slice().reverse().map((w, idx) => {
     const isLeg = w.species?.rarity === 'legendary';
     const cls = w.shiny ? 'shiny' : isLeg ? 'legendary' : '';
     const ico = w.shiny ? OW_ICONS.shiny : isLeg ? OW_ICONS.legend : OW_ICONS.grass;
@@ -298,7 +310,7 @@ function renderWildTab() {
   const stairsPill = dg.floorCredits > 0
     ? `<span class="ow-spot-chip pickup-stairs"><button class="ow-spot-go" data-walk-stairs="1">${OW_ICONS.stairs}<span>B${dg.floor + 1}F (×${dg.floorCredits})</span></button></span>`
     : `<span class="ow-spot-chip pickup-stairs-locked"><button class="ow-spot-go" data-walk-stairs="1">${OW_ICONS.lock}<span>B${dg.floor + 1}F</span></button></span>`;
-  const allPills = `${pickupPills}${spotPills}${stairsPill}`;
+  const allPills = `${trainerPills}${pickupPills}${spotPills}${stairsPill}`;
   const zoneSelectOpts = catalog.zones.map((z) => `<option value="${z.id}" ${z.id === state.zoneId ? 'selected' : ''}>${z.icon} ${esc(zoneName(z))} (Lv.${z.minLv}–${z.maxLv})</option>`).join('');
   const dungeonBar = `<div class="dg-toolbar">
     <div class="dg-toolbar-left">
@@ -306,7 +318,7 @@ function renderWildTab() {
       <select class="dg-zone-select" data-zone-select="1" title="${isZh() ? '切换探索地图' : 'Switch Map'}">${zoneSelectOpts}</select>
     </div>
     <div class="dg-toolbar-right">
-      <span class="dg-meta-tag">🌿${state.wildQueue.length} · 🎁${mapPickups.length}</span>
+      <span class="dg-meta-tag">⚔️${floorTrainers.length} · 🌿${wildMons.length} · 🎁${mapPickups.length}</span>
       <button class="dg-credit-pill ${dg.floorCredits > 0 ? 'ready' : 'empty'}" data-walk-stairs="1">${dg.floorCredits > 0
         ? (isZh() ? `🔑 新层 ×${dg.floorCredits}` : `🔑 Next ×${dg.floorCredits}`)
         : (isZh() ? '🔒 提问+1解锁' : '🔒 +1 Prompt')}</button>
@@ -380,7 +392,7 @@ function renderDsPartySlot(p, isLead, isSelected) {
   const readyEvo = (p.evos || []).some((e) => e.ready);
   return `<button class="ds-slot ${isLead ? 'is-lead' : ''} ${fainted ? 'is-fainted' : ''} ${isSelected ? 'is-selected' : ''}" data-select-mon="${p.uid}">
     ${isSelected ? '<span class="ds-cursor-tri">▶</span>' : ''}
-    <div class="ds-slot-ico"><img src="${p.shiny ? sp.gifShiny : sp.gif}" onerror="this.onerror=null;this.src='${p.shiny ? sp.artShiny : sp.art}'" alt="${esc(spName(sp))}" /></div>
+    <div class="ds-slot-ico"><img src="${p.shiny ? sp.gifShiny : sp.gif}" onerror="this.onerror=null;this.src='${p.shiny ? sp.artShiny : sp.art}'" alt="" /></div>
     <div class="ds-slot-body">
       <div class="ds-slot-top">
         <span class="ds-slot-name">${p.shiny ? '<span class="ds-star">★</span>' : ''}${esc(spName(sp))} ${genderBadge(p.gender)}</span>
@@ -413,25 +425,55 @@ function renderDsSummaryPanel(p, inParty, isLead) {
   const fainted = curHp <= 0;
   const readyEvos = (p.evos || []).filter((e) => e.ready);
   const nextEvoHint = !readyEvos.length && p.evos?.[0] ? (isZh() ? p.evos[0].label : (p.evos[0].labelEn || p.evos[0].label)) : '';
-  const ivRows = (isZh()
-    ? [['hp', 'HP'], ['atk', '物攻'], ['def', '物防'], ['spa', '特攻'], ['spd', '特防'], ['spe', '速度']]
+  const bSt = p.battleStats || { maxHp, atk: 20, def: 20, spa: 20, spd: 20, spe: 20 };
+  const statVals = { hp: bSt.maxHp || maxHp, atk: bSt.atk || 15, def: bSt.def || 15, spa: bSt.spa || 15, spd: bSt.spd || 15, spe: bSt.spe || 15 };
+  const statSum = statVals.hp + statVals.atk + statVals.def + statVals.spa + statVals.spd + statVals.spe;
+  const statScale = Math.max(85, Math.round(p.level * 3.4), ...Object.values(statVals));
+  const statRows = (isZh()
+    ? [['hp', 'HP'], ['atk', '攻击'], ['def', '防御'], ['spa', '特攻'], ['spd', '特防'], ['spe', '速度']]
     : [['hp', 'HP'], ['atk', 'Atk'], ['def', 'Def'], ['spa', 'SpA'], ['spd', 'SpD'], ['spe', 'Spe']]
   ).map(([k, lbl]) => {
-    const v = p.ivs?.[k] ?? 0;
-    const pct = Math.round((v / 31) * 100);
-    return `<div class="ds-iv-row"><span class="ds-iv-k">${lbl}</span><div class="ds-iv-track"><i class="${v === 31 ? 'max' : ''}" style="width:${pct}%"></i></div><span class="ds-iv-v ${v === 31 ? 'max' : ''}">${v === 31 ? '★31' : v}</span></div>`;
+    const v = statVals[k] ?? 10;
+    const pct = Math.max(8, Math.min(100, Math.round((v / statScale) * 100)));
+    const isUp = p.natureUp === k;
+    const isDown = p.natureDown === k;
+    const modCls = isUp ? 'nat-up' : isDown ? 'nat-down' : '';
+    const arrow = isUp ? '▲' : isDown ? '▼' : '';
+    return `<div class="ds-iv-row ${modCls}"><span class="ds-iv-k">${lbl}${arrow ? `<em class="ds-nat-arr">${arrow}</em>` : ''}</span><div class="ds-iv-track"><i class="${modCls}" style="width:${pct}%"></i></div><span class="ds-iv-v ${modCls}">${v}</span></div>`;
   }).join('');
-  const moveCarts = (p.moveDetails || []).map((m) => {
+  const catText = (cat) => cat === 'status' ? (isZh() ? '变化' : 'Status') : cat === 'spec' ? (isZh() ? '特殊' : 'Special') : (isZh() ? '物理' : 'Physical');
+  const mList = p.moveDetails || [];
+  const activeMv = mList.find((m) => m.id === selectedMoveId) || mList[0] || null;
+  const moveCarts = mList.map((m) => {
     const tInfo = TYPES[m.type] || { zh: m.type, en: m.type, color: '#64748b' };
-    const pwrTxt = m.cat === 'status' ? (isZh() ? '变化' : 'STAT') : m.power;
+    const pwrTxt = m.cat === 'status' ? (isZh() ? '变化' : 'STAT') : `${isZh() ? '威力' : 'BP'} ${m.power}`;
     const curPp = m.curPp ?? p.movePp?.[m.id] ?? m.maxPp ?? m.pp ?? 15;
     const maxPp = m.maxPp ?? m.pp ?? 15;
     const ppCls = curPp <= 0 ? 'pp-zero' : (curPp > 0 && curPp <= Math.ceil(maxPp * 0.25) ? 'pp-low' : '');
-    return `<div class="ds-move-cart" style="--mv-c:${tInfo.color}">
-      <span class="ds-mv-name">${esc(isZh() ? m.zh : m.en)}</span>
-      <span class="ds-mv-meta"><span class="ds-mv-type" style="background:${tInfo.color}">${isZh() ? tInfo.zh : tInfo.en}</span><b>${pwrTxt}</b><span class="ds-mv-pp ${ppCls}">PP ${curPp}/${maxPp}</span></span>
-    </div>`;
+    const isSelMv = Boolean(activeMv && activeMv.id === m.id);
+    return `<button type="button" class="ds-move-cart ${isSelMv ? 'is-selected' : ''}" style="--mv-c:${tInfo.color}" data-inspect-move="${m.id}">
+      <div class="ds-mv-r1">
+        <span class="ds-mv-name">${esc(isZh() ? m.zh : m.en)}</span>
+        <span class="ds-mv-pp ${ppCls}">PP ${curPp}/${maxPp}</span>
+      </div>
+      <div class="ds-mv-r2">
+        <span class="ds-mv-type" style="background:${tInfo.color}">${isZh() ? tInfo.zh : tInfo.en}</span>
+        <span class="ds-mv-cat">${catText(m.cat)}</span>
+        <b>${pwrTxt}</b>
+      </div>
+    </button>`;
   }).join('');
+  const activeMvDesc = activeMv ? (isZh() ? (activeMv.desc || '运用招式攻击对手。') : (activeMv.descEn || activeMv.desc || 'Attacks the target.')) : '';
+  const activeMvAcc = activeMv ? (activeMv.acc === true ? (isZh() ? '必中' : '—') : `${activeMv.acc ?? 100}%`) : '';
+  const moveDescDrawer = activeMv
+    ? `<div class="ds-move-desc-box">
+        <div class="ds-md-head">
+          <b>${esc(isZh() ? activeMv.zh : activeMv.en)}</b>
+          <span>${catText(activeMv.cat)} · ${activeMv.cat === 'status' ? (isZh() ? '变化技' : 'Status') : `${isZh() ? '威力' : 'PWR'} ${activeMv.power}`} · ${isZh() ? '命中' : 'ACC'} ${activeMvAcc}${activeMv.priority ? ` · ${isZh() ? `先制+${activeMv.priority}` : `Prio+${activeMv.priority}`}` : ''}${activeMv.cat !== 'status' ? ` · ${activeMv.contact ? (isZh() ? '接触' : 'Contact') : (isZh() ? '非接触' : 'Non-contact')}` : ''}</span>
+        </div>
+        <div class="ds-md-text">${esc(activeMvDesc)}</div>
+      </div>`
+    : '';
   const needsPp = (p.moveDetails || []).some((m) => (m.curPp ?? p.movePp?.[m.id] ?? m.maxPp ?? m.pp ?? 15) < (m.maxPp ?? m.pp ?? 15));
   const heldCatalog = Object.values(catalog.items || {}).filter((it) => it.cat === 'held');
   const heldOpts = heldCatalog
@@ -461,12 +503,13 @@ function renderDsSummaryPanel(p, inParty, isLead) {
         </div>
       </div>
       <div class="ds-sum-moves">${moveCarts}</div>
+      ${moveDescDrawer}
       ${heldRowHtml}
     </div>
     <div class="ds-sum-right">
       <div class="ds-iv-box">
-        <div class="ds-iv-head"><span>${isZh() ? '个体值 IV' : 'IV STATS'}</span><b>${p.perfectIvs}V · ${p.ivTotal}/186</b></div>
-        <div class="ds-iv-grid">${ivRows}</div>
+        <div class="ds-iv-head"><span>${isZh() ? '能力值 · 六维' : 'BATTLE STATS'}</span><b>${isZh() ? `总和 ${statSum}` : `TOT ${statSum}`}</b></div>
+        <div class="ds-iv-grid">${statRows}</div>
       </div>
       <div class="ds-cmd-actions">
         ${inParty && !isLead ? `<button class="ds-cmd-btn blue" data-lead="${p.uid}">${L('setLead')}</button>` : ''}
@@ -674,7 +717,7 @@ function renderShopTab() {
           </div>
           <span class="ds-mc-bag">×${owned}</span>
         </div>
-        <div class="ds-mc-desc">${esc(isZh() ? tm.desc : tm.descEn)}</div>
+        <div class="ds-mc-desc">${esc(isZh() ? (mv.desc || tm.desc) : (mv.descEn || tm.descEn))}</div>
         <div class="ds-mc-actions dual">
           <button class="ds-buy-btn coin" data-buy-tm="${tm.id}" ${state.coins < coinPrice ? 'disabled' : ''}>🪙 ${coinPrice}</button>
           <button class="ds-buy-btn candy" data-exchange-tm="${tm.id}" ${candies < tm.candyCost ? 'disabled' : ''}>🍬 ×${tm.candyCost}</button>
@@ -736,11 +779,11 @@ function renderDexTab() {
       : seen
         ? `<span class="ds-dex-badge seen">${isZh() ? '已遇' : 'SEEN'}</span>`
         : '';
-    return `<div class="ds-dex-cell ${cls}">
+    return `<button type="button" class="ds-dex-cell ${cls}" data-open-dex="${sp.id}">
       <div class="ds-dex-top"><span class="ds-dex-num">#${String(sp.id).padStart(3, '0')}</span>${statusBadge}</div>
-      <img src="${hasShiny ? sp.artShiny : sp.art}" alt="${seen ? esc(spName(sp)) : '???'}" />
+      <img loading="lazy" decoding="async" src="${hasShiny ? sp.artShiny : sp.art}" alt="" />
       <div class="ds-dex-name">${seen ? esc(spName(sp)) : '???'}</div>
-    </div>`;
+    </button>`;
   }).join('');
   return `<div class="ds-dex-shell">
     <div class="ds-dex-header">
@@ -762,29 +805,158 @@ function renderDexTab() {
   </div>`;
 }
 
+function moveCatLabel(cat) {
+  return cat === 'status' ? (isZh() ? '变化' : 'Status') : cat === 'spec' ? (isZh() ? '特殊' : 'Special') : (isZh() ? '物理' : 'Physical');
+}
+function moveDescText(mv, fallbackZh = '', fallbackEn = '') {
+  if (!mv) return '';
+  return isZh() ? (mv.desc || fallbackZh || '运用招式进行攻击。') : (mv.descEn || mv.desc || fallbackEn || 'Attacks with this move.');
+}
+
+function renderDexDetailModal(speciesId, showShiny = false) {
+  const sp = (catalog.species || []).find((s) => s.id === Number(speciesId));
+  if (!sp) return '';
+  const entry = state.pokedex?.[sp.id];
+  const caught = Boolean(entry && entry.caught > 0);
+  const seen = Boolean(caught || (entry && entry.seen > 0));
+  const hasShiny = Boolean(entry && entry.shiny > 0);
+  const useShinyArt = Boolean(showShiny && (hasShiny || caught));
+  const habitats = (catalog.zones || []).filter((z) => (z.pool || []).some((p) => p.id === sp.id));
+  const habitatHtml = habitats.length
+    ? habitats.map((z) => `<span class="dex-hab-chip">${z.icon} ${esc(zoneName(z))}</span>`).join('')
+    : `<span class="dex-hab-chip">${isZh() ? '🌟 进化 / 孵蛋获得' : '🌟 Evolution / Breeding'}</span>`;
+
+  if (!seen) {
+    return `<div class="modal-backdrop" data-close-modal="1"><div class="modal-box dex-modal-box" style="max-width:410px;text-align:left">
+      <div class="dex-m-head">
+        <span class="dex-m-num">#${String(sp.id).padStart(3, '0')}</span>
+        <b>??? · ${isZh() ? '未发现的宝可梦' : 'Unseen Pokémon'}</b>
+      </div>
+      <div style="display:flex;align-items:center;gap:12px;padding:10px 0">
+        <div class="dex-m-art unseen"><img src="${sp.art}" alt="???" /></div>
+        <div style="font-size:11.5px;color:#334155;line-height:1.55">
+          <div style="margin-bottom:5px">${isZh() ? '尚未在迷宫或训练家对战中遇见该宝可梦。' : 'Not encountered yet.'}</div>
+          <div><b>${isZh() ? '🗺️ 栖息线索：' : '🗺️ Habitat: '}</b>${habitatHtml}</div>
+        </div>
+      </div>
+      <button class="act-btn gold" style="width:100%" data-close-modal="1">${L('modalClose')}</button>
+    </div></div>`;
+  }
+
+  const genus = isZh() ? (sp.genusZh || '宝可梦') : (sp.genusEn || 'Pokémon');
+  const lore = isZh()
+    ? (sp.dexZh || `${sp.zh}栖息在自然秘境之中，拥有独特的属性与战斗潜能。`)
+    : (sp.dexEn || `${sp.en || sp.zh} inhabits wild habitats and possesses distinctive battle traits.`);
+  const bs = sp.baseStats || { hp: 60, atk: 60, def: 60, spa: 60, spd: 60, spe: 60 };
+  const bsRows = (isZh()
+    ? [['hp', 'HP'], ['atk', '攻击'], ['def', '防御'], ['spa', '特攻'], ['spd', '特防'], ['spe', '速度']]
+    : [['hp', 'HP'], ['atk', 'Atk'], ['def', 'Def'], ['spa', 'SpA'], ['spd', 'SpD'], ['spe', 'Spe']]
+  ).map(([k, lbl]) => {
+    const val = bs[k] || 50;
+    const pct = Math.min(100, Math.round((val / 160) * 100));
+    const tier = val >= 110 ? 'hi' : val >= 75 ? 'mid' : 'lo';
+    return `<div class="dex-bs-row"><span>${lbl}</span><b>${val}</b><div class="dex-bs-bar"><i class="${tier}" style="width:${pct}%"></i></div></div>`;
+  }).join('');
+
+  const rootId = sp.babyId || sp.id;
+  const chainIds = [];
+  const visit = (cid) => {
+    if (!cid || chainIds.includes(cid)) return;
+    const csp = (catalog.species || []).find((x) => x.id === cid);
+    if (!csp) return;
+    chainIds.push(cid);
+    const evs = csp.evo ? (Array.isArray(csp.evo) ? csp.evo : [csp.evo]) : [];
+    evs.forEach((e) => visit(e.to));
+  };
+  visit(rootId);
+  const evoChainHtml = chainIds.length > 1
+    ? `<div class="dex-evo-strip">${chainIds.map((cid) => {
+        const csp = catalog.species.find((x) => x.id === cid);
+        const cSeen = Boolean(state.pokedex?.[cid]?.seen > 0 || state.pokedex?.[cid]?.caught > 0);
+        return `<button type="button" class="dex-evo-node ${cid === sp.id ? 'current' : ''}" data-open-dex="${cid}">
+          <img class="${cSeen ? '' : 'unseen'}" src="${csp.art}" alt="" />
+          <span>${cSeen ? esc(spName(csp)) : '???'}</span>
+        </button>`;
+      }).join('<span class="dex-evo-arr">→</span>')}</div>`
+    : '';
+
+  return `<div class="modal-backdrop" data-close-modal="1"><div class="modal-box dex-modal-box" style="max-width:435px;text-align:left">
+    <div class="dex-m-head">
+      <div>
+        <span class="dex-m-num">#${String(sp.id).padStart(3, '0')}</span>
+        <b class="dex-m-title">${esc(spName(sp))}</b>
+        <small class="dex-m-genus">${esc(genus)}</small>
+      </div>
+      <div style="display:flex;gap:5px;align-items:center">
+        ${caught ? `<button type="button" class="dex-shiny-toggle ${useShinyArt ? 'on' : ''}" data-dex-shiny="1">★ ${isZh() ? '闪光' : 'Shiny'}</button>` : ''}
+        <span class="dex-m-status ${caught ? 'caught' : 'seen'}">${caught ? (isZh() ? `已收服 ×${entry.caught}` : `Caught ×${entry.caught}`) : (isZh() ? '已遇' : 'Seen')}</span>
+      </div>
+    </div>
+    <div class="dex-m-hero">
+      <div class="dex-m-art ${useShinyArt ? 'shiny' : ''}"><img src="${useShinyArt ? sp.artShiny : sp.art}" alt="${esc(spName(sp))}" /></div>
+      <div class="dex-m-meta">
+        <div style="display:flex;gap:4px;flex-wrap:wrap">${sp.types.map(typePill).join('')}</div>
+        <div class="dex-m-kv"><span>${isZh() ? '身高 / 体重' : 'HT / WT'}</span><b>${sp.heightM ?? '—'} m · ${sp.weightKg ?? '—'} kg</b></div>
+        <div class="dex-m-kv"><span>${isZh() ? '代表特性' : 'Ability'}</span><b>${esc(isZh() ? sp.ability?.zh : (sp.ability?.en || sp.ability?.zh))}</b></div>
+        <div class="dex-m-kv"><span>${isZh() ? '栖息地图' : 'Habitat'}</span><div style="display:flex;gap:4px;flex-wrap:wrap">${habitatHtml}</div></div>
+      </div>
+    </div>
+    <div class="dex-m-lore">
+      <div class="dex-m-lore-tag">📖 ${isZh() ? '图鉴介绍' : 'POKÉDEX ENTRY'}</div>
+      <p>${esc(lore)}</p>
+    </div>
+    <div class="dex-m-stats">
+      <div class="dex-m-st-head"><span>${isZh() ? '种族值分布' : 'BASE STATS'}</span><b>${isZh() ? `总和 ${sp.bst}` : `BST ${sp.bst}`}</b></div>
+      ${bsRows}
+    </div>
+    ${evoChainHtml}
+    <button class="act-btn gold" style="width:100%;margin-top:8px" data-close-modal="1">${L('modalClose')}</button>
+  </div></div>`;
+}
+
 function renderModal() {
   if (!modal && Array.isArray(state?.pendingLearns) && state.pendingLearns.length > 0 && !document.querySelector('.anim-backdrop')) {
     const req = state.pendingLearns[0];
     const sp = req.species;
     const mv = req.move;
     const pwrTxt = mv.cat === 'status' ? (isZh() ? '变化' : 'STATUS') : `${isZh() ? '威力' : 'PWR'} ${mv.power}`;
-    return `<div class="modal-backdrop"><div class="modal-box" style="max-width:410px;text-align:left">
-      <div style="display:flex;align-items:center;gap:9px;margin-bottom:9px">
-        <img src="${req.shiny ? sp.artShiny : sp.art}" style="width:56px;height:56px;object-fit:contain;margin:0" alt="" />
+    const accTxt = mv.acc === true ? (isZh() ? '必中' : '—') : `${mv.acc ?? 100}%`;
+    return `<div class="modal-backdrop"><div class="modal-box" style="max-width:435px;text-align:left">
+      <div style="display:flex;align-items:center;gap:9px;margin-bottom:8px">
+        <img src="${req.shiny ? sp.artShiny : sp.art}" style="width:54px;height:54px;object-fit:contain;margin:0" alt="" />
         <div>
           <h2 style="margin:0 0 3px;font-size:15.5px">${isZh() ? `${esc(req.pokemonZh)} 升到 Lv.${req.level}！` : `${esc(req.pokemonEn)} reached Lv.${req.level}!`}</h2>
-          <div style="font-size:12px;opacity:.9">${isZh() ? `想要学习新招式：` : `Wants to learn:`} <b>${esc(isZh() ? mv.zh : mv.en)}</b> ${typePill(mv.type)} <span class="rarity-tag">${pwrTxt}</span></div>
+          <div style="font-size:12px;opacity:.9">${isZh() ? '想要学习新招式：' : 'Wants to learn:'} <b>${esc(isZh() ? mv.zh : mv.en)}</b></div>
         </div>
       </div>
-      <div style="font-size:11px;opacity:.8;margin-bottom:5px">${isZh() ? '请选择要替换的招式（或放弃学习）：' : 'Pick a move to forget, or skip:'}</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:9px">${(req.currentMoves || []).map((cm, i) => {
-        const cp = cm.cat === 'status' ? (isZh() ? '变化' : 'STAT') : cm.power;
-        return `<button class="tm-slot-btn" data-resolve-learn="${req.id}" data-learn-slot="${i}">${i + 1}. ${esc(isZh() ? cm.zh : cm.en)} <span style="opacity:.7">(${cp})</span></button>`;
+      <div class="learn-new-card">
+        <div class="learn-mv-top">
+          <b>✨ ${esc(isZh() ? mv.zh : mv.en)}</b>
+          <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap">
+            ${typePill(mv.type)}
+            <span class="rarity-tag">${moveCatLabel(mv.cat)}</span>
+            <span class="rarity-tag">${pwrTxt}</span>
+            <span class="rarity-tag">${isZh() ? '命中' : 'ACC'} ${accTxt}</span>
+          </div>
+        </div>
+        <div class="learn-mv-desc">${esc(moveDescText(mv))}</div>
+      </div>
+      <div style="font-size:11px;font-weight:700;opacity:.85;margin:7px 0 5px">${isZh() ? '点击下方任一旧招式将其遗忘并替换：' : 'Click an old move below to replace it:'}</div>
+      <div class="learn-old-grid">${(req.currentMoves || []).map((cm, i) => {
+        const cp = cm.cat === 'status' ? (isZh() ? '变化' : 'STAT') : `${isZh() ? '威力' : 'BP'} ${cm.power}`;
+        return `<button class="tm-slot-btn rich" data-resolve-learn="${req.id}" data-learn-slot="${i}">
+          <div class="tm-sb-r1"><b>${i + 1}. ${esc(isZh() ? cm.zh : cm.en)}</b>${typePill(cm.type)}</div>
+          <div class="tm-sb-meta">${moveCatLabel(cm.cat)} · ${cp} · PP ${cm.pp || 15}</div>
+          <div class="tm-sb-desc">${esc(moveDescText(cm))}</div>
+        </button>`;
       }).join('')}</div>
-      <button class="act-btn ghost" style="width:100%" data-resolve-learn="${req.id}" data-learn-slot="-1">${isZh() ? `放弃学习 ${mv.zh}` : `Don't learn ${mv.en}`}</button>
+      <button class="act-btn ghost" style="width:100%;margin-top:8px" data-resolve-learn="${req.id}" data-learn-slot="-1">${isZh() ? `放弃学习 ${mv.zh}` : `Don't learn ${mv.en}`}</button>
     </div></div>`;
   }
   if (!modal) return '';
+  if (modal.kind === 'dex_detail') {
+    return renderDexDetailModal(modal.speciesId, Boolean(modal.showShiny));
+  }
   if (modal.kind === 'teach_tm') {
     const allOwned = [...state.party, ...state.box];
     const poke = allOwned.find((p) => p.uid === modal.uid);
@@ -792,24 +964,37 @@ function renderModal() {
     const sp = poke.species;
     const moves = poke.moveDetails || [];
     const slotIdx = Math.min(modal.slotIndex || 0, Math.max(0, moves.length - 1));
+    const selOldMv = moves[slotIdx] || null;
     const ownedTms = (catalog.tms || []).filter((tm) => (state.bag[tm.id] || 0) > 0)
       .sort((a, b) => Number(b.learners.includes(poke.speciesId)) - Number(a.learners.includes(poke.speciesId)));
     const movesMap = catalog.moves || {};
-    return `<div class="modal-backdrop" data-close-modal="1"><div class="modal-box" style="max-width:420px;text-align:left">
+    return `<div class="modal-backdrop" data-close-modal="1"><div class="modal-box" style="max-width:440px;text-align:left">
       <h2 style="margin:0 0 8px;font-size:16px;text-align:center">${L('tmModalTitle', { name: esc(spName(sp)) })}</h2>
       <div style="font-size:11px;opacity:.8;margin-bottom:5px">${L('tmChooseSlot')}</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px">${moves.map((m, i) => `<button class="tm-slot-btn" data-tm-slot="${i}" aria-pressed="${i === slotIdx}">${i + 1}. ${m.icon} ${esc(isZh() ? m.zh : m.en)} (${m.power})</button>`).join('')}</div>
-      <div style="max-height:210px;overflow-y:auto;display:grid;gap:6px;margin-bottom:10px">${
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px">${moves.map((m, i) => {
+        const mp = m.cat === 'status' ? (isZh() ? '变化' : 'STAT') : `${isZh() ? '威力' : 'BP'} ${m.power}`;
+        return `<button class="tm-slot-btn" data-tm-slot="${i}" aria-pressed="${i === slotIdx}">${i + 1}. ${esc(isZh() ? m.zh : m.en)} (${mp})</button>`;
+      }).join('')}</div>
+      ${selOldMv ? `<div class="tm-old-preview"><b>${isZh() ? `替换槽位 #${slotIdx + 1}：` : `Slot #${slotIdx + 1}: `}${esc(isZh() ? selOldMv.zh : selOldMv.en)}</b> (${moveCatLabel(selOldMv.cat)} · ${selOldMv.cat === 'status' ? '—' : `${isZh() ? '威力' : 'PWR'} ${selOldMv.power}`})<br><span>${esc(moveDescText(selOldMv))}</span></div>` : ''}
+      <div style="max-height:230px;overflow-y:auto;display:grid;gap:6px;margin-bottom:10px">${
         ownedTms.length === 0
           ? `<div class="empty-box" style="padding:12px">${L('tmNoOwned')}</div>`
           : ownedTms.map((tm) => {
-              const mv = movesMap[tm.moveId] || { zh: tm.moveId, en: tm.moveId, icon: '💿', type: 'normal', power: 60 };
+              const mv = movesMap[tm.moveId] || { zh: tm.moveId, en: tm.moveId, icon: '💿', type: 'normal', power: 60, pp: 15 };
               const compat = tm.learners.includes(poke.speciesId);
               const known = (poke.moves || []).includes(tm.moveId);
-              return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 9px;border-radius:10px;border:1px solid #d2dac7;background:${compat ? '#f4faf5' : '#f8f8f5'}">
-                <div style="min-width:0">
-                  <div style="font-size:12px;font-weight:800">${tm.code} ${mv.icon}${esc(isZh() ? mv.zh : mv.en)} <span class="rarity-tag">×${state.bag[tm.id]}</span></div>
-                  <div style="font-size:10px;color:${compat ? '#0f766e' : '#b91c1c'};margin-top:2px">${known ? L('tmAlreadyKnows') : compat ? L('tmCompatYes') : L('tmCompatNo')} · ${isZh() ? '威力' : 'BP'} ${mv.power}</div>
+              const accTxt = mv.acc === true ? (isZh() ? '必中' : '—') : `${mv.acc ?? 100}%`;
+              const pwrTxt = mv.cat === 'status' ? (isZh() ? '变化' : 'Status') : `${isZh() ? '威力' : 'BP'} ${mv.power}`;
+              return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 9px;border-radius:10px;border:1.5px solid ${compat ? '#86efac' : '#e2e8f0'};background:${compat ? '#f0fdf4' : '#f8fafc'}">
+                <div style="min-width:0;flex:1">
+                  <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;font-size:12px;font-weight:850">
+                    <span>${tm.code} ${esc(isZh() ? mv.zh : mv.en)}</span>
+                    ${typePill(mv.type)}
+                    <span class="rarity-tag">${moveCatLabel(mv.cat)} · ${pwrTxt} · ${accTxt}</span>
+                    <span class="rarity-tag">×${state.bag[tm.id]}</span>
+                  </div>
+                  <div style="font-size:10.5px;color:#334155;margin-top:2px;line-height:1.4">${esc(moveDescText(mv, tm.desc, tm.descEn))}</div>
+                  <div style="font-size:10px;font-weight:700;color:${compat ? '#0f766e' : '#b91c1c'};margin-top:2px">${known ? L('tmAlreadyKnows') : compat ? L('tmCompatYes') : L('tmCompatNo')} · PP ${mv.pp || 15}</div>
                 </div>
                 <button class="act-btn ${compat && !known ? 'gold' : 'ghost'}" data-do-teach="${tm.id}" ${!compat || known ? 'disabled' : ''}>${L('tmTeachBtn')}</button>
               </div>`;
@@ -821,14 +1006,15 @@ function renderModal() {
   if (modal.kind === 'stairs') {
     const dg = state.dungeon || { floor: modal.floor || 1, floorCredits: 0 };
     const credits = dg.floorCredits || 0;
-    const wildCnt = state.wildQueue.length;
+    const trnCnt = state.wildQueue.filter((w) => w.isTrainer).length;
+    const wildCnt = state.wildQueue.filter((w) => !w.isTrainer).length;
     const pickCnt = (state.mapPickups || []).length;
     const nextFloor = (dg.floor || 1) + 1;
-    const remainText = (wildCnt > 0 || pickCnt > 0)
+    const remainText = (trnCnt > 0 || wildCnt > 0 || pickCnt > 0)
       ? (isZh()
-        ? `本层还有 <b>${wildCnt} 只野生宝可梦</b> · <b>${pickCnt} 个道具</b> 未探索`
-        : `${wildCnt} wild Pokémon & ${pickCnt} pickup(s) still unexplored on this floor`)
-      : (isZh() ? '本层宝物与野生宝可梦已全部探索完毕！' : 'This floor has been fully explored!');
+        ? `本层还有 <b>${trnCnt} 位训练家(EXP×2)</b> · <b>${wildCnt} 只野生宝可梦</b> · <b>${pickCnt} 个道具</b> 未探索`
+        : `${trnCnt} Trainer(s) (2× EXP), ${wildCnt} wild Pokémon & ${pickCnt} pickup(s) remain on this floor`)
+      : (isZh() ? '本层训练家、宝物与野生宝可梦已全部探索完毕！' : 'This floor has been fully explored!');
     return `<div class="modal-backdrop" data-close-modal="1"><div class="modal-box" style="max-width:370px">
       <h2 style="margin:0 0 6px;font-size:16.5px">🪜 ${isZh() ? `通往 B${nextFloor}F 的楼梯` : `Stairs to B${nextFloor}F`}</h2>
       <p style="margin:0 0 10px;font-size:12px;opacity:.88;line-height:1.5">${remainText}</p>
@@ -969,7 +1155,7 @@ function launchEncounterBattle(wild, fromWalk = false) {
     onBerry: (wId) => callAction({ type: 'feed_berry', wildId: wId, inBattle: true }, { inBattle: true }),
     onSwitch: (uid, wildId) => callAction({ type: 'switch_battle', wildId: wildId || wild.id, uid }, { inBattle: true }),
     onMedicine: (uid, itemId, wId) => callAction({ type: 'use_medicine', uid, itemId, wildId: wId }, { inBattle: true }),
-    onRun: (wId) => callAction({ type: 'flee_wild', wildId: wId }, { inBattle: true }),
+    onRun: (wId) => callAction({ type: 'flee_wild', wildId: wId, inBattle: true }, { inBattle: true }),
     onClose: () => render(),
   };
   try {
@@ -993,7 +1179,10 @@ appEl.addEventListener('click', (e) => {
   if (d.tab) { activeTab = d.tab; render(); return; }
   if (d.shopPocket) { shopPocket = d.shopPocket; animStage?.Sfx?.blip?.(); render(); return; }
   if (d.dexFilter) { dexFilter = d.dexFilter; animStage?.Sfx?.blip?.(); render(); return; }
-  if (d.selectMon) { selectedMonUid = d.selectMon; animStage?.Sfx?.blip?.(); render(); return; }
+  if (d.openDex) { modal = { kind: 'dex_detail', speciesId: Number(d.openDex), showShiny: false }; animStage?.Sfx?.blip?.(); render(); return; }
+  if (d.dexShiny) { if (modal && modal.kind === 'dex_detail') { modal.showShiny = !modal.showShiny; animStage?.Sfx?.blip?.(); render(); } return; }
+  if (d.inspectMove) { selectedMoveId = d.inspectMove; animStage?.Sfx?.blip?.(); render(); return; }
+  if (d.selectMon) { selectedMonUid = d.selectMon; selectedMoveId = null; animStage?.Sfx?.blip?.(); render(); return; }
   if (d.openUrl) {
     if (typeof app.openLink === 'function') app.openLink({ url: d.openUrl }).catch(() => window.open(d.openUrl, '_blank'));
     else window.open(d.openUrl, '_blank');
