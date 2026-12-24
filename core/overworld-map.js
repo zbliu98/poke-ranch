@@ -1304,8 +1304,8 @@
 
     const DUNGEON_COLS = 46;
     const DUNGEON_ROWS = 40;
-    const VIEW_COLS = 24;
-    const VIEW_ROWS = 21;
+    const VIEW_COLS = 32;
+    const VIEW_ROWS = 28;
 
     const DG = (typeof global !== 'undefined' && global.RanchDungeonGen)
       || (typeof require === 'function' ? (() => { try { return require('./dungeon-gen.js'); } catch { return null; } })() : null);
@@ -1366,7 +1366,7 @@
       ow.visible = new Set();
       ow.busyEncounter = false;
       ow.alertSpot = null;
-      revealAround(ow.tx, ow.ty, mapData, 9);
+      revealAround(ow.tx, ow.ty, mapData, 11);
     }
     ow.busyEncounter = false;
     ow.alertSpot = null;
@@ -1679,7 +1679,7 @@
           ow.px = ow.tx;
           ow.py = ow.ty;
           ow.moving = false;
-          revealAround(ow.tx, ow.ty, mapData, 9);
+          revealAround(ow.tx, ow.ty, mapData, 11);
           const arrivedDest = ow.path.length === 0;
           const hitSpecial = checkPickupAt(ow.tx, ow.ty)
             || (arrivedDest && checkStairsAt(ow.tx, ow.ty))
