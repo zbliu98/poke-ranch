@@ -31,35 +31,35 @@
     <tr>
       <td align="center">
         <img src="./docs/demo-ranch-en.png" width="420" alt="PokéRanch 16-Bit Mystery Dungeon & Living Pasture (English 2x Retina)" /><br/>
-        <sub><b>🇺🇸 46×40 BSP Mystery Dungeon & A* Pasture</b> (Mini-Map · Trainers · Poké Radar Grass)</sub>
+        <sub><b>🗺️ 46×40 BSP Mystery Dungeon & A* Pasture</b> (Mini-Map · Trainers · Poké Radar Grass)</sub>
       </td>
       <td align="center">
-        <img src="./docs/demo-ranch-zh.png" width="420" alt="PokéRanch 16-Bit Mystery Dungeon & Living Pasture (Chinese 2x Retina)" /><br/>
-        <sub><b>🇨🇳 简体中文不可思议迷宫与同行牧场</b> (1-click <code>EN / 中文</code> toggle)</sub>
+        <img src="./docs/demo-bag-en.png" width="420" alt="NDS 5-Pocket Trainer Bag & Single-Use TMs (English 2x Retina)" /><br/>
+        <sub><b>🎒 NDS 5-Pocket Trainer Bag</b> (Balls · Meds · Single-Use TMs · Held & Evo Gear)</sub>
       </td>
     </tr>
     <tr>
       <td align="center">
-        <img src="./docs/demo-battle-root.png" width="420" alt="GBA/NDS Battle Console with Trainer 2x EXP & Weather HUD" /><br/>
-        <sub><b>⚔️ GBA/NDS Battle Console</b> (Trainer Duels <code>2× EXP</code> · Weather · Back Sprites)</sub>
+        <img src="./docs/demo-battle-root.png" width="420" alt="NDS Dual-Screen Battle Console with Trainer Ball Strip & Weather HUD" /><br/>
+        <sub><b>⚔️ NDS Dual-Screen Battle Console</b> (Multi-Pokémon Trainers <code>2× EXP</code> · Weather · Shinies)</sub>
       </td>
       <td align="center">
         <img src="./docs/demo-battle-fight.png" width="420" alt="Official @pkmn/sim 4-Move Selector with PP & Move Lore" /><br/>
-        <sub><b>🔥 Official <code>@pkmn/sim</code> Gen 9 Combat</b> (4 Moves · Persistent PP · Move Lore)</sub>
+        <sub><b>🔥 Official <code>@pkmn/sim</code> Gen 9 Combat</b> (4 Moves · Persistent PP · Move LCD Radar)</sub>
       </td>
     </tr>
     <tr>
       <td align="center">
-        <img src="./docs/demo-party-en.png" width="420" alt="NDS Party Summary with Real 6 Battle Stats & Move Descriptions" /><br/>
-        <sub><b>🐾 NDS Party & Real 6 Battle Stats</b> (Nature <code>▲/▼</code> · Held Items · Clickable Move Lore)</sub>
+        <img src="./docs/demo-party-en.png" width="420" alt="NDS Party Summary with Hidden Abilities & Real 6 Battle Stats" /><br/>
+        <sub><b>🐾 NDS Party & Real 6 Battle Stats</b> (Hidden Abilities · Nature <code>▲/▼</code> · Held Items)</sub>
       </td>
       <td align="center">
-        <img src="./docs/demo-pokedex-en.png" width="420" alt="255-Species Interactive Pokédex Entry Modal" /><br/>
-        <sub><b>📖 255-Species Interactive Pokédex</b> (Lore Entries · Base Stats · Evolution Chains)</sub>
+        <img src="./docs/demo-pokedex-en.png" width="420" alt="255-Species Interactive Shiny Pokédex Entry Modal" /><br/>
+        <sub><b>📖 255-Species Interactive Pokédex</b> (Shiny Toggle · Regular & Hidden Abilities · Evo Chains)</sub>
       </td>
     </tr>
   </table>
-  <sub><i>Explore procedural 16-bit BSP Mystery Dungeons, duel floor NPC Trainers for 2× EXP, hunt Poké Radar ✨ Shinies & 👑 Legendaries across 255 Gen 1–9 species, and hatch 5V/Shiny eggs while your AI coding agent runs builds and tests.</i></sub>
+  <sub><i>Explore procedural 16-bit BSP Mystery Dungeons, duel floor NPC Trainers for 2× EXP, hunt Poké Radar ✨ Shinies, Hidden Abilities & 👑 Legendaries across 255 Gen 1–9 species, and hatch 5V/Shiny eggs while your AI coding agent runs builds and tests.</i></sub>
 </div>
 
 ---

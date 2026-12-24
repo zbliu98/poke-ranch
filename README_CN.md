@@ -26,32 +26,32 @@
   <table>
     <tr>
       <td align="center">
-        <img src="./docs/demo-ranch-zh.png" width="420" alt="宝可梦牧场 46x28 不可思议迷宫与同行牧场中文高清截图" /><br/>
-        <sub><b>🇨🇳 46×40 不可思议迷宫与 A* 同行牧场</b>（雷达小地图 · 地牢训练师 · 宝可追踪闪光草丛）</sub>
+        <img src="./docs/demo-ranch-zh.png" width="420" alt="宝可梦牧场 46x40 不可思议迷宫与同行牧场中文高清截图" /><br/>
+        <sub><b>🗺️ 46×40 不可思议迷宫与 A* 同行牧场</b>（雷达小地图 · 地牢训练家 · 宝可追踪闪光草丛）</sub>
       </td>
       <td align="center">
-        <img src="./docs/demo-ranch-en.png" width="420" alt="PokéRanch English 2x Retina Screenshot" /><br/>
-        <sub><b>🇺🇸 English UI</b>（顶栏一键切换 <code>EN / 中文</code>）</sub>
-      </td>
-    </tr>
-    <tr>
-      <td align="center">
-        <img src="./docs/demo-battle-root.png" width="420" alt="掌机双屏战斗界面与训练师双倍经验" /><br/>
-        <sub><b>⚔️ 掌机双屏战斗台</b>（地牢训练家对决 <code>EXP ×2</code> · 实时天气 · 背面动图）</sub>
-      </td>
-      <td align="center">
-        <img src="./docs/demo-battle-zh.png" width="420" alt="@pkmn/sim 回合制四招面板与招式简介" /><br/>
-        <sub><b>🔥 <code>@pkmn/sim</code> 正统第九世代战斗</b>（四招 PP · 速度/先制 · 接触判定与招式简介）</sub>
+        <img src="./docs/demo-bag-zh.png" width="420" alt="NDS 掌机五口袋训练家背包与技能机中文高清截图" /><br/>
+        <sub><b>🎒 NDS 五口袋训练家背包</b>（精灵球 · 伤药糖果 · 一次性技能机 · 进化石与携带道具）</sub>
       </td>
     </tr>
     <tr>
       <td align="center">
-        <img src="./docs/demo-party-zh.png" width="420" alt="队伍真实六维能力值面板与招式简介抽屉" /><br/>
-        <sub><b>🐾 队伍真实六维能力值面板</b>（性格修正 <code>▲/▼</code> · 携带对战道具 · 点击招式看简介）</sub>
+        <img src="./docs/demo-battle-root-zh.png" width="420" alt="掌机双屏战斗界面与训练师精灵球槽位中文高清截图" /><br/>
+        <sub><b>⚔️ NDS 掌机双屏战斗台</b>（多宠训练家对决 <code>EXP ×2</code> · 精灵球槽位 · 实时天气）</sub>
       </td>
       <td align="center">
-        <img src="./docs/demo-pokedex-zh.png" width="420" alt="255 只宝可梦图鉴详情与图鉴介绍弹窗" /><br/>
-        <sub><b>📖 255 只全世代互动图鉴</b>（点击查看专属图鉴介绍 · 种族值 · 栖息线索与进化链）</sub>
+        <img src="./docs/demo-battle-zh.png" width="420" alt="@pkmn/sim 回合制四招面板与招式简介中文高清截图" /><br/>
+        <sub><b>🔥 <code>@pkmn/sim</code> 正统第九世代战斗</b>（四招卡带 · 持久 PP · 接触判定与招式雷达）</sub>
+      </td>
+    </tr>
+    <tr>
+      <td align="center">
+        <img src="./docs/demo-party-zh.png" width="420" alt="队伍真实六维能力值与梦特性面板中文高清截图" /><br/>
+        <sub><b>🐾 队伍真实六维能力值与梦特性</b>（紫金梦特性 · 性格修正 <code>▲/▼</code> · 携带对战道具）</sub>
+      </td>
+      <td align="center">
+        <img src="./docs/demo-pokedex-zh.png" width="420" alt="255 只宝可梦闪光图鉴详情与多特性弹窗中文高清截图" /><br/>
+        <sub><b>📖 255 只全世代闪光图鉴</b>（闪光切换 · 普通/梦特性 · 种族值与完整进化链）</sub>
       </td>
     </tr>
   </table>
