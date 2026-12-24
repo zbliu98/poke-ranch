@@ -6,6 +6,35 @@ const crypto = require('crypto');
 const { NATURES, SPECIES_BY_ID, ZONES, BAG_ITEMS, STARTER_IDS } = require('./species-data.js');
 const { getTypeEffectiveness } = require('./type-chart.js');
 const { MOVES, TM_LIST, TM_BY_ID, getMovesAtLevel, getDefaultMoves, getLevelUpMoves, canLearnTm, getMove } = require('./moves-data.js');
+
+// Reverse evolution lookup (childId -> { fromId, level }) for strict evolution-stage legality
+const PRE_EVO_MAP = new Map();
+for (const sp of SPECIES_BY_ID.values()) {
+  if (!sp || !sp.evo) continue;
+  const evos = Array.isArray(sp.evo) ? sp.evo : [sp.evo];
+  for (const e of evos) {
+    if (e && e.to && e.level && SPECIES_BY_ID.has(e.to)) {
+      const prev = PRE_EVO_MAP.get(e.to);
+      if (!prev || e.level < prev.level) {
+        PRE_EVO_MAP.set(e.to, { fromId: sp.id, level: e.level });
+      }
+    }
+  }
+}
+
+function enforceEvolutionStageForLevel(speciesId, level) {
+  let curId = Number(speciesId);
+  const lv = Number(level) || 1;
+  for (let step = 0; step < 3; step++) {
+    const pre = PRE_EVO_MAP.get(curId);
+    if (pre && pre.level && lv < pre.level && SPECIES_BY_ID.has(pre.fromId)) {
+      curId = pre.fromId;
+    } else {
+      break;
+    }
+  }
+  return curId;
+}
 let _pkmnBattle = null;
 function getPkmnBattle() {
   if (_pkmnBattle === null) {
@@ -1024,8 +1053,9 @@ function createEggFromParents(state, pokeA, pokeB, babyId) {
 function spawnWildEncounter(state) {
   const zone = ZONES.find((z) => z.id === state.zoneId) || ZONES[0];
   const pick = pickWeighted(zone.pool);
-  const sp = SPECIES_BY_ID.get(pick.id);
   const level = randInt(zone.minLv, zone.maxLv);
+  const legalSpeciesId = enforceEvolutionStageForLevel(pick.id, level);
+  const sp = SPECIES_BY_ID.get(legalSpeciesId) || SPECIES_BY_ID.get(pick.id);
   const shinyCharm = (state.bag.shiny_charm || 0) > 0;
   const shiny = Math.random() < (shinyCharm ? 0.06 : 0.02);
   const minIv = sp.rarity === 'legendary' ? 20 : sp.rarity === 'epic' ? 12 : 0;
@@ -1073,7 +1103,7 @@ function spawnWildEncounter(state) {
 }
 
 function promoteTrainerSpeciesForLevel(baseSpId, level) {
-  let curId = baseSpId;
+  let curId = enforceEvolutionStageForLevel(baseSpId, level);
   for (let step = 0; step < 2; step++) {
     const sp = SPECIES_BY_ID.get(curId);
     if (!sp || !sp.evo) break;
@@ -3375,8 +3405,10 @@ module.exports = {
   saveState,
   processPromptTick,
   spawnMapPickup,
+  spawnWildEncounter,
   spawnFloorTrainer,
   ensureFloorTrainer,
+  enforceEvolutionStageForLevel,
   collectMapPickup,
   descendDungeonFloor,
   throwBall,

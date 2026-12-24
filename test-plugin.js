@@ -1109,6 +1109,27 @@ function rpc(method, params = {}) {
       assert.strictEqual(p0.natureUp, 'spa');
       assert.strictEqual(p0.natureDown, 'atk');
       assert(p0.moveDetails[0].desc && p0.moveDetails[0].descEn, 'Enriched moveDetails must carry desc & descEn');
+
+      // Evolution-stage legality enforcement: Lv.8 Pidgeotto -> Pidgey, Lv.5 Butterfree -> Caterpie, Lv.8 Butterfree -> Metapod, Lv.18 Pidgeotto -> Pidgeotto
+      assert.strictEqual(core.enforceEvolutionStageForLevel(17, 8), 16, 'Lv.8 Pidgeotto must devolve to Pidgey (#16)');
+      assert.strictEqual(core.enforceEvolutionStageForLevel(17, 18), 17, 'Lv.18 Pidgeotto stays Pidgeotto (#17)');
+      assert.strictEqual(core.enforceEvolutionStageForLevel(12, 5), 10, 'Lv.5 Butterfree must devolve to Caterpie (#10)');
+      assert.strictEqual(core.enforceEvolutionStageForLevel(12, 8), 11, 'Lv.8 Butterfree must devolve to Metapod (#11)');
+      assert.strictEqual(core.enforceEvolutionStageForLevel(12, 10), 12, 'Lv.10 Butterfree stays Butterfree (#12)');
+      assert.strictEqual(core.enforceEvolutionStageForLevel(80, 20), 79, 'Lv.20 Slowbro must devolve to Slowpoke (#79)');
+      // 160 wild spawns across all 4 zones must NEVER violate evolution-stage level rules
+      for (const zId of ['viridian_forest', 'cerulean_cave', 'victory_road', 'paldea_crater']) {
+        const evoSt = core.createInitialSave(1);
+        evoSt.zoneId = zId;
+        for (let k = 0; k < 40; k++) {
+          const w = core.spawnWildEncounter(evoSt);
+          assert.strictEqual(
+            core.enforceEvolutionStageForLevel(w.speciesId, w.level),
+            w.speciesId,
+            `Wild #${w.speciesId} Lv.${w.level} in ${zId} violated evolution level rule`
+          );
+        }
+      }
     }
 
     console.log('ALL POKE-RANCH PLUGIN & MCP APP TESTS PASSED!');
