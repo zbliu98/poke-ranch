@@ -1219,20 +1219,21 @@ function calcTrainerTeamSize(state, zone, archetype) {
     ? party.reduce((s, p) => s + (Number(p.level) || 5), 0) / party.length
     : zone.minLv;
 
-  // Dynamic difficulty score: Zone tier + Trainer rank + Floor depth + Player team power
-  let size = 1 + zoneTier;
-  if (archetype?.variant === 'ace') size += 1;
-  if (archetype?.variant === 'youngster' && zoneTier === 0) size = Math.min(size, 2);
-  if (floor >= 8 && zoneTier === 0 && Math.random() < 0.55) size += 1;
-  if (floor >= 20 && Math.random() < 0.45) size += 1;
-  if (avgLv >= zone.maxLv + 3 && partyCount >= 4 && Math.random() < 0.6) size += 1;
-  // Subtle natural variation (+/- 0..1 within zone bounds)
-  if (size >= 2 && Math.random() < 0.25) size -= 1;
+  // Balanced for 3-floor endurance between free Pokémon Center heals:
+  // Gentle team size scaling by zone tier, trainer rank & player party strength
+  let size = [1, 2, 2, 3][zoneTier] ?? 1;
+  if (archetype?.variant === 'ace' && (zoneTier >= 2 || Math.random() < 0.6)) size += 1;
+  if (archetype?.variant === 'youngster' && zoneTier === 0) size = 1;
+  if (floor >= 15 && zoneTier === 0 && Math.random() < 0.3) size += 1;
+  if (floor >= 25 && zoneTier >= 1 && Math.random() < 0.35) size += 1;
+  if (avgLv >= zone.maxLv + 5 && partyCount >= 4 && Math.random() < 0.4) size += 1;
+  if (size >= 2 && Math.random() < 0.3) size -= 1;
 
-  // Fairness cap: never overwhelm early 1-2 Pokémon players, max 6 Pokémon
-  const fairnessCap = Math.min(6, Math.max(1, partyCount <= 1 ? 1 : partyCount + (zoneTier >= 2 ? 1 : 0)));
+  // Fairness cap per zone so multi-battle floors stay fun without draining all HP/PP
+  const zoneMax = [2, 3, 4, 5][zoneTier] ?? 3;
+  const fairnessCap = Math.min(zoneMax, Math.max(1, partyCount <= 1 ? 1 : partyCount));
   const zoneMin = zoneTier >= 3 ? 3 : zoneTier >= 2 ? 2 : 1;
-  return Math.max(Math.min(zoneMin, fairnessCap), Math.min(fairnessCap, Math.min(6, size)));
+  return Math.max(Math.min(zoneMin, fairnessCap), Math.min(fairnessCap, size));
 }
 
 function applyTrainerMemberToEnc(trainerEnc, member) {
@@ -1258,7 +1259,8 @@ function spawnFloorTrainer(state) {
   const roster = TRAINER_ROSTER_BY_ZONE[zone.id] || TRAINER_ROSTER_BY_ZONE.viridian_forest;
   const archetype = roster[randInt(0, roster.length - 1)];
   const [nameZh, nameEn] = archetype.names[randInt(0, archetype.names.length - 1)];
-  const minTrainerLv = Math.max(zone.minLv + 1, Math.round(zone.minLv * 0.6 + zone.maxLv * 0.4));
+  const midTrainerLv = Math.max(zone.minLv, Math.round(zone.minLv * 0.55 + zone.maxLv * 0.45));
+  const normalMaxLv = Math.max(zone.minLv, zone.maxLv - 2);
 
   const validPool = zone.pool.filter((entry) => {
     const sp = SPECIES_BY_ID.get(entry.id);
@@ -1271,8 +1273,8 @@ function spawnFloorTrainer(state) {
   for (let i = 0; i < teamSize; i++) {
     const isAce = i === teamSize - 1 && teamSize >= 2;
     const memberLv = isAce
-      ? Math.min(99, randInt(Math.max(minTrainerLv + 1, zone.maxLv - 1), zone.maxLv + 2))
-      : randInt(Math.max(zone.minLv, minTrainerLv - 1), zone.maxLv);
+      ? Math.min(99, randInt(Math.max(zone.minLv + 1, midTrainerLv), zone.maxLv))
+      : randInt(zone.minLv, normalMaxLv);
     let picked = pickWeighted(validPool.length ? validPool : zone.pool);
     for (let tries = 0; tries < 8 && usedSpecies.has(picked.id); tries++) {
       picked = pickWeighted(validPool.length ? validPool : zone.pool);
@@ -1281,8 +1283,8 @@ function spawnFloorTrainer(state) {
     const sp = SPECIES_BY_ID.get(speciesId) || SPECIES_BY_ID.get(picked.id);
     usedSpecies.add(picked.id);
     usedSpecies.add(sp.id);
-    const ivs = rollIvs(isAce ? 20 : 14);
-    const ab = rollAbilityForSpecies(sp, { haChance: isAce ? 0.15 : 0.06 });
+    const ivs = rollIvs(isAce ? 12 : 6);
+    const ab = rollAbilityForSpecies(sp, { haChance: isAce ? 0.08 : 0.03 });
     const member = {
       speciesId: sp.id,
       level: memberLv,
