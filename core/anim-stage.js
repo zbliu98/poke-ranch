@@ -311,11 +311,12 @@
     return '';
   }
 
-  function mountStage(innerHtml, onCloseCb = null) {
+  function mountStage(innerHtml, onCloseCb = null, stageOpts = {}) {
     if (activeCleanup) activeCleanup();
     const el = document.createElement('div');
-    el.className = 'anim-backdrop';
-    el.innerHTML = `<div class="anim-card">${innerHtml}</div>`;
+    el.className = stageOpts?.noFade ? 'anim-backdrop no-fade' : 'anim-backdrop';
+    const cardCls = stageOpts?.shellClass ? `anim-card ${stageOpts.shellClass}` : 'anim-card';
+    el.innerHTML = `<div class="${cardCls}">${innerHtml}</div>`;
     document.body.appendChild(el);
 
     const timers = [];
@@ -634,9 +635,7 @@
           </div>
         </div>
       </div>
-    `);
-    const cardEl = el.querySelector('.anim-card');
-    if (cardEl) cardEl.classList.add('pkmn-card-shell');
+    `, null, { shellClass: 'pkmn-card-shell' });
     const shutters = el.querySelector('#wipe-shutters');
     Sfx.encounter();
     const go = () => {
@@ -693,10 +692,7 @@
           </div>
         </div>
       </div>
-    `);
-
-    const cardEl = el.querySelector('.anim-card');
-    if (cardEl) cardEl.classList.add('pkmn-card-shell');
+    `, null, { shellClass: 'pkmn-card-shell' });
     const trainer = el.querySelector('#enc-trainer');
     const patch = el.querySelector('#enc-patch');
     const leaves = el.querySelector('#enc-leaves');
@@ -854,11 +850,7 @@
 
         <div class="pkmn-bottom" id="pk-bottom"></div>
       </div>
-    `, onClose);
-
-    // Make modal card seamlessly frame the authentic console
-    const cardEl = el.querySelector('.anim-card');
-    if (cardEl) cardEl.classList.add('pkmn-card-shell');
+    `, onClose, { shellClass: 'pkmn-card-shell', noFade: Boolean(introReveal) });
 
     const scene = el.querySelector('#pk-scene');
     const leadImg = el.querySelector('#pk-lead-img');
@@ -922,15 +914,15 @@
       if (!mv) return '';
       const accTxt = mv.acc === true ? '—' : `${mv.acc ?? 100}%`;
       const descTxt = isZh ? (mv.desc || '') : (mv.descEn || mv.desc || '');
-      const contactRow = mv.cat !== 'status' && mv.contact !== undefined
-        ? `<div class="pk-side-row"><span>${isZh ? '接触' : 'CONTACT'}</span><b>${mv.contact ? (isZh ? '接触' : 'Contact') : (isZh ? '非接触' : 'Non-contact')}</b></div>`
-        : '';
+      const contactTxt = mv.cat === 'status' || mv.contact === undefined
+        ? '—'
+        : (mv.contact ? (isZh ? '接触' : 'Contact') : (isZh ? '非接触' : 'Non-contact'));
       return `
         <div class="pk-side-row"><span>${isZh ? '属性' : 'TYPE'}</span>${typeLabelHtml(mv.type, isZh)}</div>
         <div class="pk-side-row"><span>${isZh ? '分类' : 'CAT'}</span>${catIconHtml(mv.cat)}</div>
         <div class="pk-side-row"><span>${isZh ? '威力/命中' : 'PWR/ACC'}</span><b>${mv.cat === 'status' ? '—' : mv.power} / ${accTxt}</b></div>
-        ${contactRow}
-        ${descTxt ? `<div class="pk-side-desc">${esc(descTxt)}</div>` : ''}
+        <div class="pk-side-row"><span>${isZh ? '接触' : 'CONTACT'}</span><b>${contactTxt}</b></div>
+        <div class="pk-side-desc">${esc(descTxt || '—')}</div>
       `;
     }
 
@@ -1136,7 +1128,7 @@
           ? `<button class="pk-struggle-btn" data-pick-move="struggle">💢 ${isZh ? '招式 PP 全部耗尽！使用 挣扎 (反伤1/4)' : 'All PP depleted! Use Struggle (¼ recoil)'}</button>`
           : '';
 
-        bottomEl.innerHTML = `${struggleBtnHtml}<div class="pk-fight-grid">
+        bottomEl.innerHTML = `<div class="pk-fight-screen">${struggleBtnHtml}<div class="pk-fight-grid">
           <div class="pk-moves-2x2">${slotHtml.join('')}</div>
           <div class="pk-move-side">
             <div class="pk-side-info" id="pk-side-info">
@@ -1150,8 +1142,7 @@
                 </label>`}
             <button class="pk-back-btn" data-pk-menu="root">← ${isZh ? '返回' : 'BACK'}</button>
           </div>
-        </div>
-        ${isRareWild() && !holdBack ? `<div id="pk-rare-tip" class="pk-rare-banner">⚠️ ${isZh ? '闪光/传说提示：勾选「手下留情」可防误杀！' : 'Shiny/Legendary: check Hold Back to avoid KO!'}</div>` : ''}`;
+        </div>${isRareWild() && !holdBack ? `<div id="pk-rare-tip" class="pk-rare-banner">⚠️ ${isZh ? '闪光/传说提示：勾选「手下留情」可防误杀！' : 'Shiny/Legendary: check Hold Back to avoid KO!'}</div>` : ''}</div>`;
         return;
       }
 
