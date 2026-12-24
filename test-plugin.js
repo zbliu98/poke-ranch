@@ -1081,6 +1081,27 @@ function rpc(method, params = {}) {
       assert.strictEqual(trnKo.outcome, 'ko');
       assert.strictEqual(trnKo.expGain, grassKo.expGain * 2, `Trainer battle EXP (${trnKo.expGain}) MUST be exact 2x wild grass EXP (${grassKo.expGain})`);
 
+      // Dynamic difficulty-scaled multi-Pokémon Trainer Gauntlet (high zone + full party -> 3-6 Pokémon; KO triggers trainer_next -> ko!)
+      const hardSt = core.createInitialSave(6);
+      hardSt.zoneId = 'paldea_crater';
+      hardSt.dungeon.floor = 25;
+      hardSt.party = [6, 134, 448, 658, 282, 25].map((id) => {
+        const m = core.createPokemonInstance(id, { level: 85, nature: 'modest', minIv: 31 });
+        m.moves = ['flamethrower', 'air_slash', 'thunderbolt', 'surf'];
+        return m;
+      });
+      const hardTrn = core.spawnFloorTrainer(hardSt);
+      assert(Array.isArray(hardTrn.trainerParty) && hardTrn.trainerParty.length >= 3 && hardTrn.trainerParty.length <= 6,
+        `High-difficulty Area Zero trainer with full party must carry 3–6 Pokémon, got ${hardTrn.trainerParty?.length}`);
+      const enrHard = core.enrichStateForClient(hardSt).wildQueue.find((w) => w.id === hardTrn.id);
+      assert.strictEqual(enrHard.trainerTeamTotal, hardTrn.trainerParty.length);
+      assert.strictEqual(enrHard.trainerTeamAlive, hardTrn.trainerParty.length);
+      hardTrn.hp = 1;
+      const firstKo = core.battleWild(hardSt, hardTrn.id, 'ko', 'flamethrower');
+      assert.strictEqual(firstKo.outcome, 'trainer_next', `KOing 1st of ${hardTrn.trainerParty.length} trainer Pokémon must trigger trainer_next`);
+      assert(firstKo.expGain > 0 && firstKo.nextTrainerMon && firstKo.nextTrainerMon.alive === hardTrn.trainerParty.length - 1);
+      assert(hardSt.wildQueue.some((w) => w.id === hardTrn.id), 'Trainer must remain in wildQueue until final Pokémon faints');
+
       // Enriched client state exposes 6 battleStats, natureUp/natureDown, and move descriptions
       const clientEnriched = core.enrichStateForClient(expTrnSt);
       const p0 = clientEnriched.party[0];

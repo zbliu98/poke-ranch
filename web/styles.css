@@ -2054,6 +2054,9 @@ body {
   background: linear-gradient(180deg, #78350f 0%, #451a03 100%);
   border: 1.5px solid #f59e0b; color: #fef3c7; font-size: 11px; font-weight: 850; white-space: nowrap;
 }
+.pk-dock-hint {
+  font-size: 11px; font-weight: 700; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 .pk-ds-cancel-btn {
   height: 26px; min-height: 26px !important; padding: 0 16px;
   border-radius: 7px; border: 1.5px solid #071019;

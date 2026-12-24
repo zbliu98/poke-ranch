@@ -313,6 +313,11 @@ function prewarmActiveSprites(st) {
   for (const w of (st.wildQueue || [])) {
     enqueue(w.shiny ? 'front-shiny' : 'front', w.speciesId);
     enqueue(w.shiny ? 'art-shiny' : 'art', w.speciesId);
+    if (Array.isArray(w.trainerParty)) {
+      for (const tm of w.trainerParty) {
+        enqueue(tm.shiny ? 'front-shiny' : 'front', tm.speciesId);
+      }
+    }
   }
   setImmediate(drainPrewarmQueue);
 }

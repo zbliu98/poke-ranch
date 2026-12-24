@@ -1085,23 +1085,91 @@ function promoteTrainerSpeciesForLevel(baseSpId, level) {
   return curId;
 }
 
+function calcTrainerTeamSize(state, zone, archetype) {
+  const zoneTier = { viridian_forest: 0, cerulean_cave: 1, victory_road: 2, paldea_crater: 3 }[zone.id] ?? 0;
+  const floor = Math.max(1, Number(state?.dungeon?.floor) || 1);
+  const party = Array.isArray(state?.party) ? state.party : [];
+  const partyCount = Math.max(1, party.length);
+  const avgLv = party.length
+    ? party.reduce((s, p) => s + (Number(p.level) || 5), 0) / party.length
+    : zone.minLv;
+
+  // Dynamic difficulty score: Zone tier + Trainer rank + Floor depth + Player team power
+  let size = 1 + zoneTier;
+  if (archetype?.variant === 'ace') size += 1;
+  if (archetype?.variant === 'youngster' && zoneTier === 0) size = Math.min(size, 2);
+  if (floor >= 8 && zoneTier === 0 && Math.random() < 0.55) size += 1;
+  if (floor >= 20 && Math.random() < 0.45) size += 1;
+  if (avgLv >= zone.maxLv + 3 && partyCount >= 4 && Math.random() < 0.6) size += 1;
+  // Subtle natural variation (+/- 0..1 within zone bounds)
+  if (size >= 2 && Math.random() < 0.25) size -= 1;
+
+  // Fairness cap: never overwhelm early 1-2 Pokémon players, max 6 Pokémon
+  const fairnessCap = Math.min(6, Math.max(1, partyCount <= 1 ? 1 : partyCount + (zoneTier >= 2 ? 1 : 0)));
+  const zoneMin = zoneTier >= 3 ? 3 : zoneTier >= 2 ? 2 : 1;
+  return Math.max(Math.min(zoneMin, fairnessCap), Math.min(fairnessCap, Math.min(6, size)));
+}
+
+function applyTrainerMemberToEnc(trainerEnc, member) {
+  trainerEnc.speciesId = member.speciesId;
+  trainerEnc.level = member.level;
+  trainerEnc.gender = member.gender;
+  trainerEnc.nature = member.nature;
+  trainerEnc.ivs = member.ivs;
+  trainerEnc.moves = Array.isArray(member.moves) ? member.moves.slice() : undefined;
+  trainerEnc.shiny = Boolean(member.shiny);
+  trainerEnc.hp = member.hp;
+  trainerEnc.maxHp = member.maxHp;
+  trainerEnc.status = member.status || null;
+  trainerEnc.weakened = false;
+  trainerEnc.fedBerry = false;
+}
+
 function spawnFloorTrainer(state) {
   const zone = ZONES.find((z) => z.id === state.zoneId) || ZONES[0];
   const roster = TRAINER_ROSTER_BY_ZONE[zone.id] || TRAINER_ROSTER_BY_ZONE.viridian_forest;
   const archetype = roster[randInt(0, roster.length - 1)];
   const [nameZh, nameEn] = archetype.names[randInt(0, archetype.names.length - 1)];
   const minTrainerLv = Math.max(zone.minLv + 1, Math.round(zone.minLv * 0.6 + zone.maxLv * 0.4));
-  const level = randInt(minTrainerLv, zone.maxLv + 1);
 
   const validPool = zone.pool.filter((entry) => {
     const sp = SPECIES_BY_ID.get(entry.id);
     return sp && sp.rarity !== 'legendary' && entry.id !== 129 && entry.id !== 132;
   });
-  const picked = pickWeighted(validPool.length ? validPool : zone.pool);
-  const speciesId = promoteTrainerSpeciesForLevel(picked.id, level);
-  const sp = SPECIES_BY_ID.get(speciesId) || SPECIES_BY_ID.get(picked.id);
-  const ivs = rollIvs(15);
+  const teamSize = calcTrainerTeamSize(state, zone, archetype);
+  const usedSpecies = new Set();
+  const trainerParty = [];
 
+  for (let i = 0; i < teamSize; i++) {
+    const isAce = i === teamSize - 1 && teamSize >= 2;
+    const memberLv = isAce
+      ? Math.min(99, randInt(Math.max(minTrainerLv + 1, zone.maxLv - 1), zone.maxLv + 2))
+      : randInt(Math.max(zone.minLv, minTrainerLv - 1), zone.maxLv);
+    let picked = pickWeighted(validPool.length ? validPool : zone.pool);
+    for (let tries = 0; tries < 8 && usedSpecies.has(picked.id); tries++) {
+      picked = pickWeighted(validPool.length ? validPool : zone.pool);
+    }
+    const speciesId = promoteTrainerSpeciesForLevel(picked.id, memberLv);
+    const sp = SPECIES_BY_ID.get(speciesId) || SPECIES_BY_ID.get(picked.id);
+    usedSpecies.add(picked.id);
+    usedSpecies.add(sp.id);
+    const ivs = rollIvs(isAce ? 20 : 14);
+    const member = {
+      speciesId: sp.id,
+      level: memberLv,
+      gender: rollGender(sp),
+      nature: rollNature(),
+      ivs,
+      shiny: false,
+      status: null,
+    };
+    const stStats = calcBattleStats(member);
+    member.maxHp = stStats.maxHp;
+    member.hp = stStats.maxHp;
+    trainerParty.push(member);
+  }
+
+  const first = trainerParty[0];
   const trainerEnc = {
     id: uid('trn'),
     isTrainer: true,
@@ -1116,21 +1184,16 @@ function spawnFloorTrainer(state) {
       quoteZh: archetype.quoteZh,
       quoteEn: archetype.quoteEn,
     },
-    speciesId: sp.id,
-    level,
-    gender: rollGender(sp),
-    nature: rollNature(),
-    ivs,
-    shiny: false,
-    fedBerry: false,
-    weakened: false,
+    trainerParty,
+    trainerIndex: 0,
     triedLeads: [],
     throws: 0,
     zoneId: zone.id,
     appearedAt: new Date().toISOString(),
   };
+  applyTrainerMemberToEnc(trainerEnc, first);
 
-  markPokedex(state, sp.id, { seen: true });
+  markPokedex(state, first.speciesId, { seen: true });
 
   const trainerCount = state.wildQueue.filter((w) => w.isTrainer).length;
   if (trainerCount >= 2) {
@@ -1968,6 +2031,7 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
   let wildEffSpe = calcEffectiveSpeed(wildStats.spe, wild.activeBattle.wildBoosts?.spe || 0, wild.status, wildSp?.ability?.id, effWeather);
   const leadStartHp = lead.hp;
   const wildStartHp = wild.hp;
+  const wildStartMaxHp = wild.maxHp;
 
   // Execute authentic turn via persistent @pkmn/sim engine (lazy-loaded so hooks stay ~15ms fast!)
   let simRes = null;
@@ -2109,6 +2173,7 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
   const zone = ZONES.find((z) => z.id === (wild.zoneId || state.zoneId)) || ZONES[0];
   const baseBattleExp = calcBaseBattleExp(wild, wildSp, zone);
   const baseCoin = Math.round((8 + wild.level * 0.9) * (zone.coinMult || 1.0));
+  const wildLevelBeforeKo = wild.level;
   const leadZh = lead.nickname || leadSp.zh;
   const leadEn = lead.nickname || leadSp.en;
 
@@ -2124,32 +2189,69 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
   const newlyWeakened = wild.hp > 0 && wild.hp / wild.maxHp <= 0.35;
   if (newlyWeakened) wild.weakened = true;
 
+  let nextTrainerMon = null;
   if (wild.hp <= 0) {
-    // FOE FAINTED -> KO VICTORY! (Trainer Battle awards authentic 2.0x Wild Grass Battle EXP!)
-    outcome = 'ko';
+    // FOE FAINTED -> KO! (Trainer Battle awards authentic 2.0x Wild Grass Battle EXP per defeated Pokémon!)
     const koTurn = wild.activeBattle?.turn || 1;
     const isTrn = Boolean(wild.isTrainer);
     const trnTitleZh = wild.trainer?.titleZh || '地牢训练家';
     const trnTitleEn = wild.trainer?.titleEn || 'Dungeon Trainer';
-    wild.activeBattle = null;
-    state.wildQueue.splice(wildIdx, 1);
+    const trnParty = isTrn && Array.isArray(wild.trainerParty) && wild.trainerParty.length > 0 ? wild.trainerParty : null;
+    const curTrnIdx = Number(wild.trainerIndex) || 0;
+    if (trnParty && trnParty[curTrnIdx]) {
+      trnParty[curTrnIdx].hp = 0;
+      trnParty[curTrnIdx].status = null;
+    }
+
     state.stats.totalDefeated = (state.stats.totalDefeated || 0) + 1;
     expGain = Math.round(baseBattleExp * 1.5) * (isTrn ? 2 : 1);
-    coinBonus = Math.round(baseCoin * (isTrn ? 2.8 : 1.4));
-    state.coins += coinBonus;
     const lvRes = awardPartyExp(state, expGain, 0.45);
     levelUps = lvRes.levelUps;
     evoAlerts = lvRes.evoAlerts;
     for (const p of state.party) ensurePokemonHp(p);
     const lvNoteZh = levelUps.length ? ` · 🎉 ${levelUps.map((x) => `${x.zh}→Lv.${x.level}`).join('、')}` : '';
     const lvNoteEn = levelUps.length ? ` · 🎉 ${levelUps.map((x) => `${x.en}→Lv.${x.level}`).join(', ')}` : '';
-    msg = isTrn
-      ? `🏆 第${koTurn}回合：${leadZh} 使出${playerMove.zh}击败了 ${trnTitleZh} 的 ${wildSp.zh} Lv.${wild.level}！获双倍经验 +${expGain} EXP · 赏金 +${coinBonus} 金币${lvNoteZh}`
-      : `💥 第${koTurn}回合：${leadZh} 使出${playerMove.zh}击倒了 野生 ${wildSp.zh} Lv.${wild.level}！获 +${expGain} EXP · +${coinBonus} 金币${lvNoteZh}`;
-    msgEn = isTrn
-      ? `🏆 Turn ${koTurn}: ${leadEn} defeated ${trnTitleEn}'s ${wildSp.en} Lv.${wild.level} with ${playerMove.en}! 2× EXP +${expGain} · Prize +${coinBonus} Coins${lvNoteEn}`
-      : `💥 Turn ${koTurn}: ${leadEn} KO'd Wild ${wildSp.en} Lv.${wild.level} with ${playerMove.en}! +${expGain} EXP · +${coinBonus} Coins${lvNoteEn}`;
-    pushLog(state, 'battle', msg, msgEn);
+
+    if (trnParty && curTrnIdx + 1 < trnParty.length) {
+      // Multi-Pokémon Trainer Gauntlet: Trainer sends out their next Pokémon!
+      outcome = 'trainer_next';
+      wild.trainerIndex = curTrnIdx + 1;
+      const nextM = trnParty[wild.trainerIndex];
+      wild.activeBattle = null;
+      applyTrainerMemberToEnc(wild, nextM);
+      markPokedex(state, nextM.speciesId, { seen: true });
+      const nextSp = SPECIES_BY_ID.get(nextM.speciesId) || wildSp;
+      nextTrainerMon = {
+        speciesId: nextSp.id,
+        zh: nextSp.zh,
+        en: nextSp.en,
+        level: nextM.level,
+        gender: nextM.gender,
+        hp: nextM.hp,
+        maxHp: nextM.maxHp,
+        index: wild.trainerIndex,
+        total: trnParty.length,
+        alive: trnParty.length - wild.trainerIndex,
+      };
+      msg = `⚔️ 第${koTurn}回合：${leadZh} 击败了 ${trnTitleZh} 的 ${wildSp.zh} Lv.${wildLevelBeforeKo}（+${expGain} EXP${lvNoteZh}）！对方派出了 ${nextSp.zh} Lv.${nextM.level}（剩余 ${nextTrainerMon.alive}/${trnParty.length}）！`;
+      msgEn = `⚔️ Turn ${koTurn}: ${leadEn} KO'd ${trnTitleEn}'s ${wildSp.en} Lv.${wildLevelBeforeKo} (+${expGain} EXP${lvNoteEn})! Opponent sent out ${nextSp.en} Lv.${nextM.level} (${nextTrainerMon.alive}/${trnParty.length} left)!`;
+      pushLog(state, 'battle', msg, msgEn);
+    } else {
+      // Final Pokémon defeated -> Full Victory!
+      outcome = 'ko';
+      wild.activeBattle = null;
+      state.wildQueue.splice(wildIdx, 1);
+      const teamScale = trnParty ? (1 + (trnParty.length - 1) * 0.45) : 1;
+      coinBonus = Math.round(baseCoin * (isTrn ? 2.8 * teamScale : 1.4));
+      state.coins += coinBonus;
+      msg = isTrn
+        ? `🏆 第${koTurn}回合：${leadZh} 使出${playerMove.zh}战胜了 ${trnTitleZh}（击败 ${wildSp.zh} Lv.${wild.level}）！获双倍经验 +${expGain} EXP · 赏金 +${coinBonus} 金币${lvNoteZh}`
+        : `💥 第${koTurn}回合：${leadZh} 使出${playerMove.zh}击倒了 野生 ${wildSp.zh} Lv.${wild.level}！获 +${expGain} EXP · +${coinBonus} 金币${lvNoteZh}`;
+      msgEn = isTrn
+        ? `🏆 Turn ${koTurn}: ${leadEn} defeated ${trnTitleEn} (KO'd ${wildSp.en} Lv.${wild.level} with ${playerMove.en})! 2× EXP +${expGain} · Prize +${coinBonus} Coins${lvNoteEn}`
+        : `💥 Turn ${koTurn}: ${leadEn} KO'd Wild ${wildSp.en} Lv.${wild.level} with ${playerMove.en}! +${expGain} EXP · +${coinBonus} Coins${lvNoteEn}`;
+      pushLog(state, 'battle', msg, msgEn);
+    }
   } else if (lead.hp <= 0) {
     // LEAD FAINTED -> Persistent 0 HP, 0 EXP! Keep activeBattle.simState if healthy teammates remain!
     lead.hp = 0;
@@ -2195,6 +2297,7 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
     trapped: Boolean(wild.activeBattle?.trapped),
     won: outcome === 'ko' || (outcome === 'ongoing' && wild.weakened),
     defeated: outcome === 'ko',
+    nextTrainerMon,
     hasHealthyTeammate: state.party.some((p) => ensurePokemonHp(p) > 0),
     expGain,
     coinBonus,
@@ -2229,8 +2332,9 @@ function battleWild(state, wildId, mode = 'ko', moveId = null) {
       wildAbilityZh: wildSp.ability?.zh || '',
       wildAbilityEn: wildSp.ability?.en || '',
       wildStartHp,
-      wildEndHp: wild.hp,
-      wildMaxHp: wild.maxHp,
+      wildEndHp: outcome === 'trainer_next' ? 0 : wild.hp,
+      wildMaxHp: outcome === 'trainer_next' ? wildStartMaxHp : wild.maxHp,
+      nextTrainerMon,
       weakened: Boolean(wild.weakened),
       wildStatus: wild.status || null,
       leadStatus: lead.status || null,
@@ -3197,6 +3301,12 @@ function enrichStateForClient(state) {
       const curLeadSp = lead ? SPECIES_BY_ID.get(lead.speciesId) : null;
       const curLeadBoosts = (isSameLead && rawActiveBattle?.leadBoosts) || { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
       const curWildBoosts = rawActiveBattle?.wildBoosts || { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
+      const trnParty = w.isTrainer && Array.isArray(w.trainerParty) && w.trainerParty.length > 0 ? w.trainerParty : null;
+      const trnIdx = Number(w.trainerIndex) || 0;
+      const trainerTeamTotal = w.isTrainer ? (trnParty ? trnParty.length : 1) : 0;
+      const trainerTeamAlive = w.isTrainer
+        ? (trnParty ? Math.max(0, trnParty.length - trnIdx - (w.hp <= 0 ? 1 : 0)) : (w.hp > 0 ? 1 : 0))
+        : 0;
       const curWeather = rawActiveBattle?.weather || null;
       const effWeather = (curLeadSp?.ability?.id === 'air_lock' || sp?.ability?.id === 'air_lock') ? null : curWeather;
       const effWildSpe = calcEffectiveSpeed(wildStats.spe, curWildBoosts.spe, w.status, sp?.ability?.id, effWeather);
@@ -3234,6 +3344,8 @@ function enrichStateForClient(state) {
         battlePreview: evaluateBattleMatchup(lead, w),
         moveMatchups,
         allOutOfPp,
+        trainerTeamTotal,
+        trainerTeamAlive,
         koExpPreview: Math.round(baseBattleExp * 1.5) * (w.isTrainer ? 2 : 1),
         chances: {
           poke_ball: Math.round(calcCatchChance(w, 'poke_ball', lead) * 100),

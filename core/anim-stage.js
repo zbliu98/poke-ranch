@@ -851,7 +851,6 @@
     let lead = initialLead;
     let forcedSwitchReason = wild.pendingSwitch ? (wild.switchReason || 'pivot') : null; // null | 'fainted' | 'pivot'
     let menu = forcedSwitchReason ? 'party' : 'root'; // 'root' | 'fight' | 'bag' | 'party' | 'anim' | 'ended'
-    let holdBack = defaultMode === 'weaken';
     let rareKoArmed = false;
     let animating = false;
     let ended = false;
@@ -890,8 +889,8 @@
             </div>` : ''}
             <div class="pk-hud-inner">
               <div class="pk-hud-row1">
-                <span class="pk-name">${(!wild.isTrainer && wild.inPokedex) ? SVG_POKEBALL_MINI : ''}${wild.shiny ? '<span class="pk-shiny-star">★</span>' : ''}${esc(getWildName())} ${genderHtml(wild.gender)}</span>
-                <span class="pk-lv"><small>Lv.</small>${wild.level}</span>
+                <span class="pk-name" id="pk-wild-name">${(!wild.isTrainer && wild.inPokedex) ? SVG_POKEBALL_MINI : ''}${wild.shiny ? '<span class="pk-shiny-star">★</span>' : ''}${esc(getWildName())} ${genderHtml(wild.gender)}</span>
+                <span class="pk-lv" id="pk-wild-lv"><small>Lv.</small>${wild.level}</span>
               </div>
               <div class="pk-hp-wrap">
                 <span class="pk-hp-tag">HP</span>
@@ -961,6 +960,8 @@
     const wildHpBar = el.querySelector('#pk-wild-hp');
     const leadHpNum = el.querySelector('#pk-lead-hp-num');
     const wildHpNum = el.querySelector('#pk-wild-hp-num');
+    const wildNameEl = el.querySelector('#pk-wild-name');
+    const wildLvEl = el.querySelector('#pk-wild-lv');
     const wildStatusEl = el.querySelector('#pk-wild-status');
     const leadNameEl = el.querySelector('#pk-lead-name');
     const leadLvEl = el.querySelector('#pk-lead-lv');
@@ -1094,6 +1095,25 @@
         wild = { ...wild, hp };
         if (enemyPartyStripEl) enemyPartyStripEl.innerHTML = renderTrainerBallsHtml(wild, isZh);
       }
+    }
+
+    function refreshEnemyHudFromState() {
+      const sp = getWildSp();
+      if (wildNameEl) {
+        wildNameEl.innerHTML = `${(!wild.isTrainer && wild.inPokedex) ? SVG_POKEBALL_MINI : ''}${wild.shiny ? '<span class="pk-shiny-star">★</span>' : ''}${esc(getWildName())} ${genderHtml(wild.gender)}`;
+      }
+      if (wildLvEl) wildLvEl.innerHTML = `<small>Lv.</small>${wild.level}`;
+      wildImg.classList.remove('anim-faint', 'anim-weakened-pulse', 'pk-enter-r');
+      void wildImg.offsetWidth;
+      wildImg.classList.add('pk-enter-r');
+      wildImg.classList.toggle('shiny-glow', Boolean(wild.shiny));
+      const chain = frontSpriteChain(sp, wild.shiny);
+      wildImg.src = chain[0] || FALLBACK_POKEBALL_DATA_URI;
+      attachSpriteFallback(wildImg, chain);
+      setHpUi('wild', wild.hp ?? wild.maxHp ?? 50, wild.maxHp ?? 50);
+      if (wildStatusEl) wildStatusEl.innerHTML = wildStatusBadgesHtml(wild, wild.status, isZh);
+      refreshBoostsUi(wild.leadBoosts, wild.wildBoosts);
+      refreshPartyStrip();
     }
 
     function refreshLeadHudFromState() {
@@ -1359,12 +1379,9 @@
 
         const dockLeftHtml = isTrainerBattle()
           ? `<div class="pk-dock-badge is-trainer">🏆 ${isZh ? '训练家对战 · 击败经验 ×2' : 'Trainer Duel · 2× EXP'}</div>`
-          : `<label class="pk-dock-toggle ${holdBack ? 'is-on' : ''}" title="${isZh ? '开启后攻击必留 1 HP 方便丢球抓怪' : 'Leave 1 HP for catching'}">
-              <input type="checkbox" id="pk-hold-chk" ${holdBack ? 'checked' : ''} />
-              <span class="pk-toggle-led"></span>
-              <span>${isZh ? '手下留情 (留1HP)' : 'Hold Back (1HP)'}</span>
-            </label>
-            ${isRareWild() ? `<span id="pk-rare-tip" class="pk-rare-banner ${holdBack ? 'is-safe' : ''}">${holdBack ? (isZh ? '✨ 防误杀已开启' : '✨ Safe 1HP ON') : (isZh ? '⚠️ 闪光/传说建议开启' : '⚠️ Check for Shiny!')}</span>` : ''}`;
+          : isRareWild()
+            ? `<span id="pk-rare-tip" class="pk-rare-banner">✨ ${isZh ? '闪光 / 传说遭遇 · 可使用「点到为止」控血捕获' : 'Shiny / Legendary · Use False Swipe or Balls to catch'}</span>`
+            : `<span class="pk-dock-hint">${isZh ? '⌨️ 快捷键 1-4 出招 · 点「背包」投球或用药' : '⌨️ Keys 1-4 to attack · Open BAG for Balls'}</span>`;
 
         bottomEl.innerHTML = `<div class="pk-fight-screen">${struggleBtnHtml}<div class="pk-fight-grid">
           <div class="pk-moves-2x2">${slotHtml.join('')}</div>
@@ -2121,14 +2138,6 @@
       }
     });
 
-    el.addEventListener('change', (e) => {
-      if (e.target && e.target.id === 'pk-hold-chk') {
-        holdBack = e.target.checked;
-        rareKoArmed = false;
-        renderBottom();
-      }
-    });
-
     // Keyboard shortcuts: 1-4 pick move in FIGHT, F/B/P in root, Esc back/close!
     const onKeyDown = (e) => {
       if (!document.body.contains(el)) { window.removeEventListener('keydown', onKeyDown); return; }
@@ -2687,7 +2696,7 @@
       if (!mvBtn || mvBtn.disabled || ended) return;
       const pickedId = mvBtn.dataset.pickMove;
       const pickedObj = (wild.moveMatchups || []).find((x) => x.id === pickedId);
-      const effectiveMode = pickedId === 'struggle' ? 'ko' : ((pickedObj?.falseSwipe || holdBack) ? 'weaken' : 'ko');
+      const effectiveMode = pickedId === 'struggle' ? 'ko' : (pickedObj?.falseSwipe ? 'weaken' : 'ko');
 
       if (pickedId !== 'struggle' && isRareWild() && effectiveMode === 'ko' && !rareKoArmed) {
         rareKoArmed = true;
@@ -2718,15 +2727,68 @@
           : (ta.abilityEvents || []).filter((ab) => ab && ab.abilityEn !== 'Disguise' && !ab.duringAction);
 
         const finishTurn = () => {
+          const prevWildName = getWildName();
           const nextWild = res.state?.wildQueue?.find((w) => w.id === wild.id);
           const nextLead = res.state?.party?.[0];
-          if (nextWild) wild = nextWild;
           if (nextLead) lead = nextLead;
           if (nextLead) {
             setHpUi('lead', nextLead.hp ?? ta.leadEndHp ?? 0, nextLead.maxHp ?? ta.leadMaxHp ?? 50);
           } else if (ta.leadEndHp !== undefined) {
             setHpUi('lead', ta.leadEndHp, ta.leadMaxHp ?? lead.maxHp ?? 50);
           }
+          const newExpPct = lead.level >= 100 ? 100 : Math.min(100, Math.round(((lead.exp || 0) / Math.max(1, lead.expNext || 100)) * 100));
+          expBarEl.style.width = `${newExpPct}%`;
+          leadLvEl.innerHTML = `<small>Lv.</small>${lead.level}`;
+          const leadStEl = el.querySelector('#pk-lead-status');
+          if (leadStEl) leadStEl.innerHTML = statusPillHtml(ta.leadStatus, isZh);
+
+          if (ta.outcome === 'trainer_next' && nextWild) {
+            // Defeated one of the Trainer's Pokémon -> play faint + EXP gain, then send out next teammate!
+            Sfx.faint();
+            setHpUi('wild', 0, ta.wildMaxHp ?? wild.maxHp ?? 50);
+            wildImg.classList.add('anim-faint');
+            if (ta.expGain > 0) {
+              popSlot.innerHTML = `<div class="reward-pop">${isZh ? `+${ta.expGain} 经验 (×2)` : `+${ta.expGain} EXP (2×)`}</div>`;
+            }
+            const stepChips = [
+              isZh ? `双倍经验 +${ta.expGain}` : `2× EXP +${ta.expGain}`,
+              ...(ta.levelUps || []).map((x) => isZh ? `${x.zh} → Lv.${x.level}` : `${x.en} → Lv.${x.level}`),
+            ];
+            setNarration(
+              isZh
+                ? `⚔️ 击败了 <b>${esc(getTrainerTitle())}</b> 的 <span class="pk-hl">${esc(prevWildName)}</span>！`
+                : `⚔️ KO'd <b>${esc(getTrainerTitle())}</b>'s <span class="pk-hl">${esc(prevWildName)}</span>!`,
+              false,
+              '',
+              stepChips
+            );
+            after(1050, () => {
+              wild = nextWild;
+              Sfx.blip();
+              refreshEnemyHudFromState();
+              setWeatherUi(ta.weatherInfo);
+              const remTxt = isZh
+                ? `剩余宝可梦 ${wild.trainerTeamAlive ?? 1}/${wild.trainerTeamTotal ?? 1}`
+                : `${wild.trainerTeamAlive ?? 1}/${wild.trainerTeamTotal ?? 1} Pokémon left`;
+              setNarration(
+                isZh
+                  ? `⚔️ <b>${esc(getTrainerTitle())}</b> 派出了 <span class="pk-hl">${esc(getWildName())}</span> (Lv.${wild.level})！`
+                  : `⚔️ <b>${esc(getTrainerTitle())}</b> sent out <span class="pk-hl">${esc(getWildName())}</span> (Lv.${wild.level})!`,
+                false,
+                '',
+                [remTxt]
+              );
+              after(950, () => {
+                animating = false;
+                rareKoArmed = false;
+                menu = 'root';
+                renderBottom();
+              });
+            });
+            return;
+          }
+
+          if (nextWild) wild = nextWild;
           if (ta.outcome === 'ko') {
             setHpUi('wild', 0, wild.maxHp ?? ta.wildMaxHp ?? 50);
           } else if (nextWild) {
@@ -2734,12 +2796,7 @@
           } else if (ta.wildEndHp !== undefined) {
             setHpUi('wild', ta.wildEndHp, ta.wildMaxHp ?? wild.maxHp ?? 50);
           }
-          const newExpPct = lead.level >= 100 ? 100 : Math.min(100, Math.round(((lead.exp || 0) / Math.max(1, lead.expNext || 100)) * 100));
-          expBarEl.style.width = `${newExpPct}%`;
-          leadLvEl.innerHTML = `<small>Lv.</small>${lead.level}`;
           wildStatusEl.innerHTML = wildStatusBadgesHtml(wild, ta.wildStatus, isZh);
-          const leadStEl = el.querySelector('#pk-lead-status');
-          if (leadStEl) leadStEl.innerHTML = statusPillHtml(ta.leadStatus, isZh);
           refreshBoostsUi(ta.leadBoosts, ta.wildBoosts);
           setWeatherUi(ta.weatherInfo);
           refreshPartyStrip();
