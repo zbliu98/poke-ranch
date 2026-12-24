@@ -231,17 +231,19 @@ function renderStarterBanner() {
   </div>`;
 }
 
-function renderHealBtn(extraClass = 'act-btn') {
+function renderHealBtn(extraClass = 'act-btn', compact = false) {
   if (!state.partyNeedsHeal) return '';
   const pc = state.pokeCenter || { freeReady: true, cooldownLeft: 0, urgentCost: 40, canAffordUrgent: true };
   if (pc.freeReady) {
-    return `<button class="${extraClass} heal-btn" data-act="heal-party">${L('healFreeBtn')}</button>`;
+    const lbl = compact ? (isZh() ? '🏥 回血' : '🏥 Heal') : L('healFreeBtn');
+    return `<button class="${extraClass} heal-btn" data-act="heal-party" title="${esc(L('healFreeBtn'))}">${lbl}</button>`;
   }
   const cls = pc.canAffordUrgent ? 'heal-btn urgent' : 'heal-btn locked';
-  const label = pc.canAffordUrgent
+  const fullLbl = pc.canAffordUrgent
     ? L('healUrgentBtn', { cost: pc.urgentCost, n: pc.cooldownLeft })
     : L('healCooldownBtn', { cost: pc.urgentCost, n: pc.cooldownLeft });
-  return `<button class="${extraClass} ${cls}" data-act="heal-party">${label}</button>`;
+  const lbl = compact ? (pc.canAffordUrgent ? `🏥 ${pc.urgentCost}🪙` : `🏥 ${pc.cooldownLeft}问`) : fullLbl;
+  return `<button class="${extraClass} ${cls}" data-act="heal-party" title="${esc(fullLbl)}">${lbl}</button>`;
 }
 
 const SVG_SPOT_TUFT = `<svg class="spot-tuft-svg" viewBox="0 0 64 48" width="60" height="44">
@@ -1064,24 +1066,21 @@ function render() {
 
   appEl.innerHTML = `<div class="shell">
     <header class="top-bar">
-      <div class="brand">🐾 ${L('appTitle')} <span class="rarity-tag" style="background:#d9efe3;color:#0e5f4b">Plugin</span></div>
-      <div style="display:flex;align-items:center;gap:5px">
-        <span class="live-pill"><i class="live-dot"></i>${L('liveShort')}</span>
-        <button class="refresh-pill" style="background:#ffe7c2" data-act="open-sponsor" title="${L('sponsorTitle')}">${L('sponsorBtn')}</button>
-        <button class="refresh-pill" data-act="toggle-lang" title="Switch EN / 中文">${L('langSwitch')}</button>
+      <div class="brand">
+        <span>${L('appTitle')}</span>
+        <i class="live-dot" title="${L('liveShort')}"></i>
+      </div>
+      <div class="top-metrics">
+        <span class="top-stat">🪙 <b>${state.coins}</b></span>
+        <span class="top-stat" title="Codex: ${state.stats.codexPrompts} · Gemini: ${state.stats.geminiPrompts}">💬 <b>${state.stats.totalPrompts}</b></span>
+        <span class="top-stat">📖 <b>${state.pokedexCount}/${state.totalSpecies}</b></span>
+      </div>
+      <div class="top-actions">
+        ${renderHealBtn('top-mini-btn', true)}
+        <button class="top-mini-btn sponsor" data-act="open-sponsor" title="${L('sponsorTitle')}">☕</button>
+        <button class="top-mini-btn lang" data-act="toggle-lang" title="Switch EN / 中文">${L('langSwitch')}</button>
       </div>
     </header>
-    <div class="hud-stats">
-      <div class="hud-group">
-        <span class="hud-pill">🪙 <b>${state.coins}</b></span>
-        <span class="hud-pill">💬 <b>${state.stats.totalPrompts}</b> <small>(C:${state.stats.codexPrompts}·G:${state.stats.geminiPrompts})</small></span>
-        <span class="hud-pill">📖 <b>${state.pokedexCount}/${state.totalSpecies}</b></span>
-      </div>
-      <div class="hud-actions">
-        ${renderHealBtn('test-btn')}
-        <button class="test-btn" data-act="simulate-prompt">${L('simShort')}</button>
-      </div>
-    </div>
     ${renderStarterBanner()}
     <nav class="tabs">
       <button data-tab="wild" aria-pressed="${activeTab === 'wild'}">${L('tabWild')}${state.wildQueue.length ? `<span class="badge-count">${state.wildQueue.length}</span>` : ''}</button>

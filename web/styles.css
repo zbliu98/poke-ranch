@@ -67,21 +67,71 @@ body {
   margin-right: clamp(12px, 2.6vw, 18px);
 }
 
-/* Iconic Pokédex Crimson Console Lid Header */
+/* Iconic Compact Single-Line Pokédex Crimson Console Lid Header */
 .top-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  flex-wrap: wrap;
-  margin: 0 0 8px;
-  padding: 9px clamp(12px, 2.4vw, 18px);
+  gap: 8px;
+  flex-wrap: nowrap;
+  margin: 0 0 7px;
+  padding: 6px clamp(10px, 2vw, 14px);
   background:
     repeating-linear-gradient(-45deg, rgba(255,255,255,0.045) 0 8px, transparent 8px 16px),
     linear-gradient(180deg, #e52d27 0%, #c61d1d 60%, #991b1b 100%);
-  border-bottom: 3.5px solid #0a0f16;
+  border-bottom: 3px solid #0a0f16;
   color: #fffdf7;
-  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.34), 0 4px 12px rgba(0,0,0,0.35);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.34), 0 4px 10px rgba(0,0,0,0.32);
+}
+
+.top-metrics {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(10, 18, 26, 0.48);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #f8fafc;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.top-stat b { color: #fde047; }
+
+.top-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.top-mini-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 26px;
+  min-height: 26px !important;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1.5px solid #0a0f16;
+  background: #f8fafc;
+  color: #0f172a;
+  font-size: 11px;
+  font-weight: 850;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 2px 0 #0a0f16;
+}
+.top-mini-btn:hover { filter: brightness(1.06); }
+.top-mini-btn:active { transform: translateY(1px); box-shadow: none; }
+.top-mini-btn.sponsor { background: #ffe7c2; padding: 0 7px; }
+.top-mini-btn.lang { background: #eef2e6; padding: 0 7px; }
+
+@media (max-width: 520px) {
+  .top-bar { flex-wrap: wrap; gap: 5px; }
+  .top-metrics { font-size: 11px; gap: 6px; padding: 2px 7px; }
 }
 
 .brand {
