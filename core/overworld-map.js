@@ -1304,8 +1304,8 @@
 
     const DUNGEON_COLS = 46;
     const DUNGEON_ROWS = 40;
-    const VIEW_COLS = 32;
-    const VIEW_ROWS = 28;
+    const VIEW_COLS = 24;
+    const VIEW_ROWS = 21;
 
     const DG = (typeof global !== 'undefined' && global.RanchDungeonGen)
       || (typeof require === 'function' ? (() => { try { return require('./dungeon-gen.js'); } catch { return null; } })() : null);
@@ -1740,7 +1740,7 @@
       const worldH = mapData.rows * ts;
       const camPxX = Math.round(ow.camX * ts);
       const camPxY = Math.round(ow.camY * ts);
-      const spriteSize = ts * 1.92;
+      const spriteSize = ts * 1.14;
       const th = mapData.theme;
       const tSec = now * 0.001;
       const visBounds = {
