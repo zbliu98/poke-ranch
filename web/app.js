@@ -18,6 +18,7 @@
   let catalog = null;
   let sseConnected = false;
   let activeTab = 'wild';
+  let bagPocket = 'all'; // 'all' | 'balls' | 'med' | 'tm' | 'gear'
   let shopPocket = 'supply'; // 'supply' | 'held' | 'tm'
   let dexFilter = 'all'; // 'all' | 'caught' | 'seen' | 'unseen'
   let selectedMonUid = null;
@@ -816,6 +817,138 @@
     </div>`;
   }
 
+  function renderBagTab() {
+    const allItems = Object.values(catalog.items || {});
+    const tms = catalog.tms || [];
+    const movesMap = catalog.moves || {};
+    const allMons = [...(state.party || []), ...(state.box || [])];
+    const equippedMap = {};
+    for (const m of allMons) {
+      if (m.heldItem) {
+        const sp = catalog.species.find((s) => s.id === m.speciesId);
+        const nm = sp ? spName(sp) : `#${m.speciesId}`;
+        if (!equippedMap[m.heldItem]) equippedMap[m.heldItem] = [];
+        equippedMap[m.heldItem].push(nm);
+      }
+    }
+
+    const ownedItems = allItems
+      .map((it) => ({ it, qty: Number(state.bag?.[it.id] || 0), holders: equippedMap[it.id] || [] }))
+      .filter((x) => x.qty > 0 || x.holders.length > 0);
+    const ownedTms = tms
+      .map((tm) => ({ tm, qty: Number(state.bag?.[tm.id] || 0) }))
+      .filter((x) => x.qty > 0);
+
+    const ballItems = ownedItems.filter((x) => x.it.cat === 'ball' || x.it.cat === 'berry');
+    const medItems = ownedItems.filter((x) => x.it.cat === 'med' || x.it.cat === 'boost');
+    const gearItems = ownedItems.filter((x) => x.it.cat === 'stone' || x.it.cat === 'held' || x.it.cat === 'breed' || x.it.cat === 'charm');
+
+    const totalKinds = ownedItems.length + ownedTms.length;
+    const totalCount = ownedItems.reduce((s, x) => s + x.qty, 0) + ownedTms.reduce((s, x) => s + x.qty, 0);
+
+    const renderItemCard = ({ it, qty, holders }) => {
+      const catLabelMap = isZh()
+        ? { ball: '精灵球', berry: '树果', med: '药剂', boost: '糖果', stone: '进化石', held: '携带道具', breed: '培育道具', charm: '重要道具' }
+        : { ball: 'Ball', berry: 'Berry', med: 'Medicine', boost: 'Candy', stone: 'Evo Stone', held: 'Held Item', breed: 'Breeding', charm: 'Key Item' };
+      const catTag = catLabelMap[it.cat] || it.cat;
+      let actionHtml = '';
+      if (it.cat === 'med' || it.cat === 'boost') {
+        actionHtml = `<button class="ds-buy-btn bag-act" data-jump="party">${isZh() ? '去队伍使用 →' : 'Use in Party →'}</button>`;
+      } else if (it.cat === 'stone') {
+        actionHtml = `<button class="ds-buy-btn bag-act" data-jump="party">${isZh() ? '去队伍进化 →' : 'Evolve in Party →'}</button>`;
+      } else if (it.cat === 'held') {
+        actionHtml = `<button class="ds-buy-btn bag-act" data-jump="party">${isZh() ? '去队伍装备 →' : 'Equip in Party →'}</button>`;
+      } else if (it.cat === 'breed') {
+        actionHtml = `<button class="ds-buy-btn bag-act" data-jump="daycare">${isZh() ? '去培育屋开启 →' : 'Use in Daycare →'}</button>`;
+      } else if (it.cat === 'ball' || it.cat === 'berry') {
+        actionHtml = `<button class="ds-buy-btn bag-muted" data-jump="wild">${isZh() ? '遭遇战中投掷 →' : 'Use in Battle →'}</button>`;
+      } else if (it.cat === 'charm') {
+        actionHtml = `<span class="ds-bag-passive">✨ ${isZh() ? '被动生效中' : 'Passive Active'}</span>`;
+      }
+      const holderChip = holders.length
+        ? `<span class="ds-mc-chip ok">${isZh() ? `已装备: ${holders.slice(0, 2).join('、')}${holders.length > 2 ? '…' : ''}` : `Held: ${holders.slice(0, 2).join(', ')}`}</span>`
+        : '';
+      return `<div class="ds-mart-card">
+        <div class="ds-mc-top">
+          <div class="ds-mc-ico">${renderDsItemSvg(it)}</div>
+          <div class="ds-mc-title">
+            <div class="ds-mc-name">${esc(itemName(it))}</div>
+            <div class="ds-mc-tags">
+              <span class="ds-mc-chip">${esc(catTag)}</span>
+              ${holderChip}
+            </div>
+          </div>
+          <span class="ds-mc-bag">×${qty}</span>
+        </div>
+        <div class="ds-mc-desc">${esc(itemDesc(it))}</div>
+        <div class="ds-mc-actions">${actionHtml}</div>
+      </div>`;
+    };
+
+    const renderTmCard = ({ tm, qty }) => {
+      const mv = movesMap[tm.moveId] || { zh: tm.moveId, en: tm.moveId, type: 'normal', power: 60 };
+      const tColor = (TYPES[mv.type] && TYPES[mv.type].color) || '#3b82f6';
+      const learners = (state.party || []).filter((p) => (tm.learners || []).includes(p.speciesId));
+      const targetUid = learners[0]?.uid || state.party?.[0]?.uid || '';
+      return `<div class="ds-mart-card is-tm" style="--tm-c:${tColor}">
+        <div class="ds-mc-top">
+          <div class="ds-mc-ico">${renderDsTmDiscSvg(tColor)}</div>
+          <div class="ds-mc-title">
+            <div class="ds-mc-name"><span class="ds-tm-code">${tm.code}</span> ${esc(isZh() ? mv.zh : mv.en)}</div>
+            <div class="ds-mc-tags">
+              ${typePill(mv.type)}
+              <span class="ds-mc-chip">${mv.cat === 'status' ? (isZh() ? '变化' : 'STAT') : `${isZh() ? '威力' : 'BP'} ${mv.power}`}</span>
+              <span class="ds-mc-chip ${learners.length ? 'ok' : ''}">${isZh() ? `队伍 ${learners.length} 可学` : `${learners.length} can learn`}</span>
+            </div>
+          </div>
+          <span class="ds-mc-bag">×${qty}</span>
+        </div>
+        <div class="ds-mc-desc">${esc(isZh() ? (mv.desc || tm.desc) : (mv.descEn || tm.descEn))}</div>
+        <div class="ds-mc-actions">
+          ${targetUid
+            ? `<button class="ds-buy-btn candy" data-open-tm="${targetUid}">${isZh() ? '💿 选择宝可梦学习' : '💿 Teach Pokémon'}</button>`
+            : `<span class="ds-bag-passive">${isZh() ? '需先拥有同行宝可梦' : 'Need a party Pokémon'}</span>`}
+        </div>
+      </div>`;
+    };
+
+    let cardsHtml = '';
+    if (bagPocket === 'balls') cardsHtml = ballItems.map(renderItemCard).join('');
+    else if (bagPocket === 'med') cardsHtml = medItems.map(renderItemCard).join('');
+    else if (bagPocket === 'tm') cardsHtml = ownedTms.map(renderTmCard).join('');
+    else if (bagPocket === 'gear') cardsHtml = gearItems.map(renderItemCard).join('');
+    else cardsHtml = [...ownedItems.map(renderItemCard), ...ownedTms.map(renderTmCard)].join('');
+
+    const emptyHtml = `<div class="ds-pc-empty">${isZh()
+      ? '这个口袋里还没有道具，去迷宫里捡精灵球宝箱或去友好商店补货吧！'
+      : 'This pocket is empty. Pick up item balls in the dungeon or visit Poké Mart!'}</div>`;
+
+    return `<div class="ds-mart-shell ds-bag-shell">
+      <div class="ds-mart-awning bag-awning"></div>
+      <div class="ds-mart-header bag-header">
+        <div class="ds-mart-brand">
+          <span class="ds-mart-badge bag-badge">BAG</span>
+          <div>
+            <div class="ds-mart-title">${isZh() ? '训练家背包' : 'TRAINER BAG'}</div>
+            <div class="ds-mart-sub">${isZh() ? `共 ${totalKinds} 种 · ${totalCount} 件（迷宫拾取与商店购入均在此查看）` : `${totalKinds} kinds · ${totalCount} items total`}</div>
+          </div>
+        </div>
+        <div class="ds-mart-wallet">
+          <span>🪙 <b>${state.coins}</b></span>
+          <button class="ds-bag-shop-link" data-jump="shop">${isZh() ? '🛒 去商店' : '🛒 Mart'}</button>
+        </div>
+      </div>
+      <div class="ds-mart-pockets ds-bag-pockets">
+        <button class="ds-pocket-btn" data-bag-pocket="all" aria-pressed="${bagPocket === 'all'}">${isZh() ? '全部' : 'All'} <small>${totalKinds}</small></button>
+        <button class="ds-pocket-btn" data-bag-pocket="balls" aria-pressed="${bagPocket === 'balls'}">${isZh() ? '球/树果' : 'Balls'} <small>${ballItems.length}</small></button>
+        <button class="ds-pocket-btn" data-bag-pocket="med" aria-pressed="${bagPocket === 'med'}">${isZh() ? '药剂/糖' : 'Meds'} <small>${medItems.length}</small></button>
+        <button class="ds-pocket-btn" data-bag-pocket="tm" aria-pressed="${bagPocket === 'tm'}">${isZh() ? '技能机' : 'TMs'} <small>${ownedTms.length}</small></button>
+        <button class="ds-pocket-btn" data-bag-pocket="gear" aria-pressed="${bagPocket === 'gear'}">${isZh() ? '进化/携带' : 'Gear'} <small>${gearItems.length}</small></button>
+      </div>
+      ${cardsHtml ? `<div class="ds-mart-grid">${cardsHtml}</div>` : emptyHtml}
+    </div>`;
+  }
+
   function renderShopTab() {
     const candies = state.bag.rare_candy || 0;
     const tms = catalog.tms || [];
@@ -1206,7 +1339,7 @@
     }
     const readyEggCount = state.eggs.filter((e) => e.ready).length;
     const readyEvoCount = state.party.filter((p) => (p.evos || []).some((e) => e.ready)).length;
-    let tabBody = activeTab === 'wild' ? renderWildTab() : activeTab === 'party' ? renderPartyTab() : activeTab === 'daycare' ? renderDaycareTab() : activeTab === 'shop' ? renderShopTab() : renderDexTab();
+    let tabBody = activeTab === 'wild' ? renderWildTab() : activeTab === 'party' ? renderPartyTab() : activeTab === 'bag' ? renderBagTab() : activeTab === 'daycare' ? renderDaycareTab() : activeTab === 'shop' ? renderShopTab() : renderDexTab();
 
     appEl.innerHTML = `<div class="shell">
       <header class="top-bar">
@@ -1229,6 +1362,7 @@
       <nav class="tabs">
         <button data-tab="wild" aria-pressed="${activeTab === 'wild'}">${L('tabWild')}${state.wildQueue.length ? `<span class="badge-count">${state.wildQueue.length}</span>` : ''}</button>
         <button data-tab="party" aria-pressed="${activeTab === 'party'}">${L('tabParty')}${readyEvoCount ? `<span class="badge-count">${readyEvoCount}</span>` : ''}</button>
+        <button data-tab="bag" aria-pressed="${activeTab === 'bag'}">${isZh() ? '🎒 背包' : '🎒 Bag'}</button>
         <button data-tab="shop" aria-pressed="${activeTab === 'shop'}">${L('tabShop')}</button>
         <button data-tab="daycare" aria-pressed="${activeTab === 'daycare'}">${L('tabDaycare')}${readyEggCount ? `<span class="badge-count">${readyEggCount}</span>` : ''}</button>
         <button data-tab="dex" aria-pressed="${activeTab === 'dex'}">${L('tabDex')}</button>
@@ -1334,6 +1468,7 @@
     const d = btn.dataset;
     if (d.tab) { activeTab = d.tab; render(); return; }
     if (d.shopPocket) { shopPocket = d.shopPocket; animStage?.Sfx?.blip?.(); render(); return; }
+    if (d.bagPocket) { bagPocket = d.bagPocket; animStage?.Sfx?.blip?.(); render(); return; }
     if (d.dexFilter) { dexFilter = d.dexFilter; animStage?.Sfx?.blip?.(); render(); return; }
     if (d.openDex) { modal = { kind: 'dex_detail', speciesId: Number(d.openDex), showShiny: false }; animStage?.Sfx?.blip?.(); render(); return; }
     if (d.dexShiny) { if (modal && modal.kind === 'dex_detail') { modal.showShiny = !modal.showShiny; animStage?.Sfx?.blip?.(); render(); } return; }
