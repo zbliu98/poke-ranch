@@ -912,16 +912,23 @@
 
     function renderMoveInspectorHtml(mv) {
       if (!mv) return '';
-      const accTxt = mv.acc === true ? '—' : `${mv.acc ?? 100}%`;
+      const accTxt = mv.acc === true ? '必中' : `${mv.acc ?? 100}%`;
+      const accTxtEn = mv.acc === true ? 'Sure' : `${mv.acc ?? 100}%`;
+      const pwrTxt = mv.cat === 'status' ? '—' : mv.power;
       const descTxt = isZh ? (mv.desc || '') : (mv.descEn || mv.desc || '');
       const contactTxt = mv.cat === 'status' || mv.contact === undefined
-        ? '—'
-        : (mv.contact ? (isZh ? '接触' : 'Contact') : (isZh ? '非接触' : 'Non-contact'));
+        ? (isZh ? '变化技' : 'Status')
+        : (mv.contact ? (isZh ? '接触类' : 'Contact') : (isZh ? '非接触' : 'Ranged'));
       return `
-        <div class="pk-side-row"><span>${isZh ? '属性' : 'TYPE'}</span>${typeLabelHtml(mv.type, isZh)}</div>
-        <div class="pk-side-row"><span>${isZh ? '分类' : 'CAT'}</span>${catIconHtml(mv.cat)}</div>
-        <div class="pk-side-row"><span>${isZh ? '威力/命中' : 'PWR/ACC'}</span><b>${mv.cat === 'status' ? '—' : mv.power} / ${accTxt}</b></div>
-        <div class="pk-side-row"><span>${isZh ? '接触' : 'CONTACT'}</span><b>${contactTxt}</b></div>
+        <div class="pk-lcd-head">
+          <b class="pk-lcd-title">${esc(isZh ? mv.zh : mv.en)}</b>
+          <span class="pk-lcd-badges">${typeLabelHtml(mv.type, isZh)}${catIconHtml(mv.cat)}</span>
+        </div>
+        <div class="pk-lcd-stats">
+          <div class="pk-lcd-cell"><small>${isZh ? '威力' : 'PWR'}</small><b>${pwrTxt}</b></div>
+          <div class="pk-lcd-cell"><small>${isZh ? '命中' : 'ACC'}</small><b>${isZh ? accTxt : accTxtEn}</b></div>
+          <div class="pk-lcd-cell"><small>${isZh ? '判定' : 'TAG'}</small><b>${contactTxt}</b></div>
+        </div>
         <div class="pk-side-desc">${esc(descTxt || '—')}</div>
       `;
     }
@@ -1083,21 +1090,22 @@
         const moves = wild.moveMatchups || [];
         const disabledSet = new Set(Array.isArray(wild.disabledMoveIds) ? wild.disabledMoveIds : []);
         const activeMv = moves.find((m) => m.id === hoveredMoveId) || moves[0];
+        const activeId = activeMv ? activeMv.id : null;
         const effLabel = (m) => {
           if (m.cat === 'status') return isZh ? '变化/强化' : 'Status';
           const eff = m.eff;
           if (eff === 0) return isZh ? '没有效果' : 'No effect';
           if (eff >= 4) return isZh ? '四倍克制!' : '4× Super!';
-          if (eff >= 2) return isZh ? '效果拔群!' : 'Super effective!';
-          if (eff < 1) return isZh ? '效果不好' : 'Not very effective';
-          return isZh ? '效果一般' : 'Effective';
+          if (eff >= 2) return isZh ? '效果拔群!' : 'Super!';
+          if (eff < 1) return isZh ? '效果不好' : 'Not very';
+          return isZh ? '效果一般' : 'Normal';
         };
         const allOutOfPp = Boolean(wild.allOutOfPp) || (moves.length > 0 && moves.every((m) => (m.pp ?? 15) <= 0));
         const slotHtml = [];
         for (let idx = 0; idx < 4; idx++) {
           const m = moves[idx];
           if (!m) {
-            slotHtml.push(`<div class="pk-move-slot-empty" aria-disabled="true"><span>—</span></div>`);
+            slotHtml.push(`<div class="pk-move-slot-empty" aria-disabled="true">${SVG_POKEBALL_WATERMARK}<span class="pk-empty-dash">—</span></div>`);
             continue;
           }
           const effCls = m.cat === 'status' ? 'eff-status' : m.eff === 0 ? 'eff-zero' : m.eff >= 2 ? 'eff-super' : m.eff < 1 ? 'eff-weak' : 'eff-norm';
@@ -1107,26 +1115,39 @@
           const outOfPp = curPp <= 0;
           const isLocked = disabledSet.has(m.id) || Boolean(m.disabled);
           const isDisabled = outOfPp || isLocked;
+          const isSelected = m.id === activeId;
           const tInfo = TYPE_LABELS[m.type] || [m.type, String(m.type).toUpperCase(), '#64748b'];
-          slotHtml.push(`<button class="pk-move-btn ${effCls}${isLocked ? ' is-locked' : ''}" style="--mv-c:${tInfo[2]}" data-pick-move="${m.id}" ${isDisabled ? 'disabled' : ''}>
+          slotHtml.push(`<button class="pk-move-btn ${effCls}${isLocked ? ' is-locked' : ''}${isSelected ? ' is-selected' : ''}" style="--mv-c:${tInfo[2]}" data-pick-move="${m.id}" ${isDisabled ? 'disabled' : ''}>
+            ${SVG_POKEBALL_WATERMARK}
             <div class="pk-mv-r1">
               <span class="pk-mv-name"><kbd class="pk-kbd">${idx + 1}</kbd>${esc(isZh ? m.zh : m.en)}</span>
-              <span class="pk-mv-pp ${ppCls}"><small>PP</small> ${curPp}/${maxPp}</span>
+              <span class="pk-mv-tags">
+                ${typeLabelHtml(m.type, isZh)}
+                ${catIconHtml(m.cat)}
+              </span>
             </div>
-            <div class="pk-mv-r2">
-              ${typeLabelHtml(m.type, isZh)}
-              ${catIconHtml(m.cat)}
+            <div class="pk-mv-meter">
+              <span class="pk-mv-pp ${ppCls}"><small>PP</small> <b>${curPp}</b>/${maxPp}</span>
               ${m.priority ? `<span class="pk-prio-chip">${isZh ? `先制+${m.priority}` : `+${m.priority}`}</span>` : ''}
               ${m.falseSwipe ? `<span class="pk-fs-chip">1HP</span>` : ''}
-              ${isLocked ? `<span class="pk-prio-chip" style="background:#475569;color:#f8fafc">${isZh ? '🔒封印' : '🔒LOCK'}</span>` : ''}
+              ${isLocked ? `<span class="pk-prio-chip is-lock">${isZh ? '封印' : 'LOCK'}</span>` : ''}
               <span class="pk-eff-txt ${effCls}">${effLabel(m)}</span>
             </div>
           </button>`);
         }
 
         const struggleBtnHtml = allOutOfPp
-          ? `<button class="pk-struggle-btn" data-pick-move="struggle">💢 ${isZh ? '招式 PP 全部耗尽！使用 挣扎 (反伤1/4)' : 'All PP depleted! Use Struggle (¼ recoil)'}</button>`
+          ? `<button class="pk-struggle-btn" data-pick-move="struggle">💢 ${isZh ? 'PP 耗尽！使用 挣扎 (反伤1/4)' : 'No PP! Use Struggle (¼ recoil)'}</button>`
           : '';
+
+        const dockLeftHtml = isTrainerBattle()
+          ? `<div class="pk-dock-badge is-trainer">🏆 ${isZh ? '训练家对战 · 击败经验 ×2' : 'Trainer Duel · 2× EXP'}</div>`
+          : `<label class="pk-dock-toggle ${holdBack ? 'is-on' : ''}" title="${isZh ? '开启后攻击必留 1 HP 方便丢球抓怪' : 'Leave 1 HP for catching'}">
+              <input type="checkbox" id="pk-hold-chk" ${holdBack ? 'checked' : ''} />
+              <span class="pk-toggle-led"></span>
+              <span>${isZh ? '手下留情 (留1HP)' : 'Hold Back (1HP)'}</span>
+            </label>
+            ${isRareWild() ? `<span id="pk-rare-tip" class="pk-rare-banner ${holdBack ? 'is-safe' : ''}">${holdBack ? (isZh ? '✨ 防误杀已开启' : '✨ Safe 1HP ON') : (isZh ? '⚠️ 闪光/传说建议开启' : '⚠️ Check for Shiny!')}</span>` : ''}`;
 
         bottomEl.innerHTML = `<div class="pk-fight-screen">${struggleBtnHtml}<div class="pk-fight-grid">
           <div class="pk-moves-2x2">${slotHtml.join('')}</div>
@@ -1134,15 +1155,12 @@
             <div class="pk-side-info" id="pk-side-info">
               ${renderMoveInspectorHtml(activeMv)}
             </div>
-            ${isTrainerBattle()
-              ? `<div class="pk-hold-toggle is-trainer-badge">🏆 ${isZh ? '训练家对战 · 经验 ×2' : 'Trainer Battle · 2× EXP'}</div>`
-              : `<label class="pk-hold-toggle" title="${isZh ? '开启后攻击必留 1 HP 方便丢球抓怪' : 'Leave 1 HP for catching'}">
-                  <input type="checkbox" id="pk-hold-chk" ${holdBack ? 'checked' : ''} />
-                  <span>${isZh ? '手下留情(留1HP)' : 'Hold Back (1HP)'}</span>
-                </label>`}
-            <button class="pk-back-btn" data-pk-menu="root">← ${isZh ? '返回' : 'BACK'}</button>
           </div>
-        </div>${isRareWild() ? `<div id="pk-rare-tip" class="pk-rare-banner ${holdBack ? 'is-safe' : ''}">${holdBack ? (isZh ? '✅ 已开启手下留情：本次攻击必留 1 HP，放心削血捕捉！' : '✅ Hold Back ON: attack leaves 1 HP for safe capture!') : (isZh ? '⚠️ 闪光/传说提示：勾选「手下留情」可防误杀！' : '⚠️ Shiny/Legendary: check Hold Back to avoid KO!')}</div>` : ''}</div>`;
+        </div>
+        <div class="pk-ds-dock">
+          <div class="pk-ds-dock-left">${dockLeftHtml}</div>
+          <button class="pk-ds-cancel-btn" data-pk-menu="root">↩ ${isZh ? '返回' : 'CANCEL'}</button>
+        </div></div>`;
         return;
       }
 
@@ -1312,17 +1330,17 @@
                 ${abName ? `<span class="pk-sw-chip">${esc(abName)}</span>` : ''}
                 ${heldName ? `<span class="pk-sw-chip held">${esc(heldName)}</span>` : ''}
               </div>
-              <button class="pk-sw-confirm ${canSend ? '' : 'is-disabled'}" data-pk-switch="${selMon.uid}" ${canSend ? '' : 'disabled'}>${esc(ctaLabel)}</button>
             </div>
             <div class="pk-sw-moves">${movePills.join('')}</div>
+            <button class="pk-sw-confirm ${canSend ? '' : 'is-disabled'}" data-pk-switch="${selMon.uid}" ${canSend ? '' : 'disabled'}>${esc(ctaLabel)}</button>
           </div>`;
         }
 
         const partyHeader = forcedSwitchReason === 'fainted'
-          ? (isZh ? '首发濒死 · 点击查看技能并派出替补' : 'LEAD FAINTED · INSPECT & SEND NEXT')
+          ? (isZh ? '首发濒死 · 选择替补宝可梦' : 'LEAD FAINTED · CHOOSE NEXT')
           : forcedSwitchReason === 'pivot'
-            ? (isZh ? '急速折返 · 选择接棒出战的宝可梦' : 'U-TURN · CHOOSE TEAMMATE TO SWITCH IN')
-            : (isZh ? '同行宝可梦 · 点击查看技能与克制' : 'PARTY · CLICK TO VIEW MOVES & SWITCH');
+            ? (isZh ? '急速折返 · 选择接棒宝可梦' : 'U-TURN · CHOOSE TEAMMATE')
+            : (isZh ? '同行宝可梦 · 选择替换出战' : 'PARTY · INSPECT & SWITCH');
 
         bottomEl.innerHTML = `<div class="pk-sub-panel pk-ds-party-screen">
           <div class="pk-sub-head">
@@ -1331,10 +1349,12 @@
               ? `<button class="pk-back-btn sm" data-pk-run="1">${isZh ? '逃跑' : 'RUN'}</button>`
               : forcedSwitchReason === 'pivot'
                 ? ''
-                : `<button class="pk-back-btn sm" data-pk-menu="root">← ${isZh ? '返回' : 'BACK'}</button>`}
+                : `<button class="pk-back-btn sm" data-pk-menu="root">↩ ${isZh ? '返回' : 'CANCEL'}</button>`}
           </div>
-          <div class="ds-party-grid compact">${slots.join('')}</div>
-          ${previewHtml}
+          <div class="pk-ds-party-split">
+            <div class="ds-party-grid compact">${slots.join('')}</div>
+            ${previewHtml}
+          </div>
         </div>`;
         bottomEl.querySelectorAll('img[data-party-idx]').forEach((imgEl) => {
           const p = party[Number(imgEl.dataset.partyIdx)];
@@ -1850,6 +1870,7 @@
       const mid = mvBtn.dataset.pickMove;
       if (mid === hoveredMoveId) return;
       hoveredMoveId = mid;
+      el.querySelectorAll('.pk-move-btn').forEach((b) => b.classList.toggle('is-selected', b.dataset.pickMove === mid));
       const mv = (wild.moveMatchups || []).find((m) => m.id === mid);
       const sideInfo = el.querySelector('#pk-side-info');
       if (mv && sideInfo) {
