@@ -555,6 +555,28 @@
     </svg>`;
   }
 
+  function renderTrainerBallsHtml(wildObj, isZh = true) {
+    if (!wildObj?.isTrainer) return '';
+    const total = Math.max(1, Math.min(6, Number(wildObj.trainerTeamTotal || wildObj.trainerParty?.length || 1)));
+    const curAlive = (wildObj.hp ?? wildObj.maxHp ?? 1) > 0;
+    const alive = wildObj.trainerTeamAlive !== undefined
+      ? Math.max(0, Math.min(total, Number(wildObj.trainerTeamAlive)))
+      : (curAlive ? total : Math.max(0, total - 1));
+    const faintedCount = Math.max(0, total - alive);
+    let html = '';
+    for (let i = 0; i < 6; i++) {
+      if (i < alive) {
+        html += `<span class="pk-pball filled" title="${isZh ? '对方存活宝可梦' : 'Opponent active Pokémon'}">${SVG_POKEBALL_MINI}</span>`;
+      } else if (i < alive + faintedCount) {
+        html += `<span class="pk-pball fainted" title="${isZh ? '已失去战斗能力' : 'Fainted'}">${SVG_POKEBALL_MINI}</span>`;
+      } else {
+        html += `<span class="pk-pball empty"></span>`;
+      }
+    }
+    html += `<span class="pk-enemy-cnt" title="${isZh ? `对方剩余宝可梦 ${alive}/${total}` : `Opponent Pokémon ${alive}/${total}`}">${alive}/${total}</span>`;
+    return html;
+  }
+
   function renderPartyBallsHtml(st) {
     const party = st?.party || [];
     let html = '';
@@ -862,7 +884,10 @@
           <div id="pk-ability-banner" class="pk-ability-banner"></div>
 
           <div class="pkmn-hud enemy-hud pk-slide-l" id="pk-enemy-hud">
-            ${wild.isTrainer ? `<div class="pk-trainer-tag">⚔️ ${esc(getTrainerTitle())} · <b>EXP ×2</b></div>` : ''}
+            ${wild.isTrainer ? `<div class="pk-trainer-head">
+              <div class="pk-trainer-tag">⚔️ ${esc(getTrainerTitle())} · <b>EXP ×2</b></div>
+              <div class="pk-party-strip is-enemy" id="pk-enemy-party-strip">${renderTrainerBallsHtml(wild, isZh)}</div>
+            </div>` : ''}
             <div class="pk-hud-inner">
               <div class="pk-hud-row1">
                 <span class="pk-name">${(!wild.isTrainer && wild.inPokedex) ? SVG_POKEBALL_MINI : ''}${wild.shiny ? '<span class="pk-shiny-star">★</span>' : ''}${esc(getWildName())} ${genderHtml(wild.gender)}</span>
@@ -949,7 +974,8 @@
     const ballSlot = el.querySelector('#pk-enemy-ball-slot');
     const playerFxSlot = el.querySelector('#pk-player-fx-slot');
     const bottomEl = el.querySelector('#pk-bottom');
-    const partyStripEl = el.querySelector('.pk-party-strip');
+    const partyStripEl = el.querySelector('.pk-party-strip:not(.is-enemy)');
+    const enemyPartyStripEl = el.querySelector('#pk-enemy-party-strip');
     const weatherFxEl = el.querySelector('#pk-weather-fx');
     const weatherHudEl = el.querySelector('#pk-weather-hud');
     const abilityBannerEl = el.querySelector('#pk-ability-banner');
@@ -1050,6 +1076,9 @@
       if (partyStripEl && typeof getState === 'function') {
         partyStripEl.innerHTML = renderPartyBallsHtml(getState());
       }
+      if (enemyPartyStripEl && wild?.isTrainer) {
+        enemyPartyStripEl.innerHTML = renderTrainerBallsHtml(wild, isZh);
+      }
     }
 
     function setHpUi(side, hp, maxHp) {
@@ -1061,6 +1090,10 @@
       const cls = hpBarColorClass(hp, maxHp);
       if (cls) bar.classList.add(cls);
       txt.textContent = side === 'wild' ? `${hp} / ${maxHp}` : `${hp} / ${maxHp}`;
+      if (side === 'wild' && wild?.isTrainer) {
+        wild = { ...wild, hp };
+        if (enemyPartyStripEl) enemyPartyStripEl.innerHTML = renderTrainerBallsHtml(wild, isZh);
+      }
     }
 
     function refreshLeadHudFromState() {
