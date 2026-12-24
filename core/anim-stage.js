@@ -612,6 +612,12 @@
   function playBattleWipe(wild, lead, opts) {
     const isZh = Boolean(opts?.isZh);
     const zoneId = wild.zoneId || 'viridian_forest';
+    const leadSp = lead?.species || findSpecies(opts?.catalog, lead?.speciesId);
+    const wildSp = wild?.species || findSpecies(opts?.catalog, wild?.speciesId);
+    const leadName = lead?.nickname || (leadSp ? (isZh ? leadSp.zh : leadSp.en) : 'Pokémon');
+    const wildTitle = wild.isTrainer
+      ? (isZh ? (wild.trainer?.titleZh || '地牢训练家') : (wild.trainer?.titleEn || 'Dungeon Trainer'))
+      : (wildSp ? (isZh ? `野生 ${wildSp.zh}` : `Wild ${wildSp.en}`) : (isZh ? '野生宝可梦' : 'Wild Pokémon'));
     let done = false;
     const { el, after, close } = mountStage(`
       <div class="pkmn-console enc-console">
@@ -625,13 +631,28 @@
           </div>
         </div>
         <div class="pkmn-bottom">
-          <div class="pk-dialogue full">
-            <div class="pk-dial-text">${wild.isTrainer
-              ? (isZh ? `⚔️ <b>${esc(wild.trainer?.titleZh || '地牢训练家')} 向你发起了宝可梦对战！（经验值 ×2）</b>` : `⚔️ <b>${esc(wild.trainer?.titleEn || 'Dungeon Trainer')} wants to battle! (2× EXP)</b>`)
-              : wild.shiny
-                ? (isZh ? '✨ <b>草丛中闪过异色光芒！野生的宝可梦跳出来了！</b>' : '✨ <b>A dazzling glint! A Shiny wild Pokémon jumped out!</b>')
-                : (isZh ? '❗ <b>野生的宝可梦从草丛中跳出来了！</b>' : '❗ <b>A wild Pokémon jumped out of the tall grass!</b>')}</div>
-            <span class="pk-blink-tri">▼</span>
+          <div class="pk-narration-deck">
+            <div class="pk-dialogue">
+              <div class="pk-dial-text">${wild.isTrainer
+                ? (isZh ? `⚔️ <b>${esc(wild.trainer?.titleZh || '地牢训练家')}</b> 向你发起了宝可梦对战！` : `⚔️ <b>${esc(wild.trainer?.titleEn || 'Dungeon Trainer')}</b> wants to battle!`)
+                : wild.shiny
+                  ? (isZh ? '✨ <b>草丛中闪过异色光芒！野生的宝可梦跳出来了！</b>' : '✨ <b>A dazzling glint! A Shiny wild Pokémon jumped out!</b>')
+                  : (isZh ? '❗ <b>野生的宝可梦从草丛中跳出来了！</b>' : '❗ <b>A wild Pokémon jumped out of the tall grass!</b>')}</div>
+              <span class="pk-blink-tri">▼</span>
+            </div>
+            <div class="pk-tele-bar">
+              <div class="pk-tele-side">
+                <span class="pk-tele-role ally">${isZh ? '首发' : 'LEAD'}</span>
+                <b>${esc(leadName)}</b>
+                <small>Lv.${lead?.level || 5}</small>
+              </div>
+              <div class="pk-tele-vs">${wild.isTrainer ? 'EXP ×2' : 'VS'}</div>
+              <div class="pk-tele-side foe">
+                <b>${esc(wildTitle)}</b>
+                <small>Lv.${wild?.level || 5}</small>
+                <span class="pk-tele-role enemy">${wild.isTrainer ? (isZh ? '训练家' : 'TRAINER') : (isZh ? '遭遇' : 'WILD')}</span>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -686,9 +707,23 @@
           </div>
         </div>
         <div class="pkmn-bottom">
-          <div class="pk-dialogue full">
-            <div class="pk-dial-text" id="enc-dial">${isZh ? '脚步轻轻踏入了沙沙作响的草丛……' : 'Stepping carefully into the rustling tall grass…'}</div>
-            <span class="pk-blink-tri">▼</span>
+          <div class="pk-narration-deck">
+            <div class="pk-dialogue">
+              <div class="pk-dial-text" id="enc-dial">${isZh ? '脚步轻轻踏入了沙沙作响的草丛……' : 'Stepping carefully into the rustling tall grass…'}</div>
+              <span class="pk-blink-tri">▼</span>
+            </div>
+            <div class="pk-tele-bar">
+              <div class="pk-tele-side">
+                <span class="pk-tele-role ally">${isZh ? '首发' : 'LEAD'}</span>
+                <b>${esc(lead?.nickname || (isZh ? (lead?.species?.zh || '搭档') : (lead?.species?.en || 'Partner')))}</b>
+                <small>Lv.${lead?.level || 5}</small>
+              </div>
+              <div class="pk-tele-vs">${isShiny ? '★ SHINY' : 'ALERT'}</div>
+              <div class="pk-tele-side foe">
+                <b>${isZh ? '未知野生气息' : 'Wild Presence'}</b>
+                <span class="pk-tele-role enemy">${isZh ? '草丛' : 'GRASS'}</span>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -1042,18 +1077,83 @@
       }
     }
 
-    function setNarration(html, showEndBtn = false, btnLabel = '', metaChips = []) {
-      const chipsHtml = Array.isArray(metaChips) && metaChips.length
-        ? `<div class="pk-dial-meta">${metaChips.map((c) => `<span class="pk-meta-tag">${esc(c)}</span>`).join('')}</div>`
-        : '';
-      bottomEl.innerHTML = `<div class="pk-dialogue full">
-        <div class="pk-dial-body">
-          <div class="pk-dial-text">${html}</div>
-          ${chipsHtml}
+    function renderTelemetryBarHtml() {
+      const lSp = getLeadSp();
+      const wSp = getWildSp();
+      const lHp = Math.max(0, lead.hp ?? wild.leadHp ?? lead.maxHp ?? 50);
+      const lMax = Math.max(1, lead.maxHp ?? wild.leadMaxHp ?? 50);
+      const wHp = Math.max(0, wild.hp ?? wild.maxHp ?? 50);
+      const wMax = Math.max(1, wild.maxHp ?? 50);
+      const lPct = Math.round((lHp / lMax) * 100);
+      const wPct = Math.round((wHp / wMax) * 100);
+      const turnNo = (wild.battleTurn || 0) + 1;
+      const wxTxt = wild.weatherInfo ? (isZh ? wild.weatherInfo.zh : wild.weatherInfo.en) : (isZh ? `第 ${turnNo} 回合` : `TURN ${turnNo}`);
+      return `<div class="pk-tele-bar">
+        <div class="pk-tele-mon">
+          <img src="${spriteUrl(lSp, lead.shiny, true)}" alt="" />
+          <div class="pk-tele-info">
+            <div class="pk-tele-r1"><b>${esc(getLeadName())}</b><small>Lv.${lead.level}</small></div>
+            <div class="pk-tele-hp"><div class="pk-hp-track"><div class="pk-hp-fill ${hpBarColorClass(lHp, lMax)}" style="width:${lPct}%"></div></div><span>${lHp}/${lMax}</span></div>
+          </div>
         </div>
-        ${showEndBtn
-          ? `<div class="pk-dial-foot"><button class="pk-end-btn" data-anim-close="1">${esc(btnLabel || (isZh ? '继续 ▶' : 'Continue ▶'))}</button></div>`
-          : `<span class="pk-blink-tri">▼</span>`}
+        <div class="pk-tele-vs">${esc(wxTxt)}</div>
+        <div class="pk-tele-mon is-foe">
+          <div class="pk-tele-info">
+            <div class="pk-tele-r1"><small>Lv.${wild.level}</small><b>${esc(getWildName())}</b></div>
+            <div class="pk-tele-hp"><span>${wHp}/${wMax}</span><div class="pk-hp-track"><div class="pk-hp-fill ${hpBarColorClass(wHp, wMax)}" style="width:${wPct}%"></div></div></div>
+          </div>
+          <img src="${spriteUrl(wSp, wild.shiny, true)}" alt="" />
+        </div>
+      </div>`;
+    }
+
+    function setNarration(html, showEndBtn = false, btnLabel = '', metaChips = []) {
+      const chips = Array.isArray(metaChips) ? metaChips.filter(Boolean) : [];
+      if (showEndBtn) {
+        const st = typeof getState === 'function' ? getState() : null;
+        const party = (st?.party || [lead]).slice(0, 6);
+        const chipsGrid = chips.length
+          ? `<div class="pk-spoils-chips">${chips.map((c) => `<span class="pk-spoil-tile">${esc(c)}</span>`).join('')}</div>`
+          : '';
+        const partyMini = `<div class="pk-spoils-party">${party.map((p) => {
+          const pSp = p.species || findSpecies(catalog, p.speciesId);
+          const pName = p.nickname || (pSp ? (isZh ? pSp.zh : pSp.en) : '');
+          const pHp = Math.max(0, p.hp ?? p.maxHp ?? 1);
+          const pMax = Math.max(1, p.maxHp || 1);
+          const pct = Math.round((pHp / pMax) * 100);
+          const ePct = p.level >= 100 ? 100 : Math.min(100, Math.round(((p.exp || 0) / Math.max(1, p.expNext || 100)) * 100));
+          return `<div class="pk-spoil-mon ${pHp <= 0 ? 'is-fnt' : ''}">
+            <div class="pk-spoil-mtop"><img src="${spriteUrl(pSp, p.shiny, true)}" alt="" /><small>Lv.${p.level}</small></div>
+            <b class="pk-spoil-mname">${esc(pName)}</b>
+            <div class="pk-spoil-mbar"><i class="${hpBarColorClass(pHp, pMax)}" style="width:${pct}%"></i></div>
+            <div class="pk-spoil-ebar"><i style="width:${ePct}%"></i></div>
+          </div>`;
+        }).join('')}</div>`;
+        bottomEl.innerHTML = `<div class="pk-result-deck">
+          <div class="pk-result-top">
+            <div class="pk-dial-text">${html}</div>
+            <button class="pk-end-btn" data-anim-close="1">${esc(btnLabel || (isZh ? '继续 ▶' : 'Continue ▶'))}</button>
+          </div>
+          <div class="pk-result-bottom">
+            ${chipsGrid}
+            ${partyMini}
+          </div>
+        </div>`;
+        return;
+      }
+
+      const chipsHtml = chips.length
+        ? `<div class="pk-dial-meta">${chips.map((c) => `<span class="pk-meta-tag">${esc(c)}</span>`).join('')}</div>`
+        : '';
+      bottomEl.innerHTML = `<div class="pk-narration-deck">
+        <div class="pk-dialogue">
+          <div class="pk-dial-body">
+            <div class="pk-dial-text">${html}</div>
+            ${chipsHtml}
+          </div>
+          <span class="pk-blink-tri">▼</span>
+        </div>
+        ${renderTelemetryBarHtml()}
       </div>`;
     }
 
@@ -1066,21 +1166,54 @@
         const lSpe = wild.leadSpe || 20;
         const wSpe = wild.wildSpe || 20;
         const speedNote = lSpe > wSpe
-          ? (isZh ? `速度占优 (${lSpe} > ${wSpe})` : `Faster (${lSpe} > ${wSpe})`)
+          ? (isZh ? `速度占优 ${lSpe}>${wSpe}` : `SPD ${lSpe}>${wSpe}`)
           : lSpe === wSpe
-            ? (isZh ? `同速拼先手 (${lSpe} = ${wSpe})` : `Speed tie (${lSpe} = ${wSpe})`)
-            : (isZh ? `对方更快 (${wSpe} > ${lSpe})` : `Foe faster (${wSpe} > ${lSpe})`);
-        bottomEl.innerHTML = `<div class="pk-root-grid">
-          <div class="pk-dialogue">
-            <div class="pk-dial-text">${prompt}</div>
-            <div class="pk-dial-sub">${isZh ? `第 ${(wild.battleTurn || 0) + 1} 回合 · ${speedNote}` : `Turn ${(wild.battleTurn || 0) + 1} · ${speedNote}`}</div>
-            <span class="pk-blink-tri">▼</span>
+            ? (isZh ? `同速 ${lSpe}=${wSpe}` : `Tie ${lSpe}=${wSpe}`)
+            : (isZh ? `敌方更快 ${wSpe}>${lSpe}` : `Foe ${wSpe}>${lSpe}`);
+        const moveCnt = (wild.moveMatchups || lead.moves || []).length || 1;
+        const bag = st?.bag || {};
+        const ballCnt = (bag.poke_ball || 0) + (bag.great_ball || 0) + (bag.ultra_ball || 0) + (bag.master_ball || 0);
+        const medCnt = (bag.potion || 0) + (bag.full_restore || 0) + (bag.elixir || 0) + (bag.max_elixir || 0) + (bag.revive || 0);
+        const partyArr = st?.party || [lead];
+        const aliveCnt = partyArr.filter((p) => (p.hp ?? p.maxHp ?? 1) > 0).length;
+        const fightSub = isZh ? `选择招式进攻 (${moveCnt}/4)` : `Choose attack (${moveCnt}/4)`;
+        const bagSub = isTrainerBattle()
+          ? (isZh ? `伤药与补给 ×${medCnt}` : `Medicine ×${medCnt}`)
+          : (isZh ? `精灵球 ×${ballCnt} · 伤药 ×${medCnt}` : `Balls ×${ballCnt} · Meds ×${medCnt}`);
+        const partySub = isZh ? `存活 ${aliveCnt}/${partyArr.length} · 查克制换人` : `Alive ${aliveCnt}/${partyArr.length} · Switch`;
+        const runSub = isTrainerBattle()
+          ? (isZh ? '训练家对战不可逃跑' : 'Blocked in Trainer duel')
+          : (isZh ? '安全脱离野生战斗' : 'Flee wild encounter');
+
+        bottomEl.innerHTML = `<div class="pk-root-screen">
+          <div class="pk-root-prompt">
+            <div class="pk-root-prompt-txt"><span class="pk-prompt-cursor">▶</span>${prompt}</div>
+            <div class="pk-root-chips">
+              <span class="pk-root-chip">${isZh ? `第 ${(wild.battleTurn || 0) + 1} 回合` : `Turn ${(wild.battleTurn || 0) + 1}`}</span>
+              <span class="pk-root-chip spd">${speedNote}</span>
+            </div>
           </div>
           <div class="pk-cmd-grid">
-            <button class="pk-cmd fight" data-pk-menu="fight">${SVG_POKEBALL_WATERMARK}<span class="pk-tri">▶</span><span>${isZh ? '战斗' : 'FIGHT'}</span></button>
-            <button class="pk-cmd bag" data-pk-menu="bag">${SVG_POKEBALL_WATERMARK}<span class="pk-tri">▶</span><span>${isZh ? '背包' : 'BAG'}</span></button>
-            <button class="pk-cmd party" data-pk-menu="party">${SVG_POKEBALL_WATERMARK}<span class="pk-tri">▶</span><span>${isZh ? '宝可梦' : 'POKÉMON'}</span></button>
-            <button class="pk-cmd run" data-pk-run="1">${SVG_POKEBALL_WATERMARK}<span class="pk-tri">▶</span><span>${isZh ? '逃跑' : 'RUN'}</span></button>
+            <button class="pk-cmd fight" data-pk-menu="fight">
+              ${SVG_POKEBALL_WATERMARK}
+              <div class="pk-cmd-main"><span class="pk-tri">▶</span><b>${isZh ? '战斗' : 'FIGHT'}</b></div>
+              <small class="pk-cmd-sub">${fightSub}</small>
+            </button>
+            <button class="pk-cmd bag" data-pk-menu="bag">
+              ${SVG_POKEBALL_WATERMARK}
+              <div class="pk-cmd-main"><span class="pk-tri">▶</span><b>${isZh ? '背包' : 'BAG'}</b></div>
+              <small class="pk-cmd-sub">${bagSub}</small>
+            </button>
+            <button class="pk-cmd party" data-pk-menu="party">
+              ${SVG_POKEBALL_WATERMARK}
+              <div class="pk-cmd-main"><span class="pk-tri">▶</span><b>${isZh ? '宝可梦' : 'POKÉMON'}</b></div>
+              <small class="pk-cmd-sub">${partySub}</small>
+            </button>
+            <button class="pk-cmd run ${isTrainerBattle() ? 'is-locked' : ''}" data-pk-run="1">
+              ${SVG_POKEBALL_WATERMARK}
+              <div class="pk-cmd-main"><span class="pk-tri">▶</span><b>${isZh ? '逃跑' : 'RUN'}</b></div>
+              <small class="pk-cmd-sub">${runSub}</small>
+            </button>
           </div>
         </div>`;
         return;
@@ -1105,7 +1238,7 @@
         for (let idx = 0; idx < 4; idx++) {
           const m = moves[idx];
           if (!m) {
-            slotHtml.push(`<div class="pk-move-slot-empty" aria-disabled="true">${SVG_POKEBALL_WATERMARK}<span class="pk-empty-dash">—</span></div>`);
+            slotHtml.push(`<div class="pk-move-slot-empty" aria-disabled="true">${SVG_POKEBALL_WATERMARK}<span class="pk-empty-dash">${isZh ? '空技能槽' : 'EMPTY SLOT'}</span></div>`);
             continue;
           }
           const effCls = m.cat === 'status' ? 'eff-status' : m.eff === 0 ? 'eff-zero' : m.eff >= 2 ? 'eff-super' : m.eff < 1 ? 'eff-weak' : 'eff-norm';
@@ -1128,9 +1261,9 @@
             </div>
             <div class="pk-mv-meter">
               <span class="pk-mv-pp ${ppCls}"><small>PP</small> <b>${curPp}</b>/${maxPp}</span>
-              ${m.priority ? `<span class="pk-prio-chip">${isZh ? `先制+${m.priority}` : `+${m.priority}`}</span>` : ''}
+              ${m.priority ? `<span class="pk-prio-chip">${m.priority > 0 ? `+${m.priority}` : m.priority}</span>` : ''}
               ${m.falseSwipe ? `<span class="pk-fs-chip">1HP</span>` : ''}
-              ${isLocked ? `<span class="pk-prio-chip is-lock">${isZh ? '封印' : 'LOCK'}</span>` : ''}
+              ${isLocked ? `<span class="pk-prio-chip is-lock">${isZh ? '封' : 'LCK'}</span>` : ''}
               <span class="pk-eff-txt ${effCls}">${effLabel(m)}</span>
             </div>
           </button>`);
@@ -1209,18 +1342,44 @@
           const mName = isZh ? mSp.zh : mSp.en;
           medBtns.push(`<button class="pk-ds-bag-btn is-med" data-pk-med="revive" data-pk-target="${faintedMate.uid}"><span class="pk-ds-item-ico revive">◆</span><span class="pk-ds-bag-info"><b>${esc(isZh ? it.zh : it.en)}</b><small>×${bag.revive}</small></span><span class="pk-chance-tag">${esc(mName)}</span></button>`);
         }
+        const bagItemsList = [];
+        if (!isTrainerBattle() && berryBtn) bagItemsList.push(berryBtn);
+        bagItemsList.push(...medBtns);
+        if (!isTrainerBattle() && balls) {
+          // balls is already joined HTML buttons; count how many ball types exist
+          const ballArr = ['poke_ball', 'great_ball', 'ultra_ball', 'master_ball']
+            .filter((bid) => (bag[bid] || 0) > 0)
+            .map((bid) => {
+              const it = catalog.items[bid];
+              const tierTag = bid === 'master_ball' ? 'MAX' : `${it.mult}×`;
+              return `<button class="pk-ds-bag-btn is-ball ${bid === 'master_ball' ? 'master' : ''}" data-pk-ball="${bid}">
+                <span class="mini-css-ball ball-${bid}"><span class="mb-top"></span><span class="mb-band"></span><span class="mb-btn"></span></span>
+                <span class="pk-ds-bag-info"><b>${esc(isZh ? it.zh : it.en)}</b><small>×${bag[bid]}</small></span>
+                <span class="pk-chance-tag">${tierTag}</span>
+              </button>`;
+            });
+          bagItemsList.push(...ballArr);
+        }
+        // Pad up to 4 NDS pocket slots (2x2 hardware tray) so Battle Bag never has awkward empty space!
+        if (bagItemsList.length === 0) {
+          bagItemsList.push(`<div class="pk-bag-slot-empty">${isTrainerBattle()
+            ? (isZh ? '💊 队伍体力与PP充沛 · 无需用药' : '💊 Party HP & PP healthy')
+            : (isZh ? '🎒 精灵球已耗尽 · 请前往商店补货' : '🎒 Out of Poké Balls — visit Mart')}</div>`);
+        }
+        if (isTrainerBattle() && bagItemsList.length < 4) {
+          bagItemsList.push(`<div class="pk-bag-slot-empty">🚫 ${isZh ? '精灵球口袋（训练家战禁用）' : 'Poké Balls (Blocked vs Trainer)'}</div>`);
+        }
+        while (bagItemsList.length < 4) {
+          bagItemsList.push(`<div class="pk-bag-slot-empty">${SVG_POKEBALL_WATERMARK}<span>${isZh ? '备用道具槽' : 'POCKET SLOT'}</span></div>`);
+        }
+
         bottomEl.innerHTML = `<div class="pk-sub-panel pk-ds-bag-screen">
           <div class="pk-sub-head">
-            <span class="pk-ds-pocket-tag">${isTrainerBattle() ? (isZh ? '战斗背包 · 回复药剂（训练家战不可投球）' : 'BATTLE BAG · MEDICINE ONLY') : (isZh ? '战斗背包 · 精灵球 / 伤药' : 'BATTLE BAG · BALLS & MEDICINE')}</span>
-            <button class="pk-back-btn sm" data-pk-menu="root">← ${isZh ? '返回' : 'BACK'}</button>
+            <span class="pk-ds-pocket-tag">${isTrainerBattle() ? (isZh ? '战斗背包 · 回复药剂口袋' : 'BATTLE BAG · MEDICINE POCKET') : (isZh ? '战斗背包 · 精灵球与伤药口袋' : 'BATTLE BAG · BALLS & MEDICINE')}</span>
+            <button class="pk-ds-cancel-btn sm" data-pk-menu="root">↩ ${isZh ? '返回' : 'CANCEL'}</button>
           </div>
-          <div class="pk-bag-grid">
-            ${isTrainerBattle() ? '' : berryBtn}
-            ${medBtns.join('')}
-            ${isTrainerBattle()
-              ? (medBtns.length ? '' : `<div class="pk-sub-empty">${isZh ? '当前无需使用回复药剂（训练家对战无法投掷精灵球）' : 'No medicine needed right now (Poké Balls blocked in Trainer Battles).'}</div>`)
-              : (balls || `<div class="pk-sub-empty">${isZh ? '背包里没有精灵球了，去友好商店补货吧！' : 'Out of Poké Balls! Restock at Poké Mart.'}</div>`)}
-          </div>
+          <div class="pk-bag-grid">${bagItemsList.join('')}</div>
+          <div class="pk-bag-foot">${isTrainerBattle() ? (isZh ? '提示：使用伤药或PP补给将消耗本回合行动机会' : 'Tip: Using medicine consumes your turn') : (isZh ? '提示：削弱对手体力或附加异常状态可显著提升捕获成功率' : 'Tip: Lowering HP or inflicting status boosts catch rate')}</div>
         </div>`;
         return;
       }
@@ -1306,13 +1465,20 @@
             }
             const tInfo = TYPE_LABELS[mv.type] || [mv.type, String(mv.type).toUpperCase(), '#64748b'];
             const eff = getMoveEff(mv);
-            const pwrLabel = mv.cat === 'status' ? (isZh ? '变化' : 'STAT') : mv.power;
+            const pwrLabel = mv.cat === 'status' ? (isZh ? '变化' : 'ST') : mv.power;
             const curPp = mv.curPp ?? selMon.movePp?.[mv.id] ?? mv.pp ?? 15;
             const maxPp = mv.maxPp ?? mv.pp ?? 15;
             const ppCls = curPp <= 0 ? 'pp-zero' : (curPp > 0 && curPp <= Math.ceil(maxPp * 0.25) ? 'pp-low' : '');
             movePills.push(`<div class="pk-sw-mv" style="--mv-c:${tInfo[2]}">
-              <span class="pk-sw-mv-name">${esc(isZh ? mv.zh : mv.en)}</span>
-              <span class="pk-sw-mv-meta">${catIconHtml(mv.cat)}<b>${pwrLabel}</b><span class="pk-sw-pp ${ppCls}">${curPp}/${maxPp}</span>${effShortHtml(eff)}</span>
+              <div class="pk-sw-mv-r1">
+                <span class="pk-sw-mv-name">${esc(isZh ? mv.zh : mv.en)}</span>
+                ${effShortHtml(eff)}
+              </div>
+              <div class="pk-sw-mv-r2">
+                ${catIconHtml(mv.cat)}
+                <b>${pwrLabel}</b>
+                <span class="pk-sw-pp ${ppCls}">${curPp}/${maxPp}</span>
+              </div>
             </div>`);
           }
           const abName = sp.ability ? (isZh ? sp.ability.zh : (sp.ability.en || sp.ability.zh)) : '';
@@ -1322,6 +1488,12 @@
             : selActive
               ? (isZh ? '已在场上' : 'Active')
               : (isZh ? `▶ 派出 ${selName}` : `▶ Send ${selName}`);
+          const backActionHtml = forcedSwitchReason === 'fainted'
+            ? `<button class="pk-ds-cancel-btn sm" data-pk-run="1">${isZh ? '逃跑' : 'RUN'}</button>`
+            : forcedSwitchReason === 'pivot'
+              ? ''
+              : `<button class="pk-ds-cancel-btn sm" data-pk-menu="root">↩ ${isZh ? '返回' : 'CANCEL'}</button>`;
+
           previewHtml = `<div class="pk-switch-preview">
             <div class="pk-sw-head">
               <div class="pk-sw-id">
@@ -1330,31 +1502,18 @@
                 ${abName ? `<span class="pk-sw-chip">${esc(abName)}</span>` : ''}
                 ${heldName ? `<span class="pk-sw-chip held">${esc(heldName)}</span>` : ''}
               </div>
+              <div class="pk-sw-actions">
+                <button class="pk-sw-confirm ${canSend ? '' : 'is-disabled'}" data-pk-switch="${selMon.uid}" ${canSend ? '' : 'disabled'}>${esc(ctaLabel)}</button>
+                ${backActionHtml}
+              </div>
             </div>
             <div class="pk-sw-moves">${movePills.join('')}</div>
-            <button class="pk-sw-confirm ${canSend ? '' : 'is-disabled'}" data-pk-switch="${selMon.uid}" ${canSend ? '' : 'disabled'}>${esc(ctaLabel)}</button>
           </div>`;
         }
 
-        const partyHeader = forcedSwitchReason === 'fainted'
-          ? (isZh ? '首发濒死 · 选择替补宝可梦' : 'LEAD FAINTED · CHOOSE NEXT')
-          : forcedSwitchReason === 'pivot'
-            ? (isZh ? '急速折返 · 选择接棒宝可梦' : 'U-TURN · CHOOSE TEAMMATE')
-            : (isZh ? '同行宝可梦 · 选择替换出战' : 'PARTY · INSPECT & SWITCH');
-
         bottomEl.innerHTML = `<div class="pk-sub-panel pk-ds-party-screen">
-          <div class="pk-sub-head">
-            <span class="pk-ds-pocket-tag">${partyHeader}</span>
-            ${forcedSwitchReason === 'fainted'
-              ? `<button class="pk-back-btn sm" data-pk-run="1">${isZh ? '逃跑' : 'RUN'}</button>`
-              : forcedSwitchReason === 'pivot'
-                ? ''
-                : `<button class="pk-back-btn sm" data-pk-menu="root">↩ ${isZh ? '返回' : 'CANCEL'}</button>`}
-          </div>
-          <div class="pk-ds-party-split">
-            <div class="ds-party-grid compact">${slots.join('')}</div>
-            ${previewHtml}
-          </div>
+          <div class="ds-party-grid in-battle-3x2">${slots.join('')}</div>
+          ${previewHtml}
         </div>`;
         bottomEl.querySelectorAll('img[data-party-idx]').forEach((imgEl) => {
           const p = party[Number(imgEl.dataset.partyIdx)];
@@ -1818,7 +1977,7 @@
           if (effCoins > 0) koChips.push(isZh ? `金币 +${effCoins}` : `Coins +${effCoins}`);
           for (const x of effLevelUps) koChips.push(isZh ? `${x.zh} → Lv.${x.level}` : `${x.en} → Lv.${x.level}`);
           if (effExp > 0 || effCoins > 0) {
-            popSlot.innerHTML = `<div class="reward-pop">+${effExp} EXP · +${effCoins} Coins</div>`;
+            popSlot.innerHTML = `<div class="reward-pop">${isZh ? `+${effExp} 经验 · +${effCoins} 金币` : `+${effExp} EXP · +${effCoins} Coins`}</div>`;
           }
           setNarration(
             isZh
@@ -2505,7 +2664,7 @@
             ended = true;
             Sfx.victory();
             wildImg.classList.add('anim-faint');
-            popSlot.innerHTML = `<div class="reward-pop">+${ta.expGain} EXP · +${ta.coinBonus} Coins</div>`;
+            popSlot.innerHTML = `<div class="reward-pop">${isZh ? `+${ta.expGain} 经验 · +${ta.coinBonus} 金币` : `+${ta.expGain} EXP · +${ta.coinBonus} Coins`}</div>`;
             const koChips = [
               ...(isTrainerBattle() ? [isZh ? '🏆 训练家双倍经验 ×2' : '🏆 Trainer 2× EXP'] : []),
               isZh ? `经验 +${ta.expGain}` : `EXP +${ta.expGain}`,
