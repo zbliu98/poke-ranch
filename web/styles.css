@@ -4118,6 +4118,15 @@ body {
   background: linear-gradient(180deg, #581c87 0%, #3b0764 100%);
   color: #fef08a; border-color: #facc15;
 }
+.pk-transform-flash {
+  animation: pkTransformFlash 0.62s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes pkTransformFlash {
+  0% { filter: brightness(1) saturate(1); transform: scale(1); }
+  35% { filter: brightness(3.2) saturate(0) drop-shadow(0 0 18px #e879f9); transform: scale(1.14, 0.84); }
+  65% { filter: brightness(2.4) saturate(0.4) drop-shadow(0 0 14px #c084fc); transform: scale(0.92, 1.08); }
+  100% { filter: brightness(1) saturate(1); transform: scale(1); }
+}
 .ds-buy-btn:hover:not(:disabled) { filter: brightness(1.07); }
 
 @media (max-width: 520px) {

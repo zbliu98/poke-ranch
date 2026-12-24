@@ -606,6 +606,16 @@ function syncSimResultToState(wild, lead, simRes, party = null) {
   wild.activeBattle.weatherTurns = simRes.weatherTurns || 0;
   wild.activeBattle.leadDisguiseBroken = Boolean(wild.activeBattle.leadDisguiseBroken || simRes.leadDisguiseBroken);
   wild.activeBattle.wildDisguiseBroken = Boolean(wild.disguiseBroken || wild.activeBattle.wildDisguiseBroken || simRes.wildDisguiseBroken);
+  if (simRes.leadTransformed) {
+    if (!wild.activeBattle.leadTransformedSpeciesId) wild.activeBattle.leadTransformedSpeciesId = wild.speciesId;
+  } else {
+    wild.activeBattle.leadTransformedSpeciesId = null;
+  }
+  if (simRes.wildTransformed) {
+    if (!wild.activeBattle.wildTransformedSpeciesId) wild.activeBattle.wildTransformedSpeciesId = lead.speciesId;
+  } else {
+    wild.activeBattle.wildTransformedSpeciesId = null;
+  }
   wild.activeBattle.lockedMoveId = simRes.lockedMoveId || null;
   wild.activeBattle.disabledMoveIds = Array.isArray(simRes.disabledMoveIds) ? simRes.disabledMoveIds : [];
   wild.activeBattle.pendingSwitch = Boolean(simRes.needsSwitch);
@@ -3479,6 +3489,8 @@ function enrichStateForClient(state) {
         leadHeldItem: lead ? (lead.heldItem || null) : null,
         leadBoosts: curLeadBoosts,
         wildBoosts: curWildBoosts,
+        leadTransformedSpeciesId: isSameLead ? (rawActiveBattle?.leadTransformedSpeciesId || null) : null,
+        wildTransformedSpeciesId: rawActiveBattle?.wildTransformedSpeciesId || null,
         weather: curWeather,
         weatherInfo: rawActiveBattle?.weatherInfo || null,
         weatherTurns: rawActiveBattle?.weatherTurns || 0,

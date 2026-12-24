@@ -1664,6 +1664,8 @@ function buildTurnResult(battle, parsed, ctx) {
     weatherEnded: parsed.weatherEnded || null,
     leadDisguiseBroken: p1.species.id === 'mimikyubusted',
     wildDisguiseBroken: p2.species.id === 'mimikyubusted',
+    leadTransformed: Boolean(p1.transformed),
+    wildTransformed: Boolean(p2.transformed),
     leadItemConsumed,
     lockedMoveId,
     disabledMoveIds,

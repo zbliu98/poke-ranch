@@ -989,8 +989,29 @@
       bgImgEl.addEventListener('error', () => { bgImgEl.style.display = 'none'; });
       if (bgImgEl.complete && bgImgEl.naturalWidth === 0) bgImgEl.style.display = 'none';
     }
-    attachSpriteFallback(wildImg, frontSpriteChain(getWildSp(), wild.shiny));
-    attachSpriteFallback(leadImg, backSpriteChain(getLeadSp(), lead.shiny));
+    const initWildSp = (wild.wildTransformedSpeciesId && findSpecies(catalog, wild.wildTransformedSpeciesId)) || getWildSp();
+    const initLeadSp = (wild.leadTransformedSpeciesId && findSpecies(catalog, wild.leadTransformedSpeciesId)) || getLeadSp();
+    attachSpriteFallback(wildImg, frontSpriteChain(initWildSp, wild.shiny));
+    attachSpriteFallback(leadImg, backSpriteChain(initLeadSp, lead.shiny));
+
+    function applyTransformSprite(side) {
+      const targetSp = side === 'lead' ? getWildSp() : getLeadSp();
+      const targetShiny = side === 'lead' ? Boolean(wild.shiny) : Boolean(lead.shiny);
+      const img = side === 'lead' ? leadImg : wildImg;
+      if (!img || !targetSp) return;
+      const chain = side === 'lead' ? backSpriteChain(targetSp, targetShiny) : frontSpriteChain(targetSp, targetShiny);
+      img.classList.remove('pk-transform-flash');
+      void img.offsetWidth;
+      img.classList.add('pk-transform-flash');
+      Sfx.shiny();
+      after(190, () => {
+        img.src = chain[0] || FALLBACK_POKEBALL_DATA_URI;
+        attachSpriteFallback(img, chain);
+      });
+      after(640, () => {
+        img.classList.remove('pk-transform-flash');
+      });
+    }
 
     let bannerSeq = 0;
     function showAbilityBanner(side, title, sub, durationMs = 1450) {
@@ -1784,8 +1805,13 @@
             const abTitle = isZh ? `特性·${abTrig.abilityZh || abTrig.abilityEn}` : (abTrig.abilityEn || abTrig.abilityZh || 'ABILITY!');
             const abSub = isZh ? (abTrig.textZh || act.abilityNoteZh || '') : (abTrig.textEn || act.abilityNoteEn || '');
             showAbilityBanner(abSide, abTitle, abSub);
+            if (abTrig.abilityEn === 'Transform' || abTrig.abilityEn === 'Imposter') {
+              applyTransformSprite(abSide);
+            }
           } else if (act.abilityNoteZh) {
             showAbilityBanner(defSide, isZh ? '特性发动!' : 'ABILITY!', isZh ? act.abilityNoteZh : act.abilityNoteEn);
+          } else if (act.move?.id === 'transform') {
+            applyTransformSprite(atkSide);
           }
 
           // Ability Heal (Water Absorb / Volt Absorb)
@@ -1929,6 +1955,9 @@
         const title = isZh ? `特性·${ab.abilityZh || ab.abilityEn}` : (ab.abilityEn || ab.abilityZh || 'ABILITY!');
         const sub = isZh ? (ab.textZh || '') : (ab.textEn || ab.textZh || '');
         showAbilityBanner(ab.side || 'lead', title, sub, 1150);
+        if (ab.abilityEn === 'Imposter' || ab.abilityEn === 'Transform') {
+          applyTransformSprite(ab.side || 'lead');
+        }
         if (sub) setNarration(`✨ ${esc(sub)}`);
         after(1200, () => playAt(idx + 1));
       };
