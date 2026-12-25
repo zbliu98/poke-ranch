@@ -2597,13 +2597,29 @@ function throwBall(state, wildId, ballId, inBattle = false) {
     };
   }
 
-  // Broke out: Shiny never flees; normal only has small flee chance after 3 throws
-  const fled = !wild.shiny && wild.throws >= 3 && Math.random() < 0.25;
+  // Authentic Pokémon rule: Normal wild Pokémon NEVER flee after breaking out of a Poké Ball!
+  // Only canonical Teleport (Abra, Ralts) & Roaming Legendary (Latias, Latios) species can flee,
+  // and NEVER while Shiny, asleep (slp), frozen (frz), or trapped.
+  const FLEEING_WILD_SPECIES = {
+    63:  { minThrows: 1, chance: 0.45, zh: '使出「瞬间移动」逃走了！', en: 'used Teleport and fled!' },
+    280: { minThrows: 2, chance: 0.20, zh: '使出「瞬间移动」逃走了！', en: 'used Teleport and fled!' },
+    380: { minThrows: 2, chance: 0.30, zh: '展翅高速飞离了战斗！', en: 'flew away at blinding speed!' },
+    381: { minThrows: 2, chance: 0.30, zh: '展翅高速飞离了战斗！', en: 'flew away at blinding speed!' },
+  };
+  const fleeRule = FLEEING_WILD_SPECIES[wild.speciesId] || null;
+  const cantFleeStatus = wild.status === 'slp' || wild.status === 'frz' || Boolean(wild.activeBattle?.trapped);
+  const fled = Boolean(
+    fleeRule
+    && !wild.shiny
+    && !cantFleeStatus
+    && wild.throws >= fleeRule.minThrows
+    && Math.random() < fleeRule.chance
+  );
   const shakes = fled ? 2 : (Math.random() < 0.5 ? 1 : 2);
   if (fled) {
     state.wildQueue.splice(idx, 1);
-    const msg = `💨 ${sp.zh} 挣脱了${ball.zh}并逃进了草丛…`;
-    const msgEn = `💨 ${sp.en} broke free from the ${ball.en} and fled…`;
+    const msg = `💨 ${sp.zh} 挣脱了${ball.zh}，${fleeRule.zh}`;
+    const msgEn = `💨 ${sp.en} broke free from the ${ball.en} and ${fleeRule.en}`;
     pushLog(state, 'catch', msg, msgEn);
     return {
       ok: true, caught: false, fled: true, chance,
