@@ -188,20 +188,20 @@
     bgmDucked: false,
     bgmTracks: {
       viridian_forest: {
-        file: 'bgm-pallet-town.mp3?v=2',
-        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-pallet-town.mp3?v=2',
+        file: 'bgm-pallet-town.mp3?v=3',
+        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-pallet-town.mp3?v=3',
       },
       cerulean_cave: {
-        file: 'bgm-cerulean.mp3?v=2',
-        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-cerulean.mp3?v=2',
+        file: 'bgm-cerulean.mp3?v=3',
+        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-cerulean.mp3?v=3',
       },
       victory_road: {
-        file: 'bgm-victory.mp3?v=2',
-        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-victory.mp3?v=2',
+        file: 'bgm-victory.mp3?v=3',
+        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-victory.mp3?v=3',
       },
       paldea_crater: {
-        file: 'bgm-paldea.mp3?v=2',
-        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-paldea.mp3?v=2',
+        file: 'bgm-paldea.mp3?v=3',
+        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-paldea.mp3?v=3',
       },
     },
     battleAudio: null,
@@ -209,25 +209,36 @@
     battleAudioCache: {},
     battleBgmTracks: {
       wild: {
-        file: 'bgm-battle-wild.mp3?v=2',
-        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-battle-wild.mp3?v=2',
+        file: 'bgm-battle-wild.mp3?v=3',
+        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-battle-wild.mp3?v=3',
       },
       trainer: {
-        file: 'bgm-battle-trainer.mp3?v=2',
-        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-battle-trainer.mp3?v=2',
+        file: 'bgm-battle-trainer.mp3?v=3',
+        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-battle-trainer.mp3?v=3',
       },
       gym: {
-        file: 'bgm-battle-gym.mp3?v=2',
-        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-battle-gym.mp3?v=2',
+        file: 'bgm-battle-gym.mp3?v=3',
+        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-battle-gym.mp3?v=3',
       },
       legendary: {
-        file: 'bgm-battle-legendary.mp3?v=2',
-        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-battle-legendary.mp3?v=2',
+        file: 'bgm-battle-legendary.mp3?v=3',
+        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-battle-legendary.mp3?v=3',
       },
       champion: {
-        file: 'bgm-battle-champion.mp3?v=2',
-        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-battle-champion.mp3?v=2',
+        file: 'bgm-battle-champion.mp3?v=3',
+        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-battle-champion.mp3?v=3',
       },
+    },
+    pickBattleBgmKind(wild, wildSp, zoneId) {
+      if (wild?.isTrainer) {
+        const teamCnt = wild.trainerTeamTotal || (Array.isArray(wild.trainerParty) ? wild.trainerParty.length : 1);
+        if (teamCnt >= 4) return 'champion';
+        if (wild.trainer?.variant === 'ace' || zoneId === 'victory_road' || zoneId === 'paldea_crater') return 'gym';
+        return 'trainer';
+      }
+      if (wildSp?.rarity === 'legendary') return 'legendary';
+      if (wild?.shiny) return 'champion';
+      return 'wild';
     },
     startBattleBgm(kind = 'wild', assetBase = '/assets') {
       if (typeof Audio === 'undefined') return;
@@ -277,8 +288,8 @@
     playEvolveTrack(assetBase = '/assets') {
       if (this.muted) return () => {};
       if (typeof Audio === 'undefined') return this.evolveBgm();
-      const localUrl = `${assetBase || '/assets'}/bgm-evolve.mp3?v=2`;
-      const remoteUrl = 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-evolve.mp3?v=2';
+      const localUrl = `${assetBase || '/assets'}/bgm-evolve.mp3?v=3`;
+      const remoteUrl = 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-evolve.mp3?v=3';
       let stopped = false;
       let fallbackStop = null;
       const audio = new Audio(localUrl);
@@ -971,6 +982,7 @@
       </div>
     `, null, { shellClass: 'pkmn-card-shell' });
     const shutters = el.querySelector('#wipe-shutters');
+    Sfx.startBattleBgm(Sfx.pickBattleBgmKind(wild, wildSp, zoneId), opts?.assetBase || '/assets');
     Sfx.encounter();
     const go = () => {
       if (done) return;
@@ -1123,18 +1135,7 @@
     const expPct = lead.level >= 100 ? 100 : Math.min(100, Math.round(((lead.exp || 0) / Math.max(1, lead.expNext || 100)) * 100));
     const initSt = typeof getState === 'function' ? getState() : null;
 
-    const battleBgmKind = (() => {
-      const wsp = getWildSp();
-      if (wild.isTrainer) {
-        const teamCnt = wild.trainerTeamTotal || (Array.isArray(wild.trainerParty) ? wild.trainerParty.length : 1);
-        if (teamCnt >= 4) return 'champion';
-        if (wild.trainer?.variant === 'ace' || zoneId === 'victory_road' || zoneId === 'paldea_crater') return 'gym';
-        return 'trainer';
-      }
-      if (wsp?.rarity === 'legendary') return 'legendary';
-      if (wild.shiny) return 'champion';
-      return 'wild';
-    })();
+    const battleBgmKind = Sfx.pickBattleBgmKind(wild, getWildSp(), zoneId);
     Sfx.startBattleBgm(battleBgmKind, assetBase);
     const onBattleClose = () => {
       Sfx.stopBattleBgm(true, assetBase);
