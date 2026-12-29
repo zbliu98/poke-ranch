@@ -204,6 +204,59 @@
         remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-paldea.mp3',
       },
     },
+    battleAudio: null,
+    battleBgmTracks: {
+      wild: {
+        file: 'bgm-battle-wild.mp3',
+        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-battle-wild.mp3',
+      },
+      trainer: {
+        file: 'bgm-battle-trainer.mp3',
+        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-battle-trainer.mp3',
+      },
+      gym: {
+        file: 'bgm-battle-gym.mp3',
+        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-battle-gym.mp3',
+      },
+      legendary: {
+        file: 'bgm-battle-legendary.mp3',
+        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-battle-legendary.mp3',
+      },
+      champion: {
+        file: 'bgm-battle-champion.mp3',
+        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-battle-champion.mp3',
+      },
+    },
+    startBattleBgm(kind = 'wild', assetBase = '/assets') {
+      if (typeof Audio === 'undefined') return;
+      this.stopBattleBgm(false);
+      if (this.bgmAudio && !this.bgmAudio.paused) {
+        try { this.bgmAudio.pause(); } catch {}
+      }
+      if (!this.bgmEnabled || this.muted) return;
+      const tr = this.battleBgmTracks[kind] || this.battleBgmTracks.wild;
+      const localUrl = `${assetBase || '/assets'}/${tr.file}`;
+      const audio = new Audio(localUrl);
+      audio.loop = true;
+      audio.volume = 0.25;
+      audio.addEventListener('error', () => {
+        if (audio.src !== tr.remote && this.battleAudio === audio) {
+          audio.src = tr.remote;
+          if (this.bgmEnabled && !this.muted) audio.play().catch(() => {});
+        }
+      });
+      this.battleAudio = audio;
+      audio.play().catch(() => {});
+    },
+    stopBattleBgm(resumeMapBgm = true, assetBase = '/assets') {
+      if (this.battleAudio) {
+        try { this.battleAudio.pause(); this.battleAudio.currentTime = 0; } catch {}
+        this.battleAudio = null;
+      }
+      if (resumeMapBgm && this.bgmEnabled && !this.muted) {
+        this.startBgm(assetBase, this.bgmZoneId || 'viridian_forest');
+      }
+    },
     playEvolveTrack(assetBase = '/assets') {
       if (this.muted) return () => {};
       if (typeof Audio === 'undefined') return this.evolveBgm();
@@ -1053,6 +1106,24 @@
     const expPct = lead.level >= 100 ? 100 : Math.min(100, Math.round(((lead.exp || 0) / Math.max(1, lead.expNext || 100)) * 100));
     const initSt = typeof getState === 'function' ? getState() : null;
 
+    const battleBgmKind = (() => {
+      const wsp = getWildSp();
+      if (wild.isTrainer) {
+        const teamCnt = wild.trainerTeamTotal || (Array.isArray(wild.trainerParty) ? wild.trainerParty.length : 1);
+        if (teamCnt >= 4) return 'champion';
+        if (wild.trainer?.variant === 'ace' || zoneId === 'victory_road' || zoneId === 'paldea_crater') return 'gym';
+        return 'trainer';
+      }
+      if (wsp?.rarity === 'legendary') return 'legendary';
+      if (wild.shiny) return 'champion';
+      return 'wild';
+    })();
+    Sfx.startBattleBgm(battleBgmKind, assetBase);
+    const onBattleClose = () => {
+      Sfx.stopBattleBgm(true, assetBase);
+      if (typeof onClose === 'function') onClose();
+    };
+
     const { el, after, close } = mountStage(`
       <div class="pkmn-console">
         <div class="pkmn-scene zone-${zoneId}" id="pk-scene">
@@ -1130,7 +1201,7 @@
 
         <div class="pkmn-bottom" id="pk-bottom"></div>
       </div>
-    `, onClose, { shellClass: 'pkmn-card-shell', noFade: Boolean(introReveal) });
+    `, onBattleClose, { shellClass: 'pkmn-card-shell', noFade: Boolean(introReveal) });
 
     const scene = el.querySelector('#pk-scene');
     const leadImg = el.querySelector('#pk-lead-img');
