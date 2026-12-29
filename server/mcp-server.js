@@ -131,12 +131,7 @@ function runAction(args = {}) {
       result = { ok: true };
       break;
     case 'set_zone':
-      if (ZONES.some((z) => z.id === args.zoneId)) {
-        state.zoneId = args.zoneId;
-        state.wildQueue = (state.wildQueue || []).filter((w) => !w.isTrainer || w.battleStarted);
-        if (!state.wildQueue.some((w) => w.isTrainer)) core.spawnFloorTrainer(state);
-        result = { ok: true };
-      }
+      result = core.switchZone(state, args.zoneId);
       break;
     case 'buy_item':
       result = core.buyItem(state, args.itemId);

@@ -1349,6 +1349,47 @@ function ensureFloorTrainer(state) {
   }
 }
 
+function switchZone(state, zoneId) {
+  if (!ZONES.some((z) => z.id === zoneId)) {
+    return { ok: false, error: '未知区域', errorEn: 'Unknown zone' };
+  }
+  const changed = state.zoneId !== zoneId;
+  state.zoneId = zoneId;
+  if (!changed) return { ok: true };
+
+  // Replace unstarted old-zone Trainers and non-shiny/non-legendary old-zone wilds
+  // with fresh encounters from the new zone so both species and battle backdrops match immediately!
+  let replacedWilds = 0;
+  const kept = [];
+  for (const w of state.wildQueue || []) {
+    if (w.battleStarted) {
+      kept.push(w);
+      continue;
+    }
+    if (w.isTrainer) {
+      if (w.zoneId === zoneId) kept.push(w);
+      continue;
+    }
+    const sp = SPECIES_BY_ID.get(w.speciesId);
+    if (w.zoneId === zoneId || w.shiny || sp?.rarity === 'legendary') {
+      kept.push(w);
+    } else {
+      replacedWilds += 1;
+    }
+  }
+  state.wildQueue = kept;
+  for (let i = 0; i < replacedWilds; i++) {
+    spawnWildEncounter(state);
+  }
+  if (!state.wildQueue.some((w) => w.isTrainer)) {
+    spawnFloorTrainer(state);
+  }
+  for (const p of state.mapPickups || []) {
+    p.zoneId = zoneId;
+  }
+  return { ok: true, zoneId, replacedWilds };
+}
+
 function rollItemDrop(state) {
   const table = [
     { id: 'poke_ball', qty: 2, w: 38 },
@@ -3556,6 +3597,7 @@ module.exports = {
   spawnWildEncounter,
   spawnFloorTrainer,
   ensureFloorTrainer,
+  switchZone,
   enforceEvolutionStageForLevel,
   getPokemonAbility,
   rollAbilityForSpecies,

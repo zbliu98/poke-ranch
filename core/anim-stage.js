@@ -675,7 +675,7 @@
   // Fast GBA/DS Battle Wipe (used right after Trainer walks onto a rustling tile on the 2D overworld map!)
   function playBattleWipe(wild, lead, opts) {
     const isZh = Boolean(opts?.isZh);
-    const zoneId = wild.zoneId || 'viridian_forest';
+    const zoneId = (typeof opts?.getState === 'function' ? opts.getState()?.zoneId : null) || wild.zoneId || 'viridian_forest';
     const leadSp = lead?.species || findSpecies(opts?.catalog, lead?.speciesId);
     const wildSp = wild?.species || findSpecies(opts?.catalog, wild?.speciesId);
     const leadName = lead?.nickname || (leadSp ? (isZh ? leadSp.zh : leadSp.en) : 'Pokémon');
@@ -738,7 +738,7 @@
   // -1. AUTHENTIC POKÉMON WALK-INTO-TALL-GRASS CUTSCENE -> SEAMLESS BATTLE TRANSITION!
   function playTallGrassEncounter(wild, lead, opts) {
     const isZh = Boolean(opts?.isZh);
-    const zoneId = wild.zoneId || 'viridian_forest';
+    const zoneId = (typeof opts?.getState === 'function' ? opts.getState()?.zoneId : null) || wild.zoneId || 'viridian_forest';
     const isShiny = Boolean(wild.shiny);
     const isLeg = (wild.species || findSpecies(opts?.catalog, wild.speciesId))?.rarity === 'legendary';
     let transitioned = false;
@@ -865,7 +865,7 @@
     const getTrainerTitle = () => isZh ? (wild.trainer?.titleZh || '地牢训练家') : (wild.trainer?.titleEn || 'Dungeon Trainer');
     const isRareWild = () => Boolean(!wild.isTrainer && (wild.shiny || getWildSp().rarity === 'legendary'));
 
-    const zoneId = wild.zoneId || 'viridian_forest';
+    const zoneId = (typeof opts?.getState === 'function' ? opts.getState()?.zoneId : null) || wild.zoneId || 'viridian_forest';
     const leadInitHp = wild.leadHp ?? wild.leadMaxHp ?? 50;
     const leadMaxHp = wild.leadMaxHp || 50;
     const leadInitStatus = lead.status !== undefined ? lead.status : (wild.leadStatus ?? null);

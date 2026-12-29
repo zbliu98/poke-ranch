@@ -592,12 +592,7 @@ const server = http.createServer(async (req, res) => {
           result = { ok: true };
           break;
         case 'set_zone':
-          if (ZONES.some((z) => z.id === body.zoneId)) {
-            state.zoneId = body.zoneId;
-            state.wildQueue = (state.wildQueue || []).filter((w) => !w.isTrainer || w.battleStarted);
-            if (!state.wildQueue.some((w) => w.isTrainer)) core.spawnFloorTrainer(state);
-            result = { ok: true };
-          }
+          result = core.switchZone(state, body.zoneId);
           break;
         case 'buy_item': result = core.buyItem(state, body.itemId); break;
         case 'buy_tm': result = core.buyTm(state, body.tmId); break;
