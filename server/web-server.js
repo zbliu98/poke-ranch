@@ -464,15 +464,22 @@ function sendJson(req, res, status, data) {
   res.end(raw);
 }
 
-function serveStaticFile(res, filePath) {
+function serveStaticFile(res, filePath, req = null) {
   if (!fs.existsSync(filePath)) { res.writeHead(404); res.end('Not Found'); return; }
-  const ext = path.extname(filePath);
-  const headers = {
-    'Content-Type': MIME[ext] || 'application/octet-stream',
-    'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
-    Pragma: 'no-cache',
-    Expires: '0',
-  };
+  const ext = path.extname(filePath).toLowerCase();
+  const isMedia = ext === '.mp3' || ext === '.ogg' || ext === '.wav' || ext === '.jpg' || ext === '.jpeg' || ext === '.png' || ext === '.svg';
+  const headers = isMedia
+    ? {
+        'Content-Type': MIME[ext] || 'application/octet-stream',
+        'Cache-Control': 'public, max-age=86400',
+        'Accept-Ranges': 'bytes',
+      }
+    : {
+        'Content-Type': MIME[ext] || 'application/octet-stream',
+        'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+        Pragma: 'no-cache',
+        Expires: '0',
+      };
   if (ext === '.html') {
     const liveVer = getLiveBootId();
     const html = fs.readFileSync(filePath, 'utf8')
@@ -481,7 +488,27 @@ function serveStaticFile(res, filePath) {
     res.end(html);
     return;
   }
-  res.writeHead(200, headers);
+  const stat = fs.statSync(filePath);
+  const total = stat.size;
+  const range = req && req.headers && req.headers.range;
+  if (isMedia && range && /^bytes=\d*-\d*$/.test(range)) {
+    const [sStr, eStr] = range.replace(/^bytes=/, '').split('-');
+    const start = sStr ? parseInt(sStr, 10) : 0;
+    const end = eStr ? Math.min(total - 1, parseInt(eStr, 10)) : total - 1;
+    if (Number.isNaN(start) || Number.isNaN(end) || start > end || start >= total) {
+      res.writeHead(416, { 'Content-Range': `bytes */${total}` });
+      res.end();
+      return;
+    }
+    res.writeHead(206, {
+      ...headers,
+      'Content-Range': `bytes ${start}-${end}/${total}`,
+      'Content-Length': end - start + 1,
+    });
+    fs.createReadStream(filePath, { start, end }).pipe(res);
+    return;
+  }
+  res.writeHead(200, { ...headers, 'Content-Length': total });
   fs.createReadStream(filePath).pipe(res);
 }
 
@@ -639,7 +666,7 @@ const server = http.createServer(async (req, res) => {
       const safeAsset = path.normalize(pathname.slice('/assets/'.length)).replace(/^(\.\.[/\\])+/, '');
       const fullAsset = path.join(ASSETS_DIR, safeAsset);
       if (fullAsset.startsWith(ASSETS_DIR) && fs.existsSync(fullAsset) && fs.statSync(fullAsset).isFile()) {
-        return serveStaticFile(res, fullAsset);
+        return serveStaticFile(res, fullAsset, req);
       }
     }
     const safeRel = path.normalize(pathname).replace(/^(\.\.[/\\])+/, '');

@@ -182,6 +182,8 @@
     bgmAudio: null,
     bgmZoneId: null,
     mapAudioCache: {},
+    blobUrlCache: {},
+    blobWarming: {},
     bgmUnlockBound: false,
     bgmEnabled: (() => {
       try { return typeof localStorage === 'undefined' || localStorage.getItem('pokeRanchBgm') !== 'off'; } catch { return true; }
@@ -206,13 +208,33 @@
         remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-paldea.mp3?v=3',
       },
     },
+    warmAudioBlob(cacheKey, localUrl, remoteUrl, onReady) {
+      if (typeof fetch !== 'function' || typeof URL === 'undefined' || !URL.createObjectURL) return;
+      if (this.blobUrlCache[cacheKey]) {
+        if (onReady) onReady(this.blobUrlCache[cacheKey]);
+        return;
+      }
+      if (this.blobWarming[cacheKey]) return;
+      this.blobWarming[cacheKey] = true;
+      fetch(localUrl)
+        .then((r) => (r.ok ? r.blob() : Promise.reject(new Error('local failed'))))
+        .catch(() => (remoteUrl ? fetch(remoteUrl).then((r) => (r.ok ? r.blob() : Promise.reject(new Error('remote failed')))) : Promise.reject()))
+        .then((blob) => {
+          const bUrl = URL.createObjectURL(blob);
+          this.blobUrlCache[cacheKey] = bUrl;
+          if (onReady) onReady(bUrl);
+        })
+        .catch(() => {})
+        .finally(() => { this.blobWarming[cacheKey] = false; });
+    },
     getOrCreateMapAudio(zoneId, assetBase = '/assets') {
       if (typeof Audio === 'undefined') return null;
       const key = this.bgmTracks[zoneId] ? zoneId : 'viridian_forest';
       if (this.mapAudioCache[key]) return this.mapAudioCache[key];
       const tr = this.bgmTracks[key];
       const localUrl = `${assetBase || '/assets'}/${tr.file}`;
-      const audio = new Audio(localUrl);
+      const blobKey = `map:${key}`;
+      const audio = new Audio(this.blobUrlCache[blobKey] || localUrl);
       audio.loop = true;
       audio.preload = 'auto';
       audio.addEventListener('error', () => {
@@ -224,13 +246,42 @@
         }
       });
       this.mapAudioCache[key] = audio;
+      this.warmAudioBlob(blobKey, localUrl, tr.remote, (bUrl) => {
+        if (audio.paused && audio.src !== bUrl) {
+          audio.src = bUrl;
+          try { audio.load(); } catch {}
+        }
+      });
       return audio;
     },
     preloadZoneBgms(assetBase = '/assets') {
       if (typeof Audio === 'undefined') return;
-      for (const zId of Object.keys(this.bgmTracks)) {
-        this.getOrCreateMapAudio(zId, assetBase);
-      }
+      const base = assetBase || '/assets';
+      // Stagger pre-warming into RAM Blob URLs so UI stays 60fps while all BGMs become 0ms instant!
+      const mapKeys = Object.keys(this.bgmTracks);
+      const battleKeys = ['wild', 'trainer', 'gym', 'legendary', 'champion'];
+      mapKeys.forEach((zId, idx) => {
+        setTimeout(() => this.getOrCreateMapAudio(zId, base), 150 + idx * 250);
+      });
+      battleKeys.forEach((bId, idx) => {
+        setTimeout(() => {
+          const tr = this.battleBgmTracks[bId];
+          if (!tr) return;
+          const localUrl = `${base}/${tr.file}`;
+          const blobKey = `battle:${bId}`;
+          this.warmAudioBlob(blobKey, localUrl, tr.remote, (bUrl) => {
+            if (!this.battleAudioCache[bId]) {
+              const a = new Audio(bUrl);
+              a.loop = true;
+              a.preload = 'auto';
+              this.battleAudioCache[bId] = a;
+            } else if (this.battleAudioCache[bId].paused && this.battleAudioCache[bId].src !== bUrl) {
+              this.battleAudioCache[bId].src = bUrl;
+              try { this.battleAudioCache[bId].load(); } catch {}
+            }
+          });
+        }, 500 + idx * 350);
+      });
     },
     bindBgmUnlock(assetBase = '/assets') {
       if (this.bgmUnlockBound || typeof window === 'undefined') return;
@@ -298,9 +349,10 @@
       this.stopBattleBgm(false);
       const tr = this.battleBgmTracks[kind] || this.battleBgmTracks.wild;
       const localUrl = `${assetBase || '/assets'}/${tr.file}`;
+      const blobKey = `battle:${kind}`;
       let audio = this.battleAudioCache[kind];
       if (!audio) {
-        audio = new Audio(localUrl);
+        audio = new Audio(this.blobUrlCache[blobKey] || localUrl);
         audio.loop = true;
         audio.preload = 'auto';
         audio.addEventListener('error', () => {
@@ -310,6 +362,8 @@
           }
         });
         this.battleAudioCache[kind] = audio;
+      } else if (this.blobUrlCache[blobKey] && audio.paused && audio.src !== this.blobUrlCache[blobKey]) {
+        audio.src = this.blobUrlCache[blobKey];
       }
       audio.volume = 0.25;
       try { audio.currentTime = 0; } catch {}
