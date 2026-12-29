@@ -189,20 +189,45 @@
     bgmTracks: {
       viridian_forest: {
         file: 'bgm-pallet-town.mp3',
-        remote: 'https://lf-aihub.douyinvod.com/obj/developer/card_7722018227039456015_ext/178846b8dfd9.mp3',
+        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-pallet-town.mp3',
       },
       cerulean_cave: {
         file: 'bgm-cerulean.mp3',
-        remote: 'https://lf-aihub.douyinvod.com/obj/developer/card_7722056981845986088_ext/be2e3ae9b331.mp3',
+        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-cerulean.mp3',
       },
       victory_road: {
         file: 'bgm-victory.mp3',
-        remote: 'https://lf-aihub.douyinvod.com/obj/developer/card_7722762351153810191_ext/1024849b1d1a.mp3',
+        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-victory.mp3',
       },
       paldea_crater: {
         file: 'bgm-paldea.mp3',
-        remote: 'https://p9-dy.byteimg.com/obj/7e910003c4819b41823b',
+        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-paldea.mp3',
       },
+    },
+    playEvolveTrack(assetBase = '/assets') {
+      if (this.muted) return () => {};
+      if (typeof Audio === 'undefined') return this.evolveBgm();
+      const localUrl = `${assetBase || '/assets'}/bgm-evolve.mp3`;
+      const remoteUrl = 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-evolve.mp3';
+      let stopped = false;
+      let fallbackStop = null;
+      const audio = new Audio(localUrl);
+      audio.volume = 0.34;
+      audio.addEventListener('error', () => {
+        if (stopped) return;
+        if (audio.src !== remoteUrl) {
+          audio.src = remoteUrl;
+          audio.play().catch(() => { if (!stopped) fallbackStop = this.evolveBgm(); });
+        } else {
+          fallbackStop = this.evolveBgm();
+        }
+      });
+      audio.play().catch(() => { if (!stopped) fallbackStop = this.evolveBgm(); });
+      return () => {
+        stopped = true;
+        try { audio.pause(); audio.currentTime = 0; } catch {}
+        if (fallbackStop) try { fallbackStop(); } catch {}
+      };
     },
     startBgm(assetBase = '/assets', zoneId = null) {
       if (typeof Audio === 'undefined') return;
@@ -3336,7 +3361,7 @@
   }
 
   // 4. EVOLUTION WHITE-GLOW SILHOUETTE MORPH
-  function playEvolve({ fromId, toId, shiny, level, bst, ivs }, { catalog, isZh }) {
+  function playEvolve({ fromId, toId, shiny, level, bst, ivs }, { catalog, isZh, assetBase = '/assets' }) {
     const oldSp = findSpecies(catalog, fromId);
     const newSp = findSpecies(catalog, toId);
     const fromName = isZh ? oldSp.zh : oldSp.en;
@@ -3363,8 +3388,8 @@
     const details = el.querySelector('#evo-details');
     const okBtn = el.querySelector('#evo-ok-btn');
 
-    const stopBgm = Sfx.evolveBgm();
-    Sfx.duckBgm(true, 0.02);
+    const stopBgm = Sfx.playEvolveTrack(assetBase);
+    Sfx.duckBgm(true, 0.0);
     const closeWithStop = () => { stopBgm(); Sfx.duckBgm(false); close(); };
     el.querySelectorAll('[data-anim-close]').forEach((b) => {
       b.addEventListener('click', () => { stopBgm(); Sfx.duckBgm(false); });
