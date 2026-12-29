@@ -1322,7 +1322,7 @@ function launchEncounterBattle(wild, fromWalk = false) {
 }
 
 appEl.addEventListener('click', (e) => {
-  animStage?.Sfx?.startBgm?.(ASSET_BASE);
+  animStage?.Sfx?.startBgm?.(ASSET_BASE, state?.zoneId);
   if (e.target.dataset.closeModal) { modal = null; render(); return; }
   const jump = e.target.closest('[data-jump]');
   if (jump) { activeTab = jump.dataset.jump; render(); return; }
@@ -1343,7 +1343,7 @@ appEl.addEventListener('click', (e) => {
     return;
   }
   if (d.act === 'open-sponsor') { modal = { kind: 'sponsor' }; render(); return; }
-  if (d.act === 'toggle-bgm') { animStage?.Sfx?.toggleBgm?.(ASSET_BASE); render(); return; }
+  if (d.act === 'toggle-bgm') { animStage?.Sfx?.toggleBgm?.(ASSET_BASE, state?.zoneId); render(); return; }
   if (d.act === 'heal-party') {
     callAction({ type: 'heal_party' }).then((res) => { if (res?.ok && res.healed > 0) animStage?.Sfx?.heal?.(); });
     return;
@@ -1356,7 +1356,7 @@ appEl.addEventListener('click', (e) => {
   if (d.act === 'toggle-lang') return callAction({ type: 'set_lang', lang: isZh() ? 'en' : 'zh' });
   if (d.act === 'simulate-prompt') return callAction({ type: 'simulate_prompt' });
   if (d.starter) return callAction({ type: 'choose_starter', speciesId: Number(d.starter) });
-  if (d.zone) return callAction({ type: 'set_zone', zoneId: d.zone });
+  if (d.zone) { animStage?.Sfx?.startBgm?.(ASSET_BASE, d.zone); return callAction({ type: 'set_zone', zoneId: d.zone }); }
   if (d.walkPickup) {
     const cv = appEl.querySelector('#ow-grass-canvas');
     if (cv && typeof cv._owWalkToPickup === 'function') { cv._owWalkToPickup(d.walkPickup); return; }
@@ -1464,7 +1464,7 @@ appEl.addEventListener('click', (e) => {
 
 appEl.addEventListener('change', (e) => {
   const zSel = e.target.closest('select[data-zone-select]');
-  if (zSel) { callAction({ type: 'set_zone', zoneId: zSel.value }); return; }
+  if (zSel) { animStage?.Sfx?.startBgm?.(ASSET_BASE, zSel.value); callAction({ type: 'set_zone', zoneId: zSel.value }); return; }
   const sel = e.target.closest('select[data-daycare-slot]');
   if (sel) { callAction({ type: 'set_daycare', slot: Number(sel.dataset.daycareSlot), uid: sel.value || '' }); return; }
   const eq = e.target.closest('select[data-equip-mon]');

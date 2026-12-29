@@ -180,6 +180,9 @@
       fanfare.forEach(([f, d, dur]) => this.tone(f, dur, 'square', 0.058, d));
     },
     bgmAudio: null,
+    bgmZoneId: null,
+    bgmSynthTimer: null,
+    bgmSynthOscs: [],
     bgmEnabled: (() => {
       try { return typeof localStorage === 'undefined' || localStorage.getItem('pokeRanchBgm') !== 'off'; } catch { return true; }
     })(),
@@ -196,19 +199,122 @@
         audio.addEventListener('error', () => {
           if (audio.src !== remoteFallback) {
             audio.src = remoteFallback;
-            if (this.bgmEnabled && !this.muted) audio.play().catch(() => {});
+            if (this.bgmEnabled && !this.muted && this.bgmZoneId === 'viridian_forest') audio.play().catch(() => {});
           }
         });
         this.bgmAudio = audio;
       }
       return this.bgmAudio;
     },
-    startBgm(assetBase = '/assets') {
-      if (!this.bgmEnabled || this.muted) return;
-      const audio = this.ensureBgm(assetBase);
-      if (!audio) return;
-      audio.volume = this.bgmDucked ? 0.04 : this.bgmBaseVol;
-      if (audio.paused) audio.play().catch(() => {});
+    stopSynthBgm() {
+      if (this.bgmSynthTimer) {
+        clearInterval(this.bgmSynthTimer);
+        this.bgmSynthTimer = null;
+      }
+      for (const o of this.bgmSynthOscs) {
+        try { o.stop(); } catch {}
+      }
+      this.bgmSynthOscs = [];
+    },
+    startSynthZoneLoop(zoneId) {
+      this.stopSynthBgm();
+      const ctx = this.ctx();
+      if (!ctx) return;
+      // 3 bespoke, warm, melodic looping themes (Cerulean Cave, Victory Road, Area Zero)
+      // Frequencies in Hz; 0 = rest. Warm triangle/sine voices so they are soothing during coding.
+      const TRACKS = {
+        cerulean_cave: {
+          stepMs: 260,
+          leadWave: 'sine',
+          bassWave: 'triangle',
+          leadVol: 0.042,
+          bassVol: 0.036,
+          // Ethereal D-minor crystal cavern arpeggio
+          lead: [587.33, 0, 698.46, 880.00, 783.99, 0, 659.25, 587.33, 523.25, 0, 659.25, 783.99, 698.46, 0, 587.33, 523.25,
+                 440.00, 0, 587.33, 698.46, 880.00, 0, 1046.50, 880.00, 783.99, 698.46, 659.25, 587.33, 523.25, 0, 440.00, 0],
+          bass: [146.83, 0, 0, 0, 220.00, 0, 0, 0, 130.81, 0, 0, 0, 196.00, 0, 0, 0,
+                 116.54, 0, 0, 0, 174.61, 0, 0, 0, 130.81, 0, 0, 0, 146.83, 0, 0, 0],
+        },
+        victory_road: {
+          stepMs: 205,
+          leadWave: 'triangle',
+          bassWave: 'triangle',
+          leadVol: 0.052,
+          bassVol: 0.045,
+          // Heroic E-minor / G-major marching mountain gauntlet theme
+          lead: [329.63, 0, 392.00, 493.88, 493.88, 0, 587.33, 493.88, 440.00, 392.00, 440.00, 493.88, 392.00, 0, 0, 0,
+                 329.63, 0, 392.00, 493.88, 659.25, 0, 587.33, 493.88, 523.25, 493.88, 440.00, 392.00, 493.88, 0, 0, 0],
+          bass: [164.81, 0, 164.81, 0, 196.00, 0, 196.00, 0, 146.83, 0, 146.83, 0, 196.00, 0, 146.83, 0,
+                 164.81, 0, 164.81, 0, 130.81, 0, 130.81, 0, 146.83, 0, 146.83, 0, 164.81, 0, 123.47, 0],
+        },
+        paldea_crater: {
+          stepMs: 240,
+          leadWave: 'sine',
+          bassWave: 'sine',
+          leadVol: 0.044,
+          bassVol: 0.040,
+          // Shimmering Lydian Area Zero crystal sanctuary theme (F-Lydian: F G A B C D E)
+          lead: [698.46, 880.00, 1046.50, 987.77, 1318.51, 0, 1046.50, 880.00, 783.99, 987.77, 1174.66, 0, 1046.50, 987.77, 880.00, 0,
+                 698.46, 880.00, 1174.66, 1318.51, 1396.91, 0, 1318.51, 1046.50, 987.77, 880.00, 783.99, 698.46, 659.25, 0, 523.25, 0],
+          bass: [174.61, 0, 0, 0, 261.63, 0, 0, 0, 196.00, 0, 0, 0, 246.94, 0, 0, 0,
+                 174.61, 0, 0, 0, 220.00, 0, 0, 0, 196.00, 0, 0, 0, 130.81, 0, 0, 0],
+        },
+      };
+      const tr = TRACKS[zoneId] || TRACKS.cerulean_cave;
+      let step = 0;
+      const playStep = () => {
+        if (!this.bgmEnabled || this.muted) return;
+        const duckMul = this.bgmDucked ? 0.14 : 1.0;
+        const now = ctx.currentTime;
+        const dur = (tr.stepMs / 1000) * 1.18;
+        const lf = tr.lead[step % tr.lead.length];
+        const bf = tr.bass[step % tr.bass.length];
+        const fire = (freq, wave, vol) => {
+          if (!freq) return;
+          try {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = wave;
+            osc.frequency.setValueAtTime(freq, now);
+            gain.gain.setValueAtTime(0.0001, now);
+            gain.gain.linearRampToValueAtTime(vol * duckMul, now + 0.018);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now);
+            osc.stop(now + dur + 0.02);
+            this.bgmSynthOscs.push(osc);
+            if (this.bgmSynthOscs.length > 16) this.bgmSynthOscs.shift();
+          } catch {}
+        };
+        fire(lf, tr.leadWave, tr.leadVol);
+        fire(bf, tr.bassWave, tr.bassVol);
+        step = (step + 1) % tr.lead.length;
+      };
+      playStep();
+      this.bgmSynthTimer = setInterval(playStep, tr.stepMs);
+    },
+    startBgm(assetBase = '/assets', zoneId = null) {
+      const targetZone = zoneId || this.bgmZoneId || 'viridian_forest';
+      const zoneChanged = this.bgmZoneId !== targetZone;
+      this.bgmZoneId = targetZone;
+      if (!this.bgmEnabled || this.muted) {
+        if (this.bgmAudio) this.bgmAudio.pause();
+        this.stopSynthBgm();
+        return;
+      }
+      if (targetZone === 'viridian_forest') {
+        this.stopSynthBgm();
+        const audio = this.ensureBgm(assetBase);
+        if (!audio) return;
+        audio.volume = this.bgmDucked ? 0.04 : this.bgmBaseVol;
+        if (audio.paused) audio.play().catch(() => {});
+      } else {
+        if (this.bgmAudio && !this.bgmAudio.paused) this.bgmAudio.pause();
+        if (zoneChanged || !this.bgmSynthTimer) {
+          this.startSynthZoneLoop(targetZone);
+        }
+      }
     },
     duckBgm(on, level = 0.03) {
       this.bgmDucked = Boolean(on);
@@ -216,17 +322,14 @@
         this.bgmAudio.volume = on ? level : this.bgmBaseVol;
       }
     },
-    toggleBgm(assetBase = '/assets') {
+    toggleBgm(assetBase = '/assets', zoneId = null) {
       this.bgmEnabled = !this.bgmEnabled;
       try { if (typeof localStorage !== 'undefined') localStorage.setItem('pokeRanchBgm', this.bgmEnabled ? 'on' : 'off'); } catch {}
-      const audio = this.ensureBgm(assetBase);
-      if (audio) {
-        if (this.bgmEnabled && !this.muted) {
-          audio.volume = this.bgmDucked ? 0.04 : this.bgmBaseVol;
-          audio.play().catch(() => {});
-        } else {
-          audio.pause();
-        }
+      if (this.bgmEnabled && !this.muted) {
+        this.startBgm(assetBase, zoneId || this.bgmZoneId || 'viridian_forest');
+      } else {
+        if (this.bgmAudio) this.bgmAudio.pause();
+        this.stopSynthBgm();
       }
       return this.bgmEnabled;
     },
@@ -998,7 +1101,7 @@
     const getTrainerTitle = () => isZh ? (wild.trainer?.titleZh || '地牢训练家') : (wild.trainer?.titleEn || 'Dungeon Trainer');
     const isRareWild = () => Boolean(!wild.isTrainer && (wild.shiny || getWildSp().rarity === 'legendary'));
 
-    const zoneId = (typeof opts?.getState === 'function' ? opts.getState()?.zoneId : null) || wild.zoneId || 'viridian_forest';
+    const zoneId = (typeof getState === 'function' ? getState()?.zoneId : null) || wild.zoneId || 'viridian_forest';
     const leadInitHp = wild.leadHp ?? wild.leadMaxHp ?? 50;
     const leadMaxHp = wild.leadMaxHp || 50;
     const leadInitStatus = lead.status !== undefined ? lead.status : (wild.leadStatus ?? null);
