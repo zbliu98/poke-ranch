@@ -2863,6 +2863,32 @@ function movePokemonContainer(state, targetUid, toContainer) {
   return { ok: true };
 }
 
+function swapPartyBoxPokemon(state, boxUid, partyUid) {
+  const boxIdx = (state.box || []).findIndex((p) => p.uid === boxUid);
+  const partyIdx = (state.party || []).findIndex((p) => p.uid === partyUid);
+  if (boxIdx < 0) return { ok: false, error: '电脑箱中未找到该宝可梦', errorEn: 'Pokémon not found in PC Box' };
+  if (partyIdx < 0) return { ok: false, error: '同行队伍中未找到要替换的宝可梦', errorEn: 'Target party Pokémon not found' };
+  const incoming = state.box[boxIdx];
+  const outgoing = state.party[partyIdx];
+  state.party[partyIdx] = incoming;
+  state.box[boxIdx] = outgoing;
+  ensurePokemonHp(incoming);
+  ensurePokemonPp(incoming);
+  const inSp = SPECIES_BY_ID.get(incoming.speciesId);
+  const outSp = SPECIES_BY_ID.get(outgoing.speciesId);
+  const inZh = incoming.nickname || inSp?.zh || `#${incoming.speciesId}`;
+  const outZh = outgoing.nickname || outSp?.zh || `#${outgoing.speciesId}`;
+  const inEn = incoming.nickname || inSp?.en || `#${incoming.speciesId}`;
+  const outEn = outgoing.nickname || outSp?.en || `#${outgoing.speciesId}`;
+  return {
+    ok: true,
+    incomingUid: incoming.uid,
+    outgoingUid: outgoing.uid,
+    message: `🔄 已将电脑箱的 ${inZh} (Lv.${incoming.level}) 换入队伍，替换了 ${outZh}！`,
+    messageEn: `🔄 Swapped ${inEn} (Lv.${incoming.level}) from PC Box into party, replacing ${outEn}!`,
+  };
+}
+
 function setLeadPokemon(state, targetUid) {
   const idx = state.party.findIndex((p) => p.uid === targetUid);
   if (idx <= 0) return { ok: true };
@@ -3624,6 +3650,7 @@ module.exports = {
   evolvePokemon,
   useRareCandy,
   movePokemonContainer,
+  swapPartyBoxPokemon,
   setLeadPokemon,
   switchBattlePokemon,
   calcEffectiveSpeed,

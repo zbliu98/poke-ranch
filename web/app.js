@@ -616,7 +616,7 @@
           ${(state.bag.rare_candy || 0) > 0 && p.level < 100 ? `<button class="ds-cmd-btn teal" data-candy="${p.uid}">${L('candyBtn')} (${state.bag.rare_candy})</button>` : ''}
           <button class="ds-cmd-btn purple" data-open-tm="${p.uid}">${L('tmBtn')}</button>
           ${inParty && state.party.length > 1 ? `<button class="ds-cmd-btn slate" data-move="${p.uid}" data-to="box">${L('toBox')}</button>` : ''}
-          ${!inParty ? `<button class="ds-cmd-btn green" data-move="${p.uid}" data-to="party">${L('toParty')}</button>` : ''}
+          ${!inParty ? `<button class="ds-cmd-btn green" data-move="${p.uid}" data-to="party">${state.party.length >= 6 ? (isZh() ? '🔄 替换队伍成员' : '🔄 Swap into Party') : L('toParty')}</button>` : ''}
           ${!inParty ? `<button class="ds-cmd-btn red" data-release="${p.uid}">${L('release')}</button>` : ''}
         </div>
       </div>
@@ -1291,6 +1291,39 @@
         <button class="act-btn ghost" style="width:100%" data-close-modal="1">${L('tmClose')}</button>
       </div></div>`;
     }
+    if (modal.kind === 'swap_box') {
+      const boxMon = (state.box || []).find((p) => p.uid === modal.boxUid);
+      if (!boxMon) return '';
+      const bSp = boxMon.species;
+      const partyCards = (state.party || []).map((pm, idx) => {
+        const pSp = pm.species;
+        const hp = pm.hp ?? pm.maxHp ?? 1;
+        const mx = pm.maxHp || 1;
+        const pct = Math.max(0, Math.min(100, Math.round((hp / mx) * 100)));
+        const barCol = pct > 50 ? '#22c55e' : pct > 20 ? '#eab308' : '#ef4444';
+        return `<button type="button" class="swap-box-card" data-confirm-swap-box="${boxMon.uid}" data-party-uid="${pm.uid}">
+          <img data-sp-id="${pSp.id}" data-sp-shiny="${pm.shiny ? 1 : 0}" src="${spGifUrl(pSp, pm.shiny)}" alt="" />
+          <div class="swap-box-meta">
+            <div class="swap-box-name">${idx === 0 ? `<span class="swap-lead-tag">${isZh() ? '首位' : 'LEAD'}</span>` : ''}${pm.shiny ? '★' : ''}${esc(pm.nickname || spName(pSp))} <small>Lv.${pm.level}</small></div>
+            <div class="swap-box-types">${pSp.types.map(typePill).join('')}</div>
+            <div class="swap-box-hp"><span class="swap-hp-bar"><i style="width:${pct}%;background:${barCol}"></i></span><span>${hp}/${mx}</span></div>
+          </div>
+          <span class="swap-box-cta">${isZh() ? '替换' : 'Swap'}</span>
+        </button>`;
+      }).join('');
+      return `<div class="modal-backdrop" data-close-modal="1"><div class="modal-box" style="max-width:460px;text-align:left">
+        <h2 style="margin:0 0 8px;font-size:16px;text-align:center">🔄 ${isZh() ? '选择要替换的同行宝可梦' : 'Choose a Party Pokémon to Swap'}</h2>
+        <div class="swap-box-incoming">
+          <img data-sp-id="${bSp.id}" data-sp-shiny="${boxMon.shiny ? 1 : 0}" src="${spGifUrl(bSp, boxMon.shiny)}" alt="" />
+          <div>
+            <div style="font-weight:850;font-size:13.5px">${isZh() ? '即将取出：' : 'Incoming: '}${boxMon.shiny ? '★' : ''}${esc(boxMon.nickname || spName(bSp))} Lv.${boxMon.level}</div>
+            <div style="display:flex;gap:4px;margin-top:3px;flex-wrap:wrap">${bSp.types.map(typePill).join('')}<span class="rarity-tag">${esc(isZh() ? (boxMon.ability?.zh || bSp.ability?.zh) : (boxMon.ability?.en || bSp.ability?.en))}</span></div>
+          </div>
+        </div>
+        <div class="swap-box-grid">${partyCards}</div>
+        <button class="act-btn ghost" style="width:100%;margin-top:10px" data-close-modal="1">${isZh() ? '取消' : 'Cancel'}</button>
+      </div></div>`;
+    }
     if (modal.kind === 'stairs') {
       const dg = state.dungeon || { floor: modal.floor || 1, floorCredits: 0 };
       const credits = dg.floorCredits || 0;
@@ -1603,7 +1636,24 @@
     if (d.evolve) return sendAction({ type: 'evolve', uid: d.evolve, targetSpeciesId: Number(d.to) });
     if (d.candy) return sendAction({ type: 'rare_candy', uid: d.candy });
     if (d.lead) return sendAction({ type: 'set_lead', uid: d.lead });
-    if (d.move) return sendAction({ type: 'move_container', uid: d.move, to: d.to });
+    if (d.move) {
+      if (d.to === 'party' && (state.party?.length || 0) >= 6) {
+        modal = { kind: 'swap_box', boxUid: d.move };
+        animStage?.Sfx?.blip?.();
+        render();
+        return;
+      }
+      return sendAction({ type: 'move_container', uid: d.move, to: d.to });
+    }
+    if (d.confirmSwapBox && d.partyUid) {
+      const boxUid = d.confirmSwapBox;
+      const partyUid = d.partyUid;
+      modal = null;
+      selectedMonUid = boxUid;
+      const res = await sendAction({ type: 'swap_party_box', boxUid, partyUid });
+      if (res?.ok) animStage?.Sfx?.blip?.();
+      return res;
+    }
     if (d.release) return sendAction({ type: 'release', uid: d.release });
     if (d.toggleBreed) return sendAction({ type: 'toggle_daycare_item', item: d.toggleBreed });
     if (d.buy) return sendAction({ type: 'buy_item', itemId: d.buy });

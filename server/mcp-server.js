@@ -110,6 +110,9 @@ function runAction(args = {}) {
     case 'move_container':
       result = core.movePokemonContainer(state, args.uid, args.to);
       break;
+    case 'swap_party_box':
+      result = core.swapPartyBoxPokemon(state, args.boxUid, args.partyUid);
+      break;
     case 'switch_battle':
       result = core.switchBattlePokemon(state, args.wildId, args.uid);
       break;
