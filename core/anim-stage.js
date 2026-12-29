@@ -181,6 +181,8 @@
     },
     bgmAudio: null,
     bgmZoneId: null,
+    mapAudioCache: {},
+    bgmUnlockBound: false,
     bgmEnabled: (() => {
       try { return typeof localStorage === 'undefined' || localStorage.getItem('pokeRanchBgm') !== 'off'; } catch { return true; }
     })(),
@@ -203,6 +205,46 @@
         file: 'bgm-paldea.mp3?v=3',
         remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-paldea.mp3?v=3',
       },
+    },
+    getOrCreateMapAudio(zoneId, assetBase = '/assets') {
+      if (typeof Audio === 'undefined') return null;
+      const key = this.bgmTracks[zoneId] ? zoneId : 'viridian_forest';
+      if (this.mapAudioCache[key]) return this.mapAudioCache[key];
+      const tr = this.bgmTracks[key];
+      const localUrl = `${assetBase || '/assets'}/${tr.file}`;
+      const audio = new Audio(localUrl);
+      audio.loop = true;
+      audio.preload = 'auto';
+      audio.addEventListener('error', () => {
+        if (audio.src !== tr.remote) {
+          audio.src = tr.remote;
+          if (this.bgmAudio === audio && this.bgmEnabled && !this.muted && !this.battleAudio) {
+            audio.play().catch(() => {});
+          }
+        }
+      });
+      this.mapAudioCache[key] = audio;
+      return audio;
+    },
+    preloadZoneBgms(assetBase = '/assets') {
+      if (typeof Audio === 'undefined') return;
+      for (const zId of Object.keys(this.bgmTracks)) {
+        this.getOrCreateMapAudio(zId, assetBase);
+      }
+    },
+    bindBgmUnlock(assetBase = '/assets') {
+      if (this.bgmUnlockBound || typeof window === 'undefined') return;
+      this.bgmUnlockBound = true;
+      const unlock = () => {
+        if (!this.bgmEnabled || this.muted || this.battleAudio) return;
+        const a = this.bgmAudio || this.getOrCreateMapAudio(this.bgmZoneId || 'viridian_forest', assetBase);
+        if (a && a.paused) {
+          a.volume = this.bgmDucked ? 0.04 : this.bgmBaseVol;
+          a.play().catch(() => {});
+        }
+      };
+      window.addEventListener('pointerdown', unlock, { passive: true });
+      window.addEventListener('keydown', unlock, { passive: true });
     },
     battleAudio: null,
     battleAudioKind: null,
@@ -312,6 +354,7 @@
     },
     startBgm(assetBase = '/assets', zoneId = null) {
       if (typeof Audio === 'undefined') return;
+      this.bindBgmUnlock(assetBase);
       const targetZone = (zoneId && this.bgmTracks[zoneId]) ? zoneId : (this.bgmZoneId || 'viridian_forest');
       const zoneChanged = this.bgmZoneId !== targetZone;
       this.bgmZoneId = targetZone;
@@ -319,27 +362,18 @@
         if (this.bgmAudio) this.bgmAudio.pause();
         return;
       }
-      const tr = this.bgmTracks[targetZone] || this.bgmTracks.viridian_forest;
-      const localUrl = `${assetBase || '/assets'}/${tr.file}`;
-      if (!this.bgmAudio || zoneChanged) {
-        if (this.bgmAudio) {
-          try { this.bgmAudio.pause(); } catch {}
-        }
-        const audio = new Audio(localUrl);
-        audio.loop = true;
-        audio.volume = this.bgmDucked ? 0.04 : this.bgmBaseVol;
-        audio.addEventListener('error', () => {
-          if (audio.src !== tr.remote && this.bgmAudio === audio) {
-            audio.src = tr.remote;
-            if (this.bgmEnabled && !this.muted) audio.play().catch(() => {});
-          }
-        });
-        this.bgmAudio = audio;
-        audio.play().catch(() => {});
-      } else {
-        this.bgmAudio.volume = this.bgmDucked ? 0.04 : this.bgmBaseVol;
-        if (this.bgmAudio.paused) this.bgmAudio.play().catch(() => {});
+      if (this.battleAudio && !this.battleAudio.paused) return;
+      const audio = this.getOrCreateMapAudio(targetZone, assetBase);
+      if (!audio) return;
+      if (this.bgmAudio && this.bgmAudio !== audio) {
+        try { this.bgmAudio.pause(); } catch {}
       }
+      this.bgmAudio = audio;
+      audio.volume = this.bgmDucked ? 0.04 : this.bgmBaseVol;
+      if (zoneChanged) {
+        try { audio.currentTime = 0; } catch {}
+      }
+      if (audio.paused) audio.play().catch(() => {});
     },
     duckBgm(on, level = 0.03) {
       this.bgmDucked = Boolean(on);

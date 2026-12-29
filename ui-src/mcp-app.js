@@ -31,6 +31,7 @@ const appEl = document.getElementById('ranch-app');
 const app = new App({ name: 'poke-ranch', version: '1.0.0' }, {});
 const ASSET_BASE = 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets';
 if (animStage?.preloadBattleBgs) animStage.preloadBattleBgs(ASSET_BASE);
+if (animStage?.Sfx?.preloadZoneBgms) animStage.Sfx.preloadZoneBgms(ASSET_BASE);
 
 let state = null;
 let catalog = null;
@@ -1208,6 +1209,9 @@ function render() {
   if (!state || !catalog) {
     appEl.innerHTML = `<div class="shell"><div class="empty-box">${L('connecting')}</div></div>`;
     return;
+  }
+  if (state.zoneId && animStage?.Sfx?.startBgm && animStage.Sfx.bgmZoneId !== state.zoneId) {
+    animStage.Sfx.startBgm(ASSET_BASE, state.zoneId);
   }
   const readyEggCount = state.eggs.filter((e) => e.ready).length;
   const readyEvoCount = state.party.filter((p) => (p.evos || []).some((e) => e.ready)).length;

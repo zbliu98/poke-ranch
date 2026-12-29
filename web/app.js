@@ -7,6 +7,7 @@
   const appEl = document.getElementById('ranch-app');
   const ASSET_BASE = '/assets';
   if (animStage?.preloadBattleBgs) animStage.preloadBattleBgs(ASSET_BASE);
+  if (animStage?.Sfx?.preloadZoneBgms) animStage.Sfx.preloadZoneBgms(ASSET_BASE);
 
   const TYPES_EN = {
     normal: 'Normal', fire: 'Fire', water: 'Water', electric: 'Electric', grass: 'Grass', ice: 'Ice',
@@ -1377,6 +1378,9 @@
       appEl.innerHTML = `<div class="shell"><div class="empty-box">${L('connecting')}</div></div>`;
       return;
     }
+    if (state.zoneId && animStage?.Sfx?.startBgm && animStage.Sfx.bgmZoneId !== state.zoneId) {
+      animStage.Sfx.startBgm(ASSET_BASE, state.zoneId);
+    }
     const readyEggCount = state.eggs.filter((e) => e.ready).length;
     const readyEvoCount = state.party.filter((p) => (p.evos || []).some((e) => e.ready)).length;
     let tabBody = activeTab === 'wild' ? renderWildTab() : activeTab === 'party' ? renderPartyTab() : activeTab === 'bag' ? renderBagTab() : activeTab === 'daycare' ? renderDaycareTab() : activeTab === 'shop' ? renderShopTab() : renderDexTab();
@@ -1537,9 +1541,8 @@
     }
     if (d.starter) return sendAction({ type: 'choose_starter', speciesId: Number(d.starter) });
     if (d.zone) {
-      const r = await sendAction({ type: 'set_zone', zoneId: d.zone });
       animStage?.Sfx?.startBgm?.(ASSET_BASE, d.zone);
-      return r;
+      return sendAction({ type: 'set_zone', zoneId: d.zone });
     }
     if (d.walkPickup) {
       const cv = appEl.querySelector('#ow-grass-canvas');
