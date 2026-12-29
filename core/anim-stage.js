@@ -188,70 +188,87 @@
     bgmDucked: false,
     bgmTracks: {
       viridian_forest: {
-        file: 'bgm-pallet-town.mp3',
-        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-pallet-town.mp3',
+        file: 'bgm-pallet-town.mp3?v=2',
+        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-pallet-town.mp3?v=2',
       },
       cerulean_cave: {
-        file: 'bgm-cerulean.mp3',
-        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-cerulean.mp3',
+        file: 'bgm-cerulean.mp3?v=2',
+        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-cerulean.mp3?v=2',
       },
       victory_road: {
-        file: 'bgm-victory.mp3',
-        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-victory.mp3',
+        file: 'bgm-victory.mp3?v=2',
+        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-victory.mp3?v=2',
       },
       paldea_crater: {
-        file: 'bgm-paldea.mp3',
-        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-paldea.mp3',
+        file: 'bgm-paldea.mp3?v=2',
+        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-paldea.mp3?v=2',
       },
     },
     battleAudio: null,
+    battleAudioKind: null,
+    battleAudioCache: {},
     battleBgmTracks: {
       wild: {
-        file: 'bgm-battle-wild.mp3',
-        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-battle-wild.mp3',
+        file: 'bgm-battle-wild.mp3?v=2',
+        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-battle-wild.mp3?v=2',
       },
       trainer: {
-        file: 'bgm-battle-trainer.mp3',
-        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-battle-trainer.mp3',
+        file: 'bgm-battle-trainer.mp3?v=2',
+        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-battle-trainer.mp3?v=2',
       },
       gym: {
-        file: 'bgm-battle-gym.mp3',
-        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-battle-gym.mp3',
+        file: 'bgm-battle-gym.mp3?v=2',
+        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-battle-gym.mp3?v=2',
       },
       legendary: {
-        file: 'bgm-battle-legendary.mp3',
-        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-battle-legendary.mp3',
+        file: 'bgm-battle-legendary.mp3?v=2',
+        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-battle-legendary.mp3?v=2',
       },
       champion: {
-        file: 'bgm-battle-champion.mp3',
-        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-battle-champion.mp3',
+        file: 'bgm-battle-champion.mp3?v=2',
+        remote: 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-battle-champion.mp3?v=2',
       },
     },
     startBattleBgm(kind = 'wild', assetBase = '/assets') {
       if (typeof Audio === 'undefined') return;
-      this.stopBattleBgm(false);
       if (this.bgmAudio && !this.bgmAudio.paused) {
         try { this.bgmAudio.pause(); } catch {}
       }
-      if (!this.bgmEnabled || this.muted) return;
+      if (!this.bgmEnabled || this.muted) {
+        this.stopBattleBgm(false);
+        return;
+      }
+      // If same battle track is already playing (e.g. seamless handoff from wipe -> battle), keep playing!
+      if (this.battleAudio && this.battleAudioKind === kind && !this.battleAudio.paused) {
+        return;
+      }
+      this.stopBattleBgm(false);
       const tr = this.battleBgmTracks[kind] || this.battleBgmTracks.wild;
       const localUrl = `${assetBase || '/assets'}/${tr.file}`;
-      const audio = new Audio(localUrl);
-      audio.loop = true;
+      let audio = this.battleAudioCache[kind];
+      if (!audio) {
+        audio = new Audio(localUrl);
+        audio.loop = true;
+        audio.preload = 'auto';
+        audio.addEventListener('error', () => {
+          if (audio.src !== tr.remote) {
+            audio.src = tr.remote;
+            if (this.battleAudio === audio && this.bgmEnabled && !this.muted) audio.play().catch(() => {});
+          }
+        });
+        this.battleAudioCache[kind] = audio;
+      }
       audio.volume = 0.25;
-      audio.addEventListener('error', () => {
-        if (audio.src !== tr.remote && this.battleAudio === audio) {
-          audio.src = tr.remote;
-          if (this.bgmEnabled && !this.muted) audio.play().catch(() => {});
-        }
-      });
+      try { audio.currentTime = 0; } catch {}
       this.battleAudio = audio;
+      this.battleAudioKind = kind;
       audio.play().catch(() => {});
     },
     stopBattleBgm(resumeMapBgm = true, assetBase = '/assets') {
       if (this.battleAudio) {
         try { this.battleAudio.pause(); this.battleAudio.currentTime = 0; } catch {}
         this.battleAudio = null;
+        this.battleAudioKind = null;
       }
       if (resumeMapBgm && this.bgmEnabled && !this.muted) {
         this.startBgm(assetBase, this.bgmZoneId || 'viridian_forest');
@@ -260,8 +277,8 @@
     playEvolveTrack(assetBase = '/assets') {
       if (this.muted) return () => {};
       if (typeof Audio === 'undefined') return this.evolveBgm();
-      const localUrl = `${assetBase || '/assets'}/bgm-evolve.mp3`;
-      const remoteUrl = 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-evolve.mp3';
+      const localUrl = `${assetBase || '/assets'}/bgm-evolve.mp3?v=2`;
+      const remoteUrl = 'https://cdn.jsdelivr.net/gh/zbliu98/poke-ranch@main/assets/bgm-evolve.mp3?v=2';
       let stopped = false;
       let fallbackStop = null;
       const audio = new Audio(localUrl);
