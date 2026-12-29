@@ -1226,6 +1226,7 @@ function render() {
       </div>
       <div class="top-actions">
         ${renderHealBtn('top-mini-btn', true)}
+        <button class="top-mini-btn" data-act="toggle-bgm" title="${isZh() ? '真新镇 BGM 开关' : 'Pallet Town BGM Toggle'}">${animStage?.Sfx?.bgmEnabled ? '🎵' : '🔇'}</button>
         <button class="top-mini-btn sponsor" data-act="open-sponsor" title="${L('sponsorTitle')}">☕</button>
         <button class="top-mini-btn lang" data-act="toggle-lang" title="Switch EN / 中文">${L('langSwitch')}</button>
       </div>
@@ -1321,6 +1322,7 @@ function launchEncounterBattle(wild, fromWalk = false) {
 }
 
 appEl.addEventListener('click', (e) => {
+  animStage?.Sfx?.startBgm?.(ASSET_BASE);
   if (e.target.dataset.closeModal) { modal = null; render(); return; }
   const jump = e.target.closest('[data-jump]');
   if (jump) { activeTab = jump.dataset.jump; render(); return; }
@@ -1341,6 +1343,7 @@ appEl.addEventListener('click', (e) => {
     return;
   }
   if (d.act === 'open-sponsor') { modal = { kind: 'sponsor' }; render(); return; }
+  if (d.act === 'toggle-bgm') { animStage?.Sfx?.toggleBgm?.(ASSET_BASE); render(); return; }
   if (d.act === 'heal-party') {
     callAction({ type: 'heal_party' }).then((res) => { if (res?.ok && res.healed > 0) animStage?.Sfx?.heal?.(); });
     return;

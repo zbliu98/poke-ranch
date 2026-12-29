@@ -97,6 +97,139 @@
       ];
       notes.forEach(([f, d, dur, t, v]) => this.tone(f, dur, t, v, d));
     },
+    evolveBgm() {
+      // Classic GBA/NDS Pokémon Evolution Chiptune Theme (2-voice pulsing buildup + triumphant fanfare!)
+      // Returns a stop() function so skipping/closing stops audio cleanly.
+      if (this.muted) return () => {};
+      const ctx = this.ctx();
+      if (!ctx) return () => {};
+      const oscs = [];
+      const now = ctx.currentTime;
+      const playNote = (freq, startSec, durSec, type = 'square', vol = 0.055, endFreq = null) => {
+        try {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now + startSec);
+          if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, now + startSec + durSec);
+          gain.gain.setValueAtTime(0.0001, now + startSec);
+          gain.gain.linearRampToValueAtTime(vol, now + startSec + 0.012);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + startSec + durSec);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + startSec);
+          osc.stop(now + startSec + durSec + 0.02);
+          oscs.push(osc);
+        } catch {}
+      };
+
+      // Phase 1 (0.00s - 2.15s): Classic pulsing evolution buildup (accelerating heartbeat + rising arpeggio)
+      const buildupLead = [
+        // Bar 1 (steady pulse: C5 - G4 - C5 - G4)
+        [523.25, 0.00, 0.16], [392.00, 0.20, 0.16], [523.25, 0.40, 0.16], [392.00, 0.60, 0.16],
+        // Bar 2 (step up & tighten: D5 - A4 - D5 - A4 - E5 - B4)
+        [587.33, 0.80, 0.13], [440.00, 0.95, 0.13], [587.33, 1.10, 0.13], [440.00, 1.25, 0.13],
+        // Bar 3 (accelerating morph climax shimmer!)
+        [659.25, 1.40, 0.10], [523.25, 1.50, 0.10], [659.25, 1.60, 0.10], [783.99, 1.70, 0.10],
+        [880.00, 1.80, 0.09], [987.77, 1.89, 0.09], [1046.50, 1.98, 0.14],
+      ];
+      buildupLead.forEach(([f, s, d]) => playNote(f, s, d, 'square', 0.048));
+
+      // Warm bass pulse underneath buildup
+      const buildupBass = [
+        [196.00, 0.00, 0.36], [196.00, 0.40, 0.36],
+        [220.00, 0.80, 0.28], [220.00, 1.10, 0.28],
+        [246.94, 1.40, 0.28], [261.63, 1.70, 0.38],
+      ];
+      buildupBass.forEach(([f, s, d]) => playNote(f, s, d, 'triangle', 0.065));
+
+      // White-flash whoosh into reveal (2.06s - 2.24s)
+      playNote(523.25, 2.06, 0.18, 'sine', 0.055, 1567.98);
+
+      // Phase 2 (2.25s - 3.75s): Triumphant Evolution Complete Fanfare! (Da-da-da-DAAA-da-DAAAAA!)
+      const fanfareLead = [
+        [523.25, 2.25, 0.11], // C5
+        [523.25, 2.38, 0.11], // C5
+        [523.25, 2.51, 0.11], // C5
+        [659.25, 2.64, 0.24], // E5
+        [587.33, 2.90, 0.13], // D5
+        [659.25, 3.05, 0.13], // E5
+        [783.99, 3.20, 0.16], // G5
+        [1046.50, 3.38, 0.62], // C6 triumphant sustain!
+      ];
+      fanfareLead.forEach(([f, s, d]) => playNote(f, s, d, 'square', 0.062));
+
+      // Rich harmony chord on fanfare climax
+      const fanfareHarmony = [
+        [329.63, 2.64, 0.24], [392.00, 3.20, 0.16],
+        [523.25, 3.38, 0.60], [659.25, 3.38, 0.60], [783.99, 3.38, 0.60],
+      ];
+      fanfareHarmony.forEach(([f, s, d]) => playNote(f, s, d, 'triangle', 0.055));
+
+      return () => {
+        for (const o of oscs) {
+          try { o.stop(); } catch {}
+        }
+      };
+    },
+    hatchFanfare() {
+      // Cheerful egg wobble taps + baby hatch fanfare
+      const taps = [[330, 0.05, 0.08], [370, 0.35, 0.08], [415, 0.65, 0.08], [494, 0.90, 0.10]];
+      taps.forEach(([f, d, dur]) => this.tone(f, dur, 'triangle', 0.055, d));
+      const fanfare = [[523.25, 1.18, 0.10], [659.25, 1.30, 0.10], [783.99, 1.42, 0.12], [1046.5, 1.56, 0.42]];
+      fanfare.forEach(([f, d, dur]) => this.tone(f, dur, 'square', 0.058, d));
+    },
+    bgmAudio: null,
+    bgmEnabled: (() => {
+      try { return typeof localStorage === 'undefined' || localStorage.getItem('pokeRanchBgm') !== 'off'; } catch { return true; }
+    })(),
+    bgmBaseVol: 0.24,
+    bgmDucked: false,
+    ensureBgm(assetBase = '/assets') {
+      if (typeof Audio === 'undefined') return null;
+      if (!this.bgmAudio) {
+        const localUrl = `${assetBase || '/assets'}/bgm-pallet-town.mp3`;
+        const remoteFallback = 'https://lf-aihub.douyinvod.com/obj/developer/card_7722018227039456015_ext/178846b8dfd9.mp3';
+        const audio = new Audio(localUrl);
+        audio.loop = true;
+        audio.volume = this.bgmBaseVol;
+        audio.addEventListener('error', () => {
+          if (audio.src !== remoteFallback) {
+            audio.src = remoteFallback;
+            if (this.bgmEnabled && !this.muted) audio.play().catch(() => {});
+          }
+        });
+        this.bgmAudio = audio;
+      }
+      return this.bgmAudio;
+    },
+    startBgm(assetBase = '/assets') {
+      if (!this.bgmEnabled || this.muted) return;
+      const audio = this.ensureBgm(assetBase);
+      if (!audio) return;
+      audio.volume = this.bgmDucked ? 0.04 : this.bgmBaseVol;
+      if (audio.paused) audio.play().catch(() => {});
+    },
+    duckBgm(on, level = 0.03) {
+      this.bgmDucked = Boolean(on);
+      if (this.bgmAudio) {
+        this.bgmAudio.volume = on ? level : this.bgmBaseVol;
+      }
+    },
+    toggleBgm(assetBase = '/assets') {
+      this.bgmEnabled = !this.bgmEnabled;
+      try { if (typeof localStorage !== 'undefined') localStorage.setItem('pokeRanchBgm', this.bgmEnabled ? 'on' : 'off'); } catch {}
+      const audio = this.ensureBgm(assetBase);
+      if (audio) {
+        if (this.bgmEnabled && !this.muted) {
+          audio.volume = this.bgmDucked ? 0.04 : this.bgmBaseVol;
+          audio.play().catch(() => {});
+        } else {
+          audio.pause();
+        }
+      }
+      return this.bgmEnabled;
+    },
   };
 
   function statusPillHtml(st, isZh) {
@@ -3209,23 +3342,38 @@
     const details = el.querySelector('#evo-details');
     const okBtn = el.querySelector('#evo-ok-btn');
 
-    after(1050, () => { flash.classList.add('active'); });
-    after(1250, () => {
+    const stopBgm = Sfx.evolveBgm();
+    Sfx.duckBgm(true, 0.02);
+    const closeWithStop = () => { stopBgm(); Sfx.duckBgm(false); close(); };
+    el.querySelectorAll('[data-anim-close]').forEach((b) => {
+      b.addEventListener('click', () => { stopBgm(); Sfx.duckBgm(false); });
+    });
+
+    // Accelerating silhouette morph pulses synced to the Evolution BGM!
+    after(780, () => { flash.classList.add('active'); });
+    after(920, () => { flash.classList.remove('active'); });
+    after(1420, () => { flash.classList.add('active'); });
+    after(1540, () => { flash.classList.remove('active'); });
+    after(2020, () => { flash.classList.add('active'); });
+    after(2250, () => {
       img.src = artUrl(newSp, shiny);
       attachSpriteFallback(img, artSpriteChain(newSp, shiny));
       img.classList.remove('anim-evo-glow');
       img.classList.add('anim-caught-reveal');
+      if (shiny) img.classList.add('shiny-glow');
       rays.classList.add('active');
       flash.classList.remove('active');
+      if (shiny) after(420, () => Sfx.shiny());
       caption.innerHTML = isZh
         ? `🎉 <b>恭喜！${esc(fromName)} 进化成了 ${esc(toName)}！</b>`
         : `🎉 <b>Congratulations! ${esc(fromName)} evolved into ${esc(toName)}!</b>`;
+      after(1900, () => Sfx.duckBgm(false));
       details.style.display = 'block';
       details.innerHTML = `<div>Lv.${level} · ${isZh ? `种族总值跃升至 ${bst || newSp.bst}！` : `BST jumped to ${bst || newSp.bst}!`}</div>${ivs ? `<div style="margin-top:4px">${esc(formatIvs(ivs, isZh))}</div>` : ''}`;
       okBtn.textContent = isZh ? '太棒了！继续摸鱼' : 'Awesome! Continue';
     });
 
-    return close;
+    return closeWithStop;
   }
 
   // 5. EGG WOBBLE -> CRACK -> BABY HATCH
@@ -3256,6 +3404,7 @@
     const details = el.querySelector('#hatch-details');
     const okBtn = el.querySelector('#hatch-ok-btn');
 
+    Sfx.hatchFanfare();
     after(980, () => { flash.classList.add('active'); });
     after(1180, () => {
       egg.style.display = 'none';
