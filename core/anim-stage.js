@@ -227,6 +227,23 @@
         .catch(() => {})
         .finally(() => { this.blobWarming[cacheKey] = false; });
     },
+    attachLoopGuard(audio, isActiveFn) {
+      if (!audio || audio._pokeLoopBound) return;
+      audio._pokeLoopBound = true;
+      audio.loop = true;
+      const restart = () => {
+        if (!this.bgmEnabled || this.muted || !isActiveFn()) return;
+        try { audio.currentTime = 0; } catch {}
+        audio.play().catch(() => {});
+      };
+      audio.addEventListener('ended', restart);
+      audio.addEventListener('timeupdate', () => {
+        if (!isActiveFn() || audio.paused) return;
+        if (Number.isFinite(audio.duration) && audio.duration > 2 && audio.currentTime >= audio.duration - 0.12) {
+          try { audio.currentTime = 0; } catch {}
+        }
+      });
+    },
     getOrCreateMapAudio(zoneId, assetBase = '/assets') {
       if (typeof Audio === 'undefined') return null;
       const key = this.bgmTracks[zoneId] ? zoneId : 'viridian_forest';
@@ -237,9 +254,11 @@
       const audio = new Audio(this.blobUrlCache[blobKey] || localUrl);
       audio.loop = true;
       audio.preload = 'auto';
+      this.attachLoopGuard(audio, () => this.bgmAudio === audio && !this.battleAudio);
       audio.addEventListener('error', () => {
         if (audio.src !== tr.remote) {
           audio.src = tr.remote;
+          audio.loop = true;
           if (this.bgmAudio === audio && this.bgmEnabled && !this.muted && !this.battleAudio) {
             audio.play().catch(() => {});
           }
@@ -249,6 +268,7 @@
       this.warmAudioBlob(blobKey, localUrl, tr.remote, (bUrl) => {
         if (audio.paused && audio.src !== bUrl) {
           audio.src = bUrl;
+          audio.loop = true;
           try { audio.load(); } catch {}
         }
       });
@@ -274,9 +294,11 @@
               const a = new Audio(bUrl);
               a.loop = true;
               a.preload = 'auto';
+              this.attachLoopGuard(a, () => this.battleAudio === a);
               this.battleAudioCache[bId] = a;
             } else if (this.battleAudioCache[bId].paused && this.battleAudioCache[bId].src !== bUrl) {
               this.battleAudioCache[bId].src = bUrl;
+              this.battleAudioCache[bId].loop = true;
               try { this.battleAudioCache[bId].load(); } catch {}
             }
           });
@@ -355,16 +377,21 @@
         audio = new Audio(this.blobUrlCache[blobKey] || localUrl);
         audio.loop = true;
         audio.preload = 'auto';
+        this.attachLoopGuard(audio, () => this.battleAudio === audio);
         audio.addEventListener('error', () => {
           if (audio.src !== tr.remote) {
             audio.src = tr.remote;
+            audio.loop = true;
             if (this.battleAudio === audio && this.bgmEnabled && !this.muted) audio.play().catch(() => {});
           }
         });
         this.battleAudioCache[kind] = audio;
       } else if (this.blobUrlCache[blobKey] && audio.paused && audio.src !== this.blobUrlCache[blobKey]) {
         audio.src = this.blobUrlCache[blobKey];
+        audio.loop = true;
       }
+      this.attachLoopGuard(audio, () => this.battleAudio === audio);
+      audio.loop = true;
       audio.volume = 0.25;
       try { audio.currentTime = 0; } catch {}
       this.battleAudio = audio;
@@ -416,9 +443,11 @@
         if (this.bgmAudio) this.bgmAudio.pause();
         return;
       }
-      if (this.battleAudio && !this.battleAudio.paused) return;
+      if (this.battleAudio) return;
       const audio = this.getOrCreateMapAudio(targetZone, assetBase);
       if (!audio) return;
+      this.attachLoopGuard(audio, () => this.bgmAudio === audio && !this.battleAudio);
+      audio.loop = true;
       if (this.bgmAudio && this.bgmAudio !== audio) {
         try { this.bgmAudio.pause(); } catch {}
       }
